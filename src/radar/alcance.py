@@ -39,8 +39,27 @@ CLAVES_OBLIGATORIAS = (
 )
 DATASETS_OBLIGATORIOS = ("contratos", "procesos", "adiciones", "modificaciones", "proveedores")
 ANIO_MINIMO = 2015  # SECOP II opera desde 2015
-_CLAVES_DATASET = ("id", "nombre", "filtro_departamento")
+
+# Fragmentos de nombres de columna que nunca se descargan (diseño técnico §11): datos bancarios,
+# de contacto o de personas de la entidad (representante legal, supervisor, ordenadores,
+# adjudicador). "direcci" cubre "direccion" y "direcci_n", la forma en que la API escribe la ó.
+PATRONES_SENSIBLES: tuple[str, ...] = (
+    "representante_legal",
+    "supervisor",
+    "ordenador",
+    "banco",
+    "cuenta",
+    "telefono",
+    "fax",
+    "correo",
+    "direcci",
+    "domicilio",
+    "sitio_web",
+    "adjudicador",
+)
+_CLAVES_DATASET = ("id", "nombre", "columnas", "filtro_departamento")
 _PATRON_CLAVE_DATASET = re.compile(r"^[a-z][a-z0-9_]*$")
+_PATRON_COLUMNA = re.compile(r"^[a-z_][a-z0-9_]*$")
 _PATRON_ID_SOCRATA = re.compile(r"^[a-z0-9]{4}-[a-z0-9]{4}$")
 
 
@@ -93,6 +112,7 @@ class Dataset:
     clave: str
     id: str
     nombre: str
+    columnas: tuple[str, ...]  # lista blanca: lo único que se pide a la API con $select
     filtro_departamento: str | None = None
 
 
@@ -265,7 +285,29 @@ def _dataset(clave: str, config: Any) -> Dataset:
         clave=clave,
         id=id_dataset,
         nombre=_texto(config.get("nombre"), f"datasets.{clave}.nombre"),
+        columnas=_columnas(config, clave),
         filtro_departamento=(
             None if filtro is None else _texto(filtro, f"datasets.{clave}.filtro_departamento")
         ),
     )
+
+
+def _columnas(config: dict, clave: str) -> tuple[str, ...]:
+    """Valida la lista blanca de columnas: nombres de la API y ninguno sensible."""
+    contexto = f"datasets.{clave}.columnas"
+    if "columnas" not in config:
+        raise ErrorDeAlcance(f"Falta {contexto}: la lista blanca de columnas que se descargan.")
+    columnas = _lista_de_textos(config["columnas"], contexto)
+    for columna in columnas:
+        if not _PATRON_COLUMNA.fullmatch(columna):
+            raise ErrorDeAlcance(
+                f"Nombre de columna inválido en {contexto}: {columna!r}. Escríbelo como la API: "
+                "minúsculas (a-z), dígitos (0-9) y guiones bajos, sin empezar por un dígito."
+            )
+        sensible = next((patron for patron in PATRONES_SENSIBLES if patron in columna), None)
+        if sensible is not None:
+            raise ErrorDeAlcance(
+                f"Columna sensible en {contexto}: {columna!r} (contiene {sensible!r}). "
+                "Esos datos no se descargan nunca (diseño técnico §11)."
+            )
+    return columnas

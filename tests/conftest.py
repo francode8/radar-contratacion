@@ -1,0 +1,337 @@
+"""Utilidades compartidas por las pruebas: datos ficticios y un doble de la API Socrata.
+
+Ninguna fila es real: los nombres, documentos e IDs son inventados, para que las pruebas
+no lleven datos personales y corran sin internet.
+"""
+
+import copy
+import csv
+import io
+import re
+from collections.abc import Callable, Iterable
+
+import httpx
+import pytest
+
+from radar.alcance import Alcance, cargar_alcance
+from radar.extract.cliente import ClienteSocrata
+
+# Filas por dataset. Los IDs cruzan entre sí como en SECOP II:
+# - contratos.proceso_de_compra = procesos.id_del_portafolio (dos contratos comparten portafolio),
+#   y dentro del portafolio el aviso (noticeUID) de urlproceso escoge el proceso;
+# - adiciones y modificaciones se ligan por id_contrato;
+# - contratos.codigo_proveedor = proveedores.codigo (un contrato no trae código).
+# Las filas marcadas «fuera de la muestra» no corresponden a ningún contrato: no deben cargarse.
+# Algunas columnas (objeto_del_contrato, descripcion, nit…) no están en la lista blanca: la API
+# falsa, como la real, solo devuelve las que pide el $select.
+FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
+    "contratos": [
+        {
+            "nombre_entidad": "ALCALDÍA FICTICIA DE PRUEBA",
+            "nit_entidad": "890000001",
+            "codigo_entidad": "70000001",
+            "departamento": "Atlántico",
+            "ciudad": "Barranquilla",
+            "orden": "Territorial",
+            "sector": "Servicio Público",
+            "rama": "Ejecutivo",
+            "entidad_centralizada": "Centralizada",
+            "proceso_de_compra": "CO1.BDOS.2000001",
+            "id_contrato": "CO1.PCCNTR.1000001",
+            "referencia_del_contrato": 'CD-001-2025 "urgente", con comas\ny un salto de línea',
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.1",
+            "estado_contrato": "En ejecución",
+            "codigo_de_categoria_principal": "V1.80111600",
+            "tipo_de_contrato": "Prestación de servicios",
+            "modalidad_de_contratacion": "Contratación directa",
+            "justificacion_modalidad_de": "Servicios profesionales y de apoyo a la gestión",
+            "objeto_del_contrato": "Apoyo logístico ficticio",
+            "fecha_de_firma": "2025-03-04T10:15:00.000",
+            "fecha_de_inicio_del_contrato": "2025-03-05T00:00:00.000",
+            "fecha_de_fin_del_contrato": "2025-09-04T00:00:00.000",
+            "ultima_actualizacion": "2025-03-06T08:00:00.000",
+            "tipodocproveedor": "Cédula de Ciudadanía",
+            "documento_proveedor": "1000000001",
+            "proveedor_adjudicado": "Persona Ficticia Uno",
+            "codigo_proveedor": "700000001",
+            "es_grupo": "No",
+            "es_pyme": "No",
+            "habilita_pago_adelantado": "No",
+            "liquidaci_n": "No",
+            "el_contrato_puede_ser_prorrogado": "No",
+            "valor_del_contrato": "15000000",
+            "valor_de_pago_adelantado": "0",
+            "valor_facturado": "5000000",
+            "valor_pendiente_de_pago": "10000000",
+            "valor_pagado": "5000000",
+            "valor_pendiente_de_ejecucion": "10000000",
+            "dias_adicionados": "0",
+            "duraci_n_del_contrato": "6 Mes(es)",
+            "origen_de_los_recursos": "Recursos propios",
+        },
+        {
+            "nombre_entidad": "GOBERNACIÓN FICTICIA",
+            "nit_entidad": "890000002",
+            "codigo_entidad": "70000002",
+            "departamento": "Atlántico",
+            "proceso_de_compra": "CO1.BDOS.2000002",
+            "id_contrato": "CO1.PCCNTR.1000002",
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.2",
+            "estado_contrato": "Modificado",
+            "codigo_de_categoria_principal": "V1.72141100",
+            "tipo_de_contrato": "Obra",
+            "modalidad_de_contratacion": "Licitación pública Obra Publica",
+            "objeto_del_contrato": "Pavimentación de una vía ficticia",
+            "fecha_de_firma": "2025-12-31T23:59:59.900",
+            "fecha_de_inicio_del_contrato": "2026-01-10T00:00:00.000",
+            "fecha_de_fin_del_contrato": "2026-07-10T00:00:00.000",
+            "ultima_actualizacion": "2026-02-01T12:00:00.000",
+            "tipodocproveedor": "NIT",
+            "documento_proveedor": "900000001",
+            "proveedor_adjudicado": "Proveedor Ficticio S.A.S.",
+            "codigo_proveedor": "700000002",
+            "es_grupo": "No",
+            "es_pyme": "Si",
+            "habilita_pago_adelantado": "Si",
+            "valor_del_contrato": "850000000",
+            "valor_de_pago_adelantado": "255000000",
+            "valor_facturado": "0",
+            "valor_pagado": "0",
+            "dias_adicionados": "30",
+            "duraci_n_del_contrato": "180 Dia(s)",
+        },
+        {
+            "nombre_entidad": "GOBERNACIÓN FICTICIA",
+            "nit_entidad": "890000002",
+            "codigo_entidad": "70000002",
+            "departamento": "Atlántico",
+            "proceso_de_compra": "CO1.BDOS.2000002",
+            "id_contrato": "CO1.PCCNTR.1000003",
+            "estado_contrato": "No Definido",
+            "tipo_de_contrato": "Suministros",
+            "modalidad_de_contratacion": "Mínima cuantía",
+            "fecha_de_firma": "2025-06-01T00:00:00.000",
+            "fecha_de_inicio_del_contrato": "2025-06-10T00:00:00.000",
+            "fecha_de_fin_del_contrato": "2025-06-05T00:00:00.000",
+            "fecha_inicio_liquidacion": "No Definido",
+            "tipodocproveedor": "No Definido",
+            "valor_del_contrato": "0",
+            "dias_adicionados": "No Definido",
+        },
+    ],
+    "procesos": [
+        {
+            "entidad": "ALCALDÍA FICTICIA DE PRUEBA",
+            "departamento_entidad": "Atlántico",
+            "id_del_proceso": "CO1.REQ.3000001",
+            "id_del_portafolio": "CO1.BDOS.2000001",
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.1",
+            "id_contrato": "CO1.PCCNTR.1000001",
+            "modalidad_de_contratacion": "Contratación directa",
+            "adjudicado": "Si",
+            "fecha_de_publicacion_del": "2025-02-20T09:00:00.000",
+            "valor_total_adjudicacion": "15000000",
+            "respuestas_al_procedimiento": "1",
+            "conteo_de_respuestas_a_ofertas": "1",
+            "proveedores_unicos_con": "1",
+            "codigoproveedor": "700000001",
+        },
+        {
+            "entidad": "GOBERNACIÓN FICTICIA",
+            "departamento_entidad": "Atlántico",
+            "id_del_proceso": "CO1.REQ.3000002",
+            "id_del_portafolio": "CO1.BDOS.2000002",
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.2",
+            "id_contrato": "CO1.PCCNTR.1000002",
+            "modalidad_de_contratacion": "Licitación pública Obra Publica",
+            "adjudicado": "Si",
+            "fecha_de_publicacion_del": "2025-10-01T09:00:00.000",
+            "fecha_de_recepcion_de": "2025-10-20T17:00:00.000",
+            "precio_base": "820000000",
+            "valor_total_adjudicacion": "800000000",
+            "respuestas_al_procedimiento": "1",
+            "conteo_de_respuestas_a_ofertas": "1",
+            "proveedores_unicos_con": "1",
+            "codigoproveedor": "700000002",
+        },
+        {
+            "entidad": "GOBERNACIÓN FICTICIA",
+            "departamento_entidad": "Atlántico",
+            "id_del_proceso": "CO1.REQ.3000003",
+            "id_del_portafolio": "CO1.BDOS.2000002",
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.3",
+            "id_contrato": "No Definido",
+            "modalidad_de_contratacion": "Licitación pública Obra Publica",
+            "adjudicado": "No",
+            "fecha_de_publicacion_del": "2025-08-01T09:00:00.000",
+        },
+        # Fuera de la muestra: su portafolio no es de ningún contrato.
+        {"id_del_proceso": "CO1.REQ.3999999", "id_del_portafolio": "CO1.BDOS.2999999"},
+    ],
+    "adiciones": [
+        {
+            "identificador": "CO1.CTRMOD.4000001",
+            "id_contrato": "CO1.PCCNTR.1000002",
+            "tipo": "Adicion en el valor",
+            "descripcion": "Adición ficticia",
+            "fecharegistro": "2026-03-01T10:00:00.000",
+        },
+        {
+            "identificador": "CO1.CTRMOD.4000002",
+            "id_contrato": "CO1.PCCNTR.1000002",
+            "tipo": "Extensión",
+            "descripcion": "Prórroga ficticia",
+            "fecharegistro": "2026-03-01T10:05:00.000",
+        },
+        # Fuera de la muestra.
+        {"identificador": "CO1.CTRMOD.4999999", "id_contrato": "CO1.PCCNTR.1999999"},
+    ],
+    "modificaciones": [
+        {
+            "identificador": "MarketplaceCO10000001",
+            "identificador_modificacion": "CO1.CTRMOD.4000001",
+            "id_contrato": "CO1.PCCNTR.1000002",
+            "estado_modificacion": "Publicado",
+            "fecha_de_aprobacion": "2026-03-02T15:00:00.000",
+            "dias_extendidos": "30.000000",
+            "valor_modificacion": "50000000.000000",
+            "proposito_modificacion": "Adición y prórroga ficticias",
+        },
+        {
+            "identificador": "MarketplaceCO10000002",
+            "identificador_modificacion": "CO1.CTRMOD.4000003",
+            "id_contrato": "CO1.PCCNTR.1000001",
+            "estado_modificacion": "Aprobado",
+            "fecha_de_aprobacion": "2025-05-02T09:00:00.000",
+            "dias_extendidos": "0.000000",
+            "valor_modificacion": "0.000000",
+        },
+        # Fuera de la muestra.
+        {"identificador": "MarketplaceCO19999999", "id_contrato": "CO1.PCCNTR.1999999"},
+    ],
+    "proveedores": [
+        {
+            "codigo": "700000001",
+            "nit": "1000000001",
+            "es_entidad": "No",
+            "es_grupo": "No",
+            "esta_activa": "Si",
+            "fecha_creacion": "2020-01-15T00:00:00.000",
+            "pais": "Colombia",
+            "departamento": "Atlántico",
+            "tipo_empresa": "Persona Natural colombiana",
+            "espyme": "No",
+        },
+        {
+            "codigo": "700000002",
+            "nit": "900000001",
+            "es_entidad": "No",
+            "es_grupo": "No",
+            "esta_activa": "Si",
+            "fecha_creacion": "2025-12-01T00:00:00.000",
+            "pais": "Colombia",
+            "departamento": "Atlántico",
+            "tipo_empresa": "Sociedad por Acciones Simplificada",
+            "espyme": "Si",
+        },
+        # Fuera de la muestra.
+        {"codigo": "799999999", "nit": "900999999"},
+    ],
+}
+
+_RUTA = re.compile(r"/resource/([a-z0-9]{4}-[a-z0-9]{4})\.(csv|json)")
+_EN_LISTA = re.compile(r"(\w+) in\(('(?:[^']|'')*'(?:,'(?:[^']|'')*')*)\)")
+_LITERAL = re.compile(r"'((?:[^']|'')*)'")
+
+
+def _csv(filas: Iterable[dict[str, str]], columnas: list[str]) -> str:
+    """CSV como lo entrega Socrata: todo entre comillas y saltos de línea LF."""
+    salida = io.StringIO()
+    escritor = csv.writer(salida, quoting=csv.QUOTE_ALL, lineterminator="\n")
+    escritor.writerow(columnas)
+    for fila in filas:
+        escritor.writerow([fila.get(columna, "") for columna in columnas])
+    return salida.getvalue()
+
+
+class ApiFalsa:
+    """Doble de la API para ``httpx.MockTransport``.
+
+    Sirve ``/resource/<id>.csv`` con el ``$select`` pedido y respeta el primer ``in(...)``
+    del ``$where``, ``$limit`` y ``$offset``. Sirve ``/resource/<id>.json`` para los conteos,
+    que se pueden forzar. Con ``fallar_en`` un dataset responde 500. Guarda cada petición.
+    """
+
+    def __init__(
+        self,
+        filas: dict[str, list[dict[str, str]]],
+        *,
+        conteos: dict[str, int] | None = None,
+        fallar_en: str | None = None,
+    ) -> None:
+        self.filas = filas
+        self.conteos = conteos or {}
+        self.fallar_en = fallar_en
+        self.peticiones: list[httpx.Request] = []
+        self.alterar_csv: dict[str, Callable[[str], str]] = {}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.peticiones.append(request)
+        ruta = _RUTA.fullmatch(request.url.path)
+        if ruta is None:
+            return httpx.Response(404, text="ruta desconocida")
+        dataset_id, formato = ruta.groups()
+        if dataset_id == self.fallar_en:
+            return httpx.Response(500, json={"message": "falla simulada"})
+        parametros = request.url.params
+        filas = self._filtrar(self.filas.get(dataset_id, []), parametros.get("$where", ""))
+        if formato == "json":
+            assert parametros["$select"] == "count(*) AS n"
+            return httpx.Response(200, json=[{"n": str(self.conteos.get(dataset_id, len(filas)))}])
+        inicio = int(parametros.get("$offset", "0"))
+        fin = inicio + int(parametros.get("$limit", "1000"))
+        texto = _csv(filas[inicio:fin], parametros["$select"].split(","))
+        if dataset_id in self.alterar_csv:
+            texto = self.alterar_csv[dataset_id](texto)
+        return httpx.Response(200, text=texto)
+
+    @staticmethod
+    def _filtrar(filas: list[dict[str, str]], where: str) -> list[dict[str, str]]:
+        en_lista = _EN_LISTA.search(where)
+        if en_lista is None:
+            return list(filas)
+        columna, lista = en_lista.groups()
+        valores = {valor.replace("''", "'") for valor in _LITERAL.findall(lista)}
+        return [fila for fila in filas if fila.get(columna) in valores]
+
+
+@pytest.fixture
+def alcance() -> Alcance:
+    return cargar_alcance()
+
+
+@pytest.fixture
+def filas_sinteticas() -> dict[str, list[dict[str, str]]]:
+    return copy.deepcopy(FILAS_SINTETICAS)
+
+
+@pytest.fixture
+def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, ApiFalsa]]:
+    """Crea un cliente conectado a una ``ApiFalsa`` con las filas sintéticas.
+
+    ``filas`` reemplaza las filas de algunos datasets (por clave: ``{"adiciones": []}``).
+    """
+
+    def _crear(
+        *,
+        token: str | None = None,
+        filas: dict[str, list[dict[str, str]]] | None = None,
+        conteos: dict[str, int] | None = None,
+        fallar_en: str | None = None,
+    ) -> tuple[ClienteSocrata, ApiFalsa]:
+        por_clave = {**filas_sinteticas, **(filas or {})}
+        por_id = {alcance.datasets[clave].id: lista for clave, lista in por_clave.items()}
+        api = ApiFalsa(por_id, conteos=conteos, fallar_en=fallar_en)
+        return ClienteSocrata(token, transporte=httpx.MockTransport(api)), api
+
+    return _crear

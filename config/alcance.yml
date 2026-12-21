@@ -24,23 +24,141 @@ anio_desde: 2015
 anio_tendencias_desde: 2021
 
 # Datasets de datos.gov.co (API Socrata).
-# filtro_departamento: columna por la que se filtra la región. Los datasets sin esa columna
-# se filtran por id_contrato o por documento del proveedor (se decide en el ADR-003, Fase 1).
+# filtro_departamento: columna por la que se filtra la región. Solo los contratos se piden por
+# región; lo demás cuelga de ellos y se pide por lotes de IDs (ADR-003): procesos por portafolio,
+# adiciones y modificaciones por id_contrato, y proveedores por código.
+# columnas: lista blanca. Es lo único que se pide a la API ($select): una columna que no está
+# aquí no se descarga. radar.alcance rechaza las sensibles (cuentas bancarias, contactos,
+# representante legal, supervisor, ordenadores del gasto y del pago, adjudicador).
+# Son las columnas del diccionario de datos (docs/diccionario_datos.md). Las que salieron al
+# cerrar la F1, y por qué, están en docs/perfilamiento.md §8.
 datasets:
   contratos:
     id: jbjy-vk9h
     nombre: SECOP II - Contratos Electrónicos
     filtro_departamento: departamento
+    columnas:
+      # Entidad compradora
+      - nombre_entidad
+      - nit_entidad
+      - codigo_entidad
+      - departamento
+      - ciudad
+      - orden
+      - sector
+      - rama
+      - entidad_centralizada
+      # Proceso y contrato
+      - proceso_de_compra
+      - id_contrato
+      - referencia_del_contrato
+      - urlproceso
+      - estado_contrato
+      - codigo_de_categoria_principal
+      - tipo_de_contrato
+      - modalidad_de_contratacion
+      - justificacion_modalidad_de
+      # Fechas
+      - fecha_de_firma
+      - fecha_de_inicio_del_contrato
+      - fecha_de_fin_del_contrato
+      - ultima_actualizacion
+      - fecha_inicio_liquidacion
+      - fecha_fin_liquidacion
+      # Proveedor adjudicado (persona natural o jurídica)
+      - tipodocproveedor
+      - documento_proveedor
+      - proveedor_adjudicado
+      - codigo_proveedor
+      - es_grupo
+      - es_pyme
+      # Condiciones
+      - habilita_pago_adelantado
+      - liquidaci_n
+      - el_contrato_puede_ser_prorrogado
+      # Valores, plazo y recursos
+      - valor_del_contrato
+      - valor_de_pago_adelantado
+      - valor_facturado
+      - valor_pendiente_de_pago
+      - valor_pagado
+      - valor_pendiente_de_ejecucion
+      - dias_adicionados
+      - duraci_n_del_contrato
+      - origen_de_los_recursos
   procesos:
     id: p6dx-8zbt
     nombre: SECOP II - Procesos de Contratación
     filtro_departamento: departamento_entidad
+    columnas:
+      # Entidad compradora
+      - entidad
+      - nit_entidad
+      - codigo_entidad
+      - departamento_entidad
+      # Identificadores y enlaces
+      - id_del_proceso
+      - id_del_portafolio
+      - id_contrato
+      # Su aviso (noticeUID) escoge el proceso del contrato dentro del portafolio.
+      - urlproceso
+      # Clasificación y estado
+      - modalidad_de_contratacion
+      - tipo_de_contrato
+      - fase
+      - estado_del_procedimiento
+      - estado_resumen
+      - adjudicado
+      # Fechas del proceso
+      - fecha_de_publicacion_del
+      - fecha_de_ultima_publicaci
+      - fecha_de_recepcion_de
+      - fecha_de_apertura_de_respuesta
+      - fecha_de_apertura_efectiva
+      - fecha_adjudicacion
+      # Valores y duración
+      - precio_base
+      - valor_total_adjudicacion
+      - duracion
+      - unidad_de_duracion
+      # Competencia
+      - proveedores_invitados
+      - proveedores_con_invitacion
+      - respuestas_al_procedimiento
+      - proveedores_unicos_con
+      - numero_de_lotes
   adiciones:
     id: cb9c-h8sn
     nombre: SECOP II - Adiciones
+    columnas:
+      - identificador
+      - id_contrato
+      - tipo
+      - fecharegistro
   modificaciones:
     id: u8cx-r425
     nombre: SECOP II - Modificaciones a contratos
+    columnas:
+      - identificador
+      - identificador_modificacion
+      - id_contrato
+      - estado_modificacion
+      - fecha_de_aprobacion
+      - fecha_creacion
+      - fecha_de_carga
+      - fecha_inicio_contrato
+      - fecha_fin_contrato
+      - dias_extendidos
+      - valor_modificacion
+      - version_anterior_del_contrato
+      - numero_version
+      - fecha_version
   proveedores:
     id: qmzu-gj57
     nombre: SECOP II - Proveedores Registrados
+    columnas:
+      - codigo
+      - fecha_creacion
+      - departamento
+      - tipo_empresa
+      - espyme

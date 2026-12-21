@@ -65,13 +65,16 @@ Cada subpregunta tiene indicadores propios y una página en el tablero.
 | Caribe (8 departamentos) | ≈ 702.700 contratos | DuckDB lo maneja sin infraestructura adicional |
 | Clave del contrato | `id_contrato` es único en el Atlántico (193.681 filas = 193.681 IDs) | Clave natural de `fct_contratos` |
 | Adopción de SECOP II | Contratos del Atlántico firmados por año: 1.869 (2018) · 10.371 (2020) · 20.685 (2021) · 39.786 (2026) | El crecimiento refleja la adopción de la plataforma, no más gasto. Las tendencias se leen desde 2021 |
-| Contratación directa | 84% de los contratos del Atlántico | De esos, el 98% son prestación de servicios. El indicador se muestra siempre segmentado |
+| Contratación directa | 84% de los contratos del Atlántico. En 2025 (F1): 80,7% de los contratos y 42,7% del valor | De esos, el 98% son prestación de servicios. Los 584 contratos directos de 2025 que no lo son (2,3%) suman el 46,5% del valor directo. El indicador se muestra siempre segmentado ([perfilamiento](perfilamiento.md) §6) |
 | Personas naturales | 87% de los contratos tienen un proveedor con cédula | Se seudonimizan en todo lo que se publique |
 | Datos sensibles en la fuente | Cuenta bancaria, representante legal, supervisor, ordenador del gasto | Esas columnas no se descargan nunca |
 | Calidad | 2.133 contratos sin fecha de firma · 654 con valor ≤ 0 · 31 de $100 mil millones o más (máximo: $1,57 billones) · 109.406 contratos del país con departamento "No Definido" | Capa de calidad con reglas propias y reporte |
 | Modificaciones | `cb9c-h8sn` clasifica cada modificación (`Adicion en el valor`, `Reduccion en el valor`, `Suspensión`, `Cesion`…). `u8cx-r425` trae `valor_modificacion` y `dias_extendidos` | Ninguno trae departamento: se filtran por `id_contrato` |
-| Competencia | `p6dx-8zbt` (procesos) trae `respuestas_al_procedimiento`. En el Atlántico, 3.086 de 9.358 procesos competitivos adjudicados (33%) tuvieron una sola respuesta | Sostiene la regla de oferente único (semántica a validar en F1) |
-| Enlace contrato ↔ proceso | `proceso_de_compra` (contratos) = `id_del_portafolio` (procesos). Un portafolio puede tener varios procesos, por ejemplo uno sin adjudicar y otro adjudicado | El cruce se hace con el proceso adjudicado |
+| Competencia | `p6dx-8zbt` (procesos) trae `respuestas_al_procedimiento`. En el Atlántico, 3.086 de 9.358 procesos competitivos adjudicados (33%) tuvieron una sola respuesta | Sostiene la regla de oferente único. La F1 confirmó, con un caso, que cuenta las ofertas ([perfilamiento](perfilamiento.md) §5) |
+| Enlace contrato ↔ proceso | `proceso_de_compra` (contratos) = `id_del_portafolio` (procesos). Un portafolio puede tener varios procesos, por ejemplo uno cancelado y otro seleccionado. En la F1 cruzan los 31.793 contratos de 2025; por el `id_contrato` de procesos, solo 1.595. Escoger el adjudicado deja 24 contratos ambiguos; el aviso (`noticeUID` de `urlproceso`) no deja ninguno | El cruce se hace por portafolio y, dentro de él, por aviso. Si no hay aviso y el portafolio tiene un solo proceso, se usa ese. Lo que quede ambiguo no se une y se reporta ([perfilamiento](perfilamiento.md) §4) |
+| Valores (F1) | `valor_del_contrato` ya incluye las adiciones. `valor_modificacion` es el valor total del contrato en cada versión, no lo que se agrega: el de la última modificación publicada coincide con el valor del contrato en 13.819 de 14.309 contratos. En SECOP II, la página del proceso trae el valor inicial, menor que el de los datos | El valor adicionado no sale de sumar modificaciones ([perfilamiento](perfilamiento.md) §5) |
+| Zona horaria (F1) | Se decide por columna. Contratos y procesos vienen en hora de Colombia. Adiciones y modificaciones vienen en UTC: el inicio de la modificación, menos 5 h, coincide con el del contrato en 14.309 de 14.309. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se verificaron. Las páginas de SECOP II, en UTC−5, lo confirman para procesos, para el inicio, el fin y la liquidación de los contratos, y para el inicio y el fin en modificaciones; no muestran la firma ni la aprobación | El staging les resta 5 horas solo a las columnas en UTC de la lista del [diccionario](diccionario_datos.md) («Horas»). Las que no se verificaron no se convierten |
+| Frescura (F1) | Contratos y procesos se recrean cada día: todas sus filas tienen el mismo `:created_at` y `:updated_at`. Modificaciones llega con más de un mes de retraso: el 93,5% de las adiciones de noviembre de 2026 todavía no tiene detalle | Foto completa semanal ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
 | API | SODA 2.1 sigue soportada. SODA3 exige token de aplicación | Usar siempre un token en el encabezado `X-App-Token` |
 | Licencia | CC BY-SA 4.0, atribución a Colombia Compra Eficiente | Los datos derivados que publiquemos llevan la misma licencia y la atribución |
 
@@ -97,7 +100,7 @@ Cada subpregunta tiene indicadores propios y una página en el tablero.
 | B. Incremental por `ultima_actualizacion` con ventana de reproceso | Rápida, buena para escala nacional | Si la fuente no actualiza ese campo en todo cambio, se pierden cambios en silencio. Exige `MERGE` y conciliaciones |
 | C. Descarga masiva del CSV nacional y filtro local | Una sola petición por dataset | Descarga gigas cada semana para usar una fracción |
 
-**Recomendación: A** para contratos y procesos, que se filtran por departamento. Para adiciones y modificaciones, que no traen departamento, se decide en la Fase 1 midiendo dos alternativas: consultas por lotes de `id_contrato`, o descarga masiva con semi-join en DuckDB (ADR-003). La opción B queda documentada como evolución para la escala nacional; es una buena pregunta de entrevista.
+**Recomendación: A**, como decidió el [ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md). Los contratos se piden por departamento. Lo demás cuelga de ellos y se pide por lotes de IDs: procesos por portafolio, adiciones y modificaciones por `id_contrato`, y proveedores por código. La descarga masiva quedó medida en la F1 (opción B del ADR) y se reconsidera en la F10, con el Caribe. La opción B queda documentada como evolución para la escala nacional; es una buena pregunta de entrevista.
 
 ### 4.3 Cómo llegan los datos a Power BI
 
@@ -204,10 +207,10 @@ data/  ← ignorado por Git: raw/ · warehouse/radar.duckdb · export/
 | Dataset | ID | Para qué | Cómo se filtra |
 |---|---|---|---|
 | Contratos electrónicos | `jbjy-vk9h` | Hecho principal | `departamento IN (...)` |
-| Procesos de contratación | `p6dx-8zbt` | Oferentes, precio base, fechas de publicación y cierre | `departamento_entidad IN (...)` |
-| Adiciones | `cb9c-h8sn` | Tipo de cada modificación | Por `id_contrato` (ADR-003) |
-| Modificaciones a contratos | `u8cx-r425` | Valor y días de cada modificación | Por `id_contrato` (ADR-003) |
-| Proveedores registrados | `qmzu-gj57` | Fecha de registro, tipo de empresa, pyme | Por documento del proveedor |
+| Procesos de contratación | `p6dx-8zbt` | Oferentes, precio base, fechas de publicación y cierre | Por el portafolio de los contratos (`id_del_portafolio`), no por año de publicación: un contrato de 2025 puede venir de un proceso de 2022 ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
+| Adiciones | `cb9c-h8sn` | Tipo de cada modificación | Por `id_contrato` ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
+| Modificaciones a contratos | `u8cx-r425` | Valor total y días del contrato en cada versión | Por `id_contrato` ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
+| Proveedores registrados | `qmzu-gj57` | Fecha de registro, tipo de empresa, pyme | Por el código del proveedor de los contratos (`codigo`): cruza con el 97,6% de los contratos ([perfilamiento](perfilamiento.md) §4) |
 
 Las referencias que no vienen de la API se cargan como *seeds* de dbt: SMMLV por año (decretos), IPC del DANE (pesos constantes), festivos de Colombia (generados con la librería `holidays`), mapa de modalidades, periodos de Ley de Garantías y catálogo UNSPSC (segmento, familia y clase).
 
@@ -216,11 +219,13 @@ Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar
 ### Reglas del extractor
 
 - **Configuración, no código:** `config/alcance.yml` define departamentos, años y la lista blanca de columnas. Pasar del Atlántico al Caribe es cambiar una línea.
-- **Paginación estable:** páginas de 50.000 filas con `$limit` y `$offset`, siempre con `$order` por la clave. Sin orden, las páginas pueden repetir o saltar filas.
+- **Paginación estable:** páginas de 50.000 filas con `$limit` y `$offset`, siempre con `$order` por la clave (en la F1, `:id`, el identificador de fila de Socrata). Sin orden, las páginas pueden repetir o saltar filas.
+- **Lotes:** lo que cuelga del contrato se pide con `$where=<columna> in (...)` en lotes de 300 IDs. Con 1.000 la URL pasa el límite y la API responde 414 ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)).
+- **Foto completa:** cada semana se baja todo el alcance. La fuente no trae una marca confiable de lo que cambió ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)).
 - **Reintentos:** espera exponencial ante 429, errores 5xx y timeouts (`httpx` + `tenacity`).
 - **Token:** `X-App-Token` desde la variable de entorno `SOCRATA_APP_TOKEN` (`.env` en local, *secret* en GitHub). Nunca en el código.
 - **Contrato de esquema:** si la fuente agrega, quita o renombra columnas, la extracción falla con un mensaje claro en lugar de cargar basura.
-- **Conciliación:** `SELECT count(*)` en la API debe coincidir con las filas escritas; si no, falla.
+- **Conciliación:** cada partición y cada lote se comparan con el `count(*)` de su mismo filtro en la API. Los contratos se parten por departamento y año, más una partición para los que no tienen `fecha_de_firma`, y la suma de las particiones se compara con el total del departamento. Si algo no cuadra, falla ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)).
 - **Salida inmutable:** `data/raw/<dataset>/fecha_extraccion=AAAA-MM-DD/*.parquet` más un `_manifiesto.json` con filas, columnas, duración, hash y versión del código.
 - **Idempotencia:** correr dos veces el mismo día reescribe solo esa partición y produce el mismo resultado.
 
@@ -232,7 +237,7 @@ Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar
 
 | Capa | Prefijo | Qué hace | Se materializa como |
 |---|---|---|---|
-| staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, `"No Definido"` → NULL, espacios, NIT normalizado | vista |
+| staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, relleno (`"No Definido"`, `"No Provisto"`, `"Sin Descripción"`) → NULL, espacios, NIT normalizado | vista |
 | intermediate | `int_*` | Une modificaciones y procesos por contrato, normaliza nombres y UNSPSC, deduplica | vista o tabla |
 | marts | `dim_*`, `fct_*`, `ind_*` | Estrella, indicadores y alertas listos para BI | tabla |
 
@@ -245,7 +250,7 @@ Es la decisión más importante del modelo: dice qué representa una fila.
 | Tabla | Una fila es… | Clave |
 |---|---|---|
 | `fct_contratos` | un contrato | `id_contrato` |
-| `fct_modificaciones` | una modificación aprobada de un contrato | `identificador_modificacion` |
+| `fct_modificaciones` | una modificación publicada de un contrato | `identificador_modificacion` |
 | `fct_alertas` | una regla activada en un contrato | contrato + regla |
 | `dim_entidad` | una entidad compradora | `nit_entidad` + `codigo_entidad` |
 | `dim_proveedor` | un proveedor (tipo y número de documento normalizados) | documento normalizado, seudonimizado si es persona natural |
@@ -294,7 +299,10 @@ erDiagram
 - **Fechas con rol.** Un contrato tiene fecha de firma, de inicio y de fin. En Power BI la relación activa es la de firma; inicio y fin quedan inactivas y se usan con `USERELATIONSHIP`.
 - **Historial.** Dimensiones tipo 1 (se sobrescriben). El historial de cambios de los contratos no se guarda con SCD tipo 2: cada semana se compara con el release anterior y se generan las **novedades de la semana** (contratos nuevos, adiciones nuevas, cambios de estado, alertas nuevas).
 - **Miembro desconocido.** Las claves faltantes apuntan a una fila `-1 / "Sin información"` en cada dimensión, para no perder hechos al relacionar.
-- **Valor inicial.** No sabemos todavía si `valor_del_contrato` ya incluye las adiciones. Se valida en la Fase 1 contra la interfaz de SECOP II con 10 contratos. Si las incluye: `valor_inicial_estimado = valor_del_contrato − Σ adiciones en valor`.
+- **Valor inicial.** `valor_del_contrato` ya incluye las adiciones, y `valor_modificacion` es el valor total del contrato en cada versión ([perfilamiento](perfilamiento.md) §5). Por eso `valor_adicionado = valor_del_contrato − valor_inicial_estimado`, y no la suma de las modificaciones. Cómo estimar el valor inicial se decide en la F5. Los candidatos que midió la F1 son el valor adjudicado (solo lo traen los procesos competitivos adjudicados) y el precio base (igual al valor del contrato en 13.792 de 32.475 pares). En la validación con SECOP II, el precio base fue el valor inicial en los procesos de un solo contrato, y la suma de los lotes en los de varios ([perfilamiento](perfilamiento.md) §5).
+- **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones y modificaciones que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se convierten hasta verificar su zona horaria.
+- **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si no hay aviso y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la F1, los 31.793 contratos quedan con un solo proceso ([perfilamiento](perfilamiento.md) §4).
+- **Modificaciones válidas.** `fct_modificaciones` usa solo las publicadas: 1.518 modificaciones canceladas, rechazadas o en edición traen fecha de aprobación (N06 en el perfilamiento).
 - **Proveedores.** El mismo proveedor aparece con nombres escritos distinto. La identidad se basa en el documento normalizado (por ejemplo, el NIT con y sin dígito de verificación es el mismo proveedor), no en el nombre.
 
 ---
@@ -334,16 +342,16 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 
 | ID | Regla | Lógica | Umbral inicial | Peso | Falsos positivos conocidos |
 |---|---|---|---|---|---|
-| R01 | Adición en valor cercana al tope | Σ adiciones ÷ valor inicial, ambos en SMMLV | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 3 | Régimen especial (no le aplica la Ley 80) y excepciones legales |
-| R02 | Plazo muy extendido | Días adicionados ÷ duración inicial | ≥ 50% | 2 | Obras con suspensiones justificadas |
-| R03 | Oferente único en proceso competitivo | Una sola respuesta en licitación, selección abreviada, concurso o mínima cuantía | = 1 | 3 | Mercados pequeños o muy especializados |
+| R01 | Adición en valor cercana al tope | Aumento acumulado ÷ valor inicial, ambos en SMMLV. El aumento acumulado suma las subidas entre versiones publicadas de `modificaciones`, en orden de aprobación: una reducción posterior no lo borra (en la F1, 89 contratos tienen aumentos y reducciones). `valor_modificacion` es un total y no se suma. Cómo estimar el valor inicial se decide en la F5 | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 3 | Régimen especial (no le aplica la Ley 80) y excepciones legales |
+| R02 | Plazo muy extendido | Días adicionados ÷ plazo inicial. La duración declarada no lo da con una regla única: en la F1, de 5.426 contratos con días adicionados, en 3.121 el lapso de inicio a fin se parece a la duración y en 1.179 a la duración más los días. Cómo estimar el plazo inicial se decide en la F5. Si no se puede estimar, o da 0 o menos, el contrato queda «no evaluable». Una duración en horas tampoco se evalúa | ≥ 50% | 2 | Obras con suspensiones justificadas |
+| R03 | Oferente único en proceso competitivo | Una sola respuesta (`respuestas_al_procedimiento`, que cuenta las ofertas: F1) en licitación, selección abreviada, concurso o mínima cuantía | = 1 | 3 | Mercados pequeños o muy especializados |
 | R04 | Ventana de ofertas corta | Días entre publicación y cierre | < percentil 10 de su modalidad | 2 | Procesos reabiertos; fechas mal diligenciadas |
 | R05 | Contratación directa de alto valor | Valor de contratos directos que no son prestación de servicios | > percentil 95 del mismo tipo de contrato y año | 2 | Convenios interadministrativos y otras causales legales de contratación directa |
 | R06 | Contratos agrupados (posible fraccionamiento) | ≥ 3 contratos de la misma entidad con el mismo proveedor y la misma familia UNSPSC en 30 días, sin prestación de servicios | n ≥ 3 | 3 | Suministros recurrentes planificados |
-| R07 | Proveedor recién registrado con contrato grande | Días entre el registro en SECOP II y la firma. Solo personas jurídicas; excluye consorcios y uniones temporales | < 30 días y valor > percentil 90 | 2 | Empresas nuevas legítimas |
+| R07 | Proveedor recién registrado con contrato grande | Días entre el registro en SECOP II y la firma. Solo personas jurídicas; excluye consorcios y uniones temporales (`es_grupo` del contrato) | < 30 días y valor > percentil 90 | 2 | Empresas nuevas legítimas |
 | R08 | Valor atípico para su categoría | z robusto (mediana y MAD) de log(valor) dentro de clase UNSPSC × tipo de contrato | > 3,5 | 2 | Errores de digitación (si también dispara Q05, se revisa primero como error) |
 | R09 | Pago anticipado alto | Anticipo ÷ valor del contrato | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 2 | Régimen especial |
-| R10 | Firma en día no hábil | Firma en sábado, domingo o festivo | — | 1 | La firma electrónica fuera de horario es común; por eso pesa poco. Validar zona horaria en F1 |
+| R10 | Firma en día no hábil | Firma en sábado, domingo o festivo | — | 1 | La firma electrónica fuera de horario es común; por eso pesa poco. `fecha_de_firma` viene en hora de Colombia según el SQL de la F1 (SECOP II no mostró la hora real de firma), así que el día no se corre |
 
 ### Reglas de calidad de datos
 
@@ -391,7 +399,7 @@ Los resultados se guardan en una tabla `dq_resultados` y alimentan la página "C
 - De contratos: `nombre_del_banco`, `tipo_de_cuenta`, `n_mero_de_cuenta`, todas las de representante legal, supervisor, ordenador del gasto y ordenador de pago.
 - De proveedores: teléfono, correo, dirección y representante legal.
 
-**Seudonimización de personas naturales.** `proveedor_key = sha256(sal + tipo_doc + documento)`, con la sal guardada como *secret*. En lo público, una persona natural aparece como "Persona natural · PN-3F9A1C". La sal es obligatoria: una cédula sin sal se recupera por fuerza bruta en minutos. Las personas jurídicas (NIT) se muestran con su nombre.
+**Seudonimización de personas naturales.** `proveedor_key = sha256(sal + tipo_doc + documento)`, con la sal guardada como *secret*. En lo público, una persona natural aparece como "Persona natural · PN-3F9A1C". La sal es obligatoria: una cédula sin sal se recupera por fuerza bruta en minutos. Un NIT no basta para mostrar un nombre: una persona natural también puede tener NIT (en la F1, 17 códigos con NIT figuran como «Persona Natural colombiana», en 24 contratos). La clasificación usa `tipo_empresa` del registro de proveedores, y el nombre solo se muestra cuando el registro dice que no es persona natural. Si hay duda, una contradicción o el contrato no cruza con el registro (756 contratos en la F1), se protege como persona natural.
 
 **Glosario obligatorio.**
 
@@ -505,7 +513,6 @@ in
 - Nombres exactos de columnas y modelos intermedios, respetando las convenciones de §7.
 - Umbrales finales de las reglas tras la calibración. Los de §9 son iniciales.
 - Diseño visual del tablero dentro de las páginas de §13.
-- Método para traer adiciones y modificaciones (lotes o descarga masiva), según la medición de la Fase 1.
 - Herramienta de lint de SQL y versiones exactas de las dependencias.
 
 ## 15. Decisiones que son tuyas
