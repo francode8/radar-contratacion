@@ -4,14 +4,15 @@ adiciones, modificaciones y proveedores, cargados como texto en DuckDB.
 Uso: ``make muestra`` (o ``python -m radar.exploracion.muestra --anio 2025``).
 
 Cómo se arma la población:
-- **contratos**: firmados en el año, en los departamentos del alcance. Se concilian con el conteo
-  de la API: si no cuadran, la descarga falla.
+- **contratos**: firmados en el año, en los departamentos del alcance. El total de filas y el
+  de identificadores distintos y no vacíos deben coincidir con el conteo de la API.
 - **procesos**: todos los de los portafolios de esos contratos
   (``proceso_de_compra = id_del_portafolio``), adjudicados o no.
 - **adiciones** y **modificaciones**: las de esos contratos, por ``id_contrato``.
 - **proveedores**: los de esos contratos, por el código de la plataforma.
 
-Las tres últimas fuentes se piden en lotes de IDs (``in(...)``), porque no traen departamento.
+Las cuatro tablas dependientes se piden por lotes de IDs (``in(...)``). Se comprueban el conteo
+y las claves de cada lote antes de publicar la muestra.
 Todo se guarda como texto (``VARCHAR``): los tipos se asignan después, en SQL
 (``sql/exploracion/00_tipos.sql``), y así también se perfilan los valores que no convierten.
 """
@@ -19,6 +20,8 @@ Todo se guarda como texto (``VARCHAR``): los tipos se asignan después, en SQL
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import logging
 import sys
@@ -72,6 +75,15 @@ class ResumenTabla:
     segundos: float
 
 
+@dataclass(frozen=True)
+class _Lote:
+    """Claves que puede devolver la API para un filtro concreto."""
+
+    numero: int
+    columna: str
+    claves: frozenset[str]
+
+
 def descargar_muestra(
     cliente: ClienteSocrata,
     alcance: Alcance,
@@ -91,7 +103,9 @@ def descargar_muestra(
     _borrar_base(parcial)
     resumen: list[ResumenTabla] = []
     try:
-        with tempfile.TemporaryDirectory() as temporal:
+        # Los CSV temporales quedan junto a la base (data/exploracion/ en uso real): traen
+        # columnas personales autorizadas solo para el análisis local.
+        with tempfile.TemporaryDirectory(dir=base.parent, prefix=".temporal-") as temporal:
             con = duckdb.connect(str(parcial))
             try:
                 resumen.append(_contratos(con, cliente, alcance, anio, Path(temporal)))
@@ -143,6 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 cliente, alcance, args.base, anio=args.anio, tam_lote=args.tam_lote
             )
         except (ErrorDeSocrata, ErrorDeMuestra) as error:
+            # Los dos errores se escriben sin datos de las filas ni el token (ver _cargar).
             print(f"Error: {error}", file=sys.stderr)
             return 1
     for tabla in resumen:
@@ -186,13 +201,20 @@ def _contratos(
     esperadas = cliente.contar(dataset.id, where)
     log.info("contratos: la API cuenta %s", esperadas)
     parametros = {"$select": seleccion(dataset.columnas), "$where": where}
-    paginas = cliente.paginas_csv(dataset.id, parametros)
-    filas = _cargar(con, "contratos", dataset, paginas, temporal)
+    paginas = cliente.paginas_csv(dataset.id, parametros, incluir_vacias=True)
+    _crear_tabla(con, dataset)
+    filas = _cargar(con, dataset, paginas, temporal)
     if filas != esperadas:
         raise ErrorDeMuestra(
             f"La API cuenta {esperadas} contratos, pero se descargaron {filas}. "
             "La fuente pudo cambiar durante la descarga: vuelve a correrla."
         )
+    distintos = con.execute(
+        "SELECT count(DISTINCT id_contrato) FROM contratos_raw "
+        r"WHERE regexp_matches(id_contrato, '\S')"
+    ).fetchone()[0]
+    if distintos != filas:
+        raise ErrorDeMuestra("La tabla contratos tiene id_contrato nulo, vacío o repetido.")
     return ResumenTabla(
         "contratos", dataset.id, cliente.peticiones - peticiones, filas, _desde(inicio)
     )
@@ -212,48 +234,100 @@ def _por_lotes(
     lote_s = "lote" if len(grupos) == 1 else "lotes"
     log.info("%s: %s %s de hasta %s IDs", dataset.clave, len(grupos), lote_s, tam_lote)
 
-    def paginas():
-        for grupo in grupos:
-            parametros = {"$select": seleccion(dataset.columnas), "$where": en_lista(filtro, grupo)}
-            yield from cliente.paginas_csv(dataset.id, parametros)
-
-    filas = _cargar(con, dataset.clave, dataset, paginas(), temporal)
+    _crear_tabla(con, dataset)
+    filas = 0
+    for numero, grupo in enumerate(grupos, start=1):
+        where = en_lista(filtro, grupo)
+        esperadas = cliente.contar(dataset.id, where)
+        parametros = {"$select": seleccion(dataset.columnas), "$where": where}
+        paginas = cliente.paginas_csv(dataset.id, parametros, incluir_vacias=True)
+        lote = _Lote(numero, filtro, frozenset(grupo))
+        recibidas = _cargar(con, dataset, paginas, temporal, lote)
+        if recibidas != esperadas:
+            raise ErrorDeMuestra(
+                f"No coincide el conteo de la API para la tabla {dataset.clave}, lote {numero}."
+            )
+        filas += recibidas
     return ResumenTabla(
         dataset.clave, dataset.id, cliente.peticiones - peticiones, filas, _desde(inicio)
     )
 
 
+def _crear_tabla(con: duckdb.DuckDBPyConnection, dataset: Dataset) -> None:
+    """Crea la tabla una sola vez, incluso si no hay lotes."""
+    columnas = ", ".join(f'"{columna}" VARCHAR' for columna in dataset.columnas)
+    con.execute(f"CREATE TABLE {dataset.clave}_raw ({columnas})")
+
+
+def _validar_encabezado(pagina: str, dataset: Dataset, ubicacion: str) -> None:
+    """El CSV puede reordenar la selección, pero no omitir, añadir ni repetir columnas."""
+    encabezado = next(csv.reader(io.StringIO(pagina)), [])
+    if len(encabezado) != len(dataset.columnas) or set(encabezado) != set(dataset.columnas):
+        raise ErrorDeMuestra(f"El encabezado no coincide con la selección de la {ubicacion}.")
+
+
+def _insertar(con: duckdb.DuckDBPyConnection, tabla: str, archivo: Path, lote: _Lote | None) -> int:
+    """Cuenta lo insertado en esta página y comprueba las claves que leyó DuckDB."""
+    consulta = (
+        f"INSERT INTO {tabla}_raw BY NAME "
+        "SELECT * FROM read_csv(?, header = true, all_varchar = true, "
+        "delim = ',', quote = '\"', escape = '\"')"
+    )
+    if lote is None:
+        return con.execute(consulta, [str(archivo)]).fetchone()[0]
+    claves = con.execute(f'{consulta} RETURNING "{lote.columna}"', [str(archivo)]).fetchall()
+    if any(clave not in lote.claves for (clave,) in claves):
+        raise ErrorDeMuestra(f"Clave ajena a la tabla {tabla}, lote {lote.numero}.")
+    return len(claves)
+
+
 def _cargar(
     con: duckdb.DuckDBPyConnection,
-    tabla: str,
     dataset: Dataset,
     paginas: Iterable[str],
     temporal: Path,
+    lote: _Lote | None = None,
 ) -> int:
-    """Crea ``<tabla>_raw`` con la lista blanca y le inserta cada página por nombre de columna.
+    """Compara por página las filas que lee el módulo ``csv`` con las que carga DuckDB."""
+    total = 0
+    numero = 1
+    archivo = temporal / f"{dataset.clave}.csv"
+    try:
+        # El paginador también lee el CSV y puede fallar antes de entregar la página.
+        for pagina in paginas:
+            total += _cargar_pagina(con, dataset, pagina, archivo, numero, lote)
+            numero += 1
+    except (csv.Error, duckdb.Error) as error:
+        posicion = f"lote {lote.numero}" if lote else f"página {numero}"
+        raise ErrorDeMuestra(
+            f"Error al cargar la tabla {dataset.clave}, {posicion}: {type(error).__name__}"
+        ) from None
+    return total
 
-    Compara las filas que lee el módulo ``csv`` con las que carga DuckDB: si un texto libre
-    partiera o corriera filas, la diferencia lo delata.
-    """
-    destino = f"{tabla}_raw"
-    columnas = ", ".join(f'"{columna}" VARCHAR' for columna in dataset.columnas)
-    con.execute(f"CREATE OR REPLACE TABLE {destino} ({columnas})")
-    leidas = 0
-    archivo = temporal / f"{tabla}.csv"
-    for pagina in paginas:
-        leidas += contar_filas_csv(pagina)
-        archivo.write_text(pagina, encoding="utf-8")
-        ruta = str(archivo).replace("'", "''")
-        con.execute(
-            f"INSERT INTO {destino} BY NAME "
-            f"SELECT * FROM read_csv('{ruta}', header = true, all_varchar = true, "
-            "delim = ',', quote = '\"', escape = '\"')"
-        )
-    cargadas = con.execute(f"SELECT count(*) FROM {destino}").fetchall()[0][0]
+
+def _cargar_pagina(
+    con: duckdb.DuckDBPyConnection,
+    dataset: Dataset,
+    pagina: str,
+    archivo: Path,
+    numero: int,
+    lote: _Lote | None,
+) -> int:
+    """Valida e inserta una página sin registrar el contenido de las filas."""
+    if not pagina:
+        # Solo se admite si al terminar ya se alcanzó el conteo de la API.
+        return 0
+    tabla = dataset.clave
+    ubicacion = f"tabla {tabla}, lote {lote.numero}" if lote else f"tabla {tabla}"
+    _validar_encabezado(pagina, dataset, f"{ubicacion}, página {numero}")
+    leidas = contar_filas_csv(pagina)
+    if not leidas:
+        return 0
+    archivo.write_text(pagina, encoding="utf-8")
+    cargadas = _insertar(con, tabla, archivo, lote)
     if cargadas != leidas:
         raise ErrorDeMuestra(
-            f"{tabla}: el CSV trae {leidas} filas, pero DuckDB cargó {cargadas}. "
-            "Revisa el texto libre: un salto de línea o una comilla pudo correr las columnas."
+            f"{ubicacion}: el CSV trae {leidas} filas, pero DuckDB cargó {cargadas}."
         )
     return cargadas
 

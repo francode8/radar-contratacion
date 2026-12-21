@@ -3,6 +3,7 @@
 import csv
 import io
 import re
+import traceback
 
 import httpx
 import pytest
@@ -104,6 +105,38 @@ def test_csv_usa_el_endpoint_resource():
     assert cliente.peticiones == 1
 
 
+@pytest.mark.parametrize("metodo", ["csv", "paginas_csv"])
+@pytest.mark.parametrize(
+    "parametros",
+    [
+        pytest.param({}, id="sin_seleccion"),
+        pytest.param({"$select": "  "}, id="seleccion_vacia"),
+        pytest.param({"$select": "a,*"}, id="comodin"),
+        pytest.param({"$select": "count(*)"}, id="conteo"),
+        pytest.param({"$select": "a", "$query": "select b"}, id="consulta"),
+        pytest.param({"$select": "a", "$$app_token": "otro"}, id="parametro_reservado"),
+        pytest.param({"$select": "a", "$where": f"a = '{TOKEN}'"}, id="token_en_filtro"),
+    ],
+)
+def test_cliente_rechaza_proyeccion_no_autorizada_sin_peticion(metodo, parametros):
+    cliente, registro = _cliente(_ok, token=TOKEN)
+    with pytest.raises(ErrorDeSocrata) as error:
+        if metodo == "csv":
+            cliente.csv("jbjy-vk9h", parametros)
+        else:
+            list(cliente.paginas_csv("jbjy-vk9h", parametros))
+    assert registro.peticiones == []
+    assert cliente.peticiones == 0
+    assert TOKEN not in str(error.value)
+
+
+def test_contar_rechaza_token_en_el_filtro_sin_peticion():
+    cliente, registro = _cliente(lambda r: httpx.Response(200, json=[{"n": "1"}]), token=TOKEN)
+    with pytest.raises(ErrorDeSocrata):
+        cliente.contar("jbjy-vk9h", f"a = '{TOKEN}'")
+    assert registro.peticiones == []
+
+
 @pytest.mark.parametrize(("estado", "pista"), [(429, "token"), (414, "lote"), (500, "500")])
 def test_error_http_es_claro_y_no_expone_el_token(estado, pista):
     # Aunque el servidor devolviera el token en el cuerpo, el mensaje no lo repite.
@@ -120,14 +153,37 @@ def test_error_http_es_claro_y_no_expone_el_token(estado, pista):
     assert TOKEN not in mensaje
 
 
+@pytest.mark.parametrize("caso", ["http_429", "conteo_invalido", "valor_del_conteo"])
+def test_error_no_expone_token_parcial_ni_en_traza(caso):
+    def responder(peticion):
+        if caso == "valor_del_conteo":
+            return httpx.Response(200, json=[{"n": TOKEN}])
+        limite = 300 if caso == "http_429" else 200
+        cuerpo = "CUERPO_SINTETICO".ljust(limite - 8, ".") + TOKEN
+        return httpx.Response(429 if caso == "http_429" else 200, text=cuerpo)
+
+    cliente, _ = _cliente(responder, token=TOKEN)
+    with pytest.raises(ErrorDeSocrata) as error:
+        if caso == "http_429":
+            cliente.csv("jbjy-vk9h", {"$select": "a"})
+        else:
+            cliente.contar("jbjy-vk9h", "a = 1")
+    traza = "".join(traceback.format_exception(error.value))
+    fragmentos = [TOKEN[i : i + 6] for i in range(len(TOKEN) - 5)]
+    for texto in (str(error.value), traza):
+        assert not any(fragmento in texto for fragmento in fragmentos)
+        assert "CUERPO_SINTETICO" not in texto
+
+
 def test_error_de_red_es_error_de_socrata():
     def responder(request):
-        raise httpx.ConnectError("sin conexión", request=request)
+        raise httpx.ConnectError(f"sin conexión {TOKEN}", request=request)
 
     cliente, _ = _cliente(responder, token=TOKEN)
     with pytest.raises(ErrorDeSocrata, match="jbjy-vk9h") as error:
         cliente.csv("jbjy-vk9h", {"$select": "a"})
     assert TOKEN not in str(error.value)
+    assert TOKEN not in "".join(traceback.format_exception(error.value))
 
 
 def test_contar_lee_el_conteo():

@@ -1,9 +1,15 @@
 """Pruebas de la descarga de la muestra de la F1, contra el doble de la API (sin internet)."""
 
+import csv
+import io
 import json
 import re
+import tempfile
+import traceback
 import unicodedata
 from dataclasses import replace
+from functools import partial
+from pathlib import Path
 
 import duckdb
 import pytest
@@ -102,9 +108,153 @@ def test_lotes_cubren_cada_id_una_vez(alcance, crear_api, tmp_path):
     ]
 
 
+def test_conteo_de_cada_lote_usa_el_mismo_filtro(alcance, crear_api, tmp_path):
+    cliente, api = crear_api()
+    resumen = descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb", tam_lote=1)
+    assert [tabla.peticiones for tabla in resumen] == [2, 4, 6, 6, 4]
+    for conteo, datos in zip(api.peticiones[::2], api.peticiones[1::2], strict=True):
+        assert conteo.url.path == datos.url.path.replace(".csv", ".json")
+        assert conteo.url.params["$select"] == "count(*) AS n"
+        assert conteo.url.params["$where"] == datos.url.params["$where"]
+
+
+@pytest.mark.parametrize("caso", ["pagina_corta", "solo_encabezado", "contrato_ajeno"])
+@pytest.mark.parametrize("con_anterior", [False, True])
+def test_lote_truncado_o_ajeno_no_se_publica(
+    alcance, crear_api, filas_sinteticas, tmp_path, caso, con_anterior
+):
+    base = tmp_path / "muestra.duckdb"
+    if con_anterior:
+        with duckdb.connect(str(base)) as con:
+            con.execute("CREATE TABLE anterior (id INTEGER)")
+        base.with_suffix(".resumen.json").write_text("{}", encoding="utf-8")
+    antes = {ruta.name: ruta.read_bytes() for ruta in tmp_path.iterdir()}
+
+    def alterar(texto):
+        lineas = texto.splitlines(keepends=True)
+        if len(lineas) == 1:  # El primer lote está vacío. El segundo tiene dos adiciones.
+            return texto
+        if caso == "pagina_corta":
+            return "".join(lineas[:2])
+        if caso == "solo_encabezado":
+            return lineas[0]
+        primero, segundo = filas_sinteticas["contratos"][:2]
+        return texto.replace(segundo["id_contrato"], primero["id_contrato"], 1)
+
+    cliente, api = crear_api()
+    api.alterar_csv[alcance.datasets["adiciones"].id] = alterar
+    with pytest.raises(ErrorDeMuestra, match=r"adiciones, lote 2"):
+        descargar_muestra(cliente, alcance, base, tam_lote=1)
+    assert {ruta.name: ruta.read_bytes() for ruta in tmp_path.iterdir()} == antes
+
+
+@pytest.mark.parametrize(
+    ("tabla", "clave"),
+    [
+        ("procesos", "id_del_portafolio"),
+        ("modificaciones", "id_contrato"),
+        ("proveedores", "codigo"),
+    ],
+)
+def test_lote_rechaza_clave_ajena(alcance, crear_api, filas_sinteticas, tmp_path, tabla, clave):
+    cliente, api = crear_api()
+    valor = filas_sinteticas[tabla][0][clave]
+    api.alterar_csv[alcance.datasets[tabla].id] = lambda texto: texto.replace(valor, "AJENO", 1)
+    with pytest.raises(ErrorDeMuestra, match=rf"{tabla}, lote 1"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
+
+
+@pytest.mark.parametrize("esperadas", [0, 2])
+def test_lote_sin_cuerpo_se_concilia_con_el_conteo(alcance, crear_api, tmp_path, esperadas):
+    cliente, api = crear_api(filas={"adiciones": []} if not esperadas else {})
+    api.alterar_csv[alcance.datasets["adiciones"].id] = lambda _: ""
+    base = tmp_path / "muestra.duckdb"
+    if esperadas:
+        with pytest.raises(ErrorDeMuestra, match="adiciones, lote 1"):
+            descargar_muestra(cliente, alcance, base)
+    else:
+        descargar_muestra(cliente, alcance, base)
+        assert _conteos(base)["adiciones"] == 0
+
+
+def test_lote_completo_admite_pagina_final_sin_cuerpo(alcance, crear_api, monkeypatch, tmp_path):
+    cliente, api = crear_api()
+    monkeypatch.setattr(cliente, "paginas_csv", partial(cliente.paginas_csv, tam_pagina=2))
+    api.alterar_csv[alcance.datasets["adiciones"].id] = lambda texto: (
+        texto if len(texto.splitlines()) > 1 else ""
+    )
+    resumen = descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
+    adiciones = next(tabla for tabla in resumen if tabla.tabla == "adiciones")
+    assert (adiciones.filas, adiciones.peticiones) == (2, 3)
+
+
+@pytest.mark.parametrize("caso", ["sin_clave", "sobrante", "repetida"])
+def test_csv_sin_clave_no_se_acepta_aunque_cuadre_conteo(alcance, crear_api, tmp_path, caso):
+    def alterar(texto):
+        filas = list(csv.reader(io.StringIO(texto)))
+        indice = filas[0].index("id_contrato")
+        for fila in filas:
+            if caso == "sin_clave":
+                fila.pop(indice)
+            else:
+                fila.append(fila[indice] if caso == "repetida" else "sobrante")
+        salida = io.StringIO()
+        csv.writer(salida, quoting=csv.QUOTE_ALL, lineterminator="\n").writerows(filas)
+        return salida.getvalue()
+
+    cliente, api = crear_api()
+    contratos = alcance.datasets["contratos"].id
+    api.alterar_csv[contratos] = alterar
+    with pytest.raises(ErrorDeMuestra, match=r"encabezado.*contratos"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
+    assert all(contratos in p.url.path for p in api.peticiones)
+
+
+def test_encabezado_incorrecto_incluso_sin_filas(alcance, crear_api, tmp_path):
+    cliente, api = crear_api(filas={"adiciones": []})
+    api.alterar_csv[alcance.datasets["adiciones"].id] = lambda _: '"otra"\n'
+    with pytest.raises(ErrorDeMuestra, match=r"encabezado.*adiciones"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
+
+
+@pytest.mark.parametrize("sin_filas", [True, False])
+def test_respuesta_vacia_solo_si_cuadra_el_conteo(alcance, crear_api, tmp_path, sin_filas):
+    cliente, api = crear_api(filas={"contratos": []} if sin_filas else {})
+    api.alterar_csv[alcance.datasets["contratos"].id] = lambda _: ""
+    base = tmp_path / "muestra.duckdb"
+    if sin_filas:
+        descargar_muestra(cliente, alcance, base)
+        assert _conteos(base)["contratos"] == 0
+    else:
+        with pytest.raises(ErrorDeMuestra, match="contratos"):
+            descargar_muestra(cliente, alcance, base)
+
+
 def test_conciliacion_falla_si_faltan_contratos(alcance, crear_api, tmp_path):
     cliente, _ = crear_api(conteos={"jbjy-vk9h": 4})
     with pytest.raises(ErrorDeMuestra, match=r"cuenta 4 contratos.*descargaron 3"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
+
+
+def test_conciliacion_rechaza_duplicado_que_compensa_faltante(
+    alcance, crear_api, filas_sinteticas, monkeypatch, tmp_path
+):
+    contratos = filas_sinteticas["contratos"]
+    contratos[2]["id_contrato"] = contratos[0]["id_contrato"]
+    cliente, api = crear_api()
+    monkeypatch.setattr(cliente, "paginas_csv", partial(cliente.paginas_csv, tam_pagina=2))
+    with pytest.raises(ErrorDeMuestra, match="id_contrato"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
+    assert [p.url.params.get("$offset") for p in api.peticiones] == [None, "0", "2"]
+
+
+@pytest.mark.parametrize("clave", [None, "", "   ", "\t"])
+def test_conciliacion_rechaza_id_contrato_vacio(
+    alcance, crear_api, filas_sinteticas, tmp_path, clave
+):
+    filas_sinteticas["contratos"][0]["id_contrato"] = clave
+    cliente, _ = crear_api()
+    with pytest.raises(ErrorDeMuestra, match="id_contrato"):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
@@ -198,6 +348,7 @@ def test_resumen_no_contiene_el_token(alcance, crear_api, tmp_path):
     assert (datos["anio"], datos["departamentos"], datos["tam_lote"]) == (2025, ["Atlántico"], 300)
     assert [t["tabla"] for t in datos["tablas"]] == TABLAS
     assert [t["filas"] for t in datos["tablas"]] == [3, 3, 2, 2, 2]
+    assert [t["peticiones"] for t in datos["tablas"]] == [2, 2, 2, 2, 2]
     assert sum(t["peticiones"] for t in datos["tablas"]) == len(api.peticiones)
     assert [r.filas for r in resumen] == [3, 3, 2, 2, 2]
 
@@ -214,6 +365,60 @@ def _usar_cliente(monkeypatch, cliente: ClienteSocrata) -> None:
     monkeypatch.setattr(ClienteSocrata, "desde_entorno", classmethod(lambda cls, **_: cliente))
 
 
+@pytest.mark.parametrize("lector", ["duckdb", "csv"])
+def test_error_csv_no_expone_datos_del_proveedor(
+    alcance, crear_api, filas_sinteticas, monkeypatch, tmp_path, capsys, lector
+):
+    nombre, documento = "PROVEEDOR_SINTETICO", "DOCUMENTO_SINTETICO"
+    fila = filas_sinteticas["contratos"][-1]
+    fila["proveedor_adjudicado"] = nombre
+    fila["documento_proveedor"] = documento
+    if lector == "csv":
+        fila["proveedor_adjudicado"] += "X" * csv.field_size_limit()
+    else:
+        # La fila rota debe quedar después de las que DuckDB usa para detectar el formato.
+        filas_sinteticas["contratos"][:0] = [
+            {"departamento": fila["departamento"], "id_contrato": f"SINTETICO-{i}"}
+            for i in range(21_000)
+        ]
+
+    def crear_cliente():
+        cliente, api = crear_api(token="token-sintetico" if lector == "duckdb" else None)
+        if lector == "duckdb":
+            api.alterar_csv[alcance.datasets["contratos"].id] = lambda texto: (
+                texto.rstrip("\n") + ',"campo_sobrante"\n'
+            )
+        else:
+            monkeypatch.setattr(cliente, "paginas_csv", partial(cliente.paginas_csv, tam_pagina=2))
+        return cliente
+
+    base = tmp_path / "muestra.duckdb"
+    _usar_cliente(monkeypatch, crear_cliente())
+    assert muestra.main(["--base", str(base)]) == 1
+    salida = capsys.readouterr()
+    assert salida.out == ""
+    with crear_cliente() as cliente, pytest.raises(ErrorDeMuestra) as error:
+        descargar_muestra(cliente, alcance, base)
+    traza = "".join(traceback.format_exception(error.value))
+    for texto in (salida.err, traza):
+        assert nombre not in texto
+        assert documento not in texto
+        assert "campo_sobrante" not in texto
+    assert error.value.__suppress_context__
+    assert f"Error: {error.value}\n" in salida.err
+    pagina = 1 if lector == "duckdb" else 2
+    clase = "InvalidInputException" if lector == "duckdb" else "Error"
+    assert str(error.value) == f"Error al cargar la tabla contratos, página {pagina}: {clase}"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_error_de_lectura_identifica_el_lote(alcance, crear_api, filas_sinteticas, tmp_path):
+    filas_sinteticas["adiciones"][0]["tipo"] = "X" * (csv.field_size_limit() + 1)
+    cliente, _ = crear_api()
+    with pytest.raises(ErrorDeMuestra, match=r"tabla adiciones, lote 2: Error$"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb", tam_lote=1)
+
+
 def test_main_sin_token_avisa_y_deja_la_muestra(crear_api, monkeypatch, tmp_path, capsys):
     cliente, _ = crear_api()
     _usar_cliente(monkeypatch, cliente)
@@ -224,6 +429,52 @@ def test_main_sin_token_avisa_y_deja_la_muestra(crear_api, monkeypatch, tmp_path
     assert "contratos" in salida.out
     assert f"Muestra lista en {base}" in salida.out
     assert _conteos(base)["contratos"] == 3
+
+
+def test_main_sin_token_avisa_antes_de_descargar_aunque_falle(
+    crear_api, monkeypatch, tmp_path, capsys
+):
+    # El aviso explica el 429 más probable sin token: tiene que salir también si la descarga falla.
+    cliente, _ = crear_api(fallar_en="cb9c-h8sn")
+    _usar_cliente(monkeypatch, cliente)
+    assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 1
+    error = capsys.readouterr().err
+    assert "sin SOCRATA_APP_TOKEN" in error
+    assert error.index("sin SOCRATA_APP_TOKEN") < error.index("Error:")
+
+
+def test_main_registra_el_avance_de_la_descarga(crear_api, monkeypatch, tmp_path, caplog):
+    cliente, _ = crear_api()
+    _usar_cliente(monkeypatch, cliente)
+    assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 0
+    avance = [r.getMessage() for r in caplog.records if r.name == "radar.exploracion.muestra"]
+    assert any("contratos: la API cuenta 3" in mensaje for mensaje in avance)
+
+
+def test_csv_temporal_permanece_en_directorio_de_exploracion(
+    alcance, crear_api, monkeypatch, tmp_path
+):
+    # Los CSV traen columnas personales autorizadas solo para el análisis local: no salen de
+    # la carpeta de la muestra (data/exploracion/ en uso real), ni siquiera de forma temporal.
+    carpeta = tmp_path / "exploracion"
+    base = carpeta / "muestra.duckdb"
+    creadas = []
+    real = tempfile.TemporaryDirectory
+
+    def registrar(*args, **kwargs):
+        temporal = real(*args, **kwargs)
+        creadas.append(Path(temporal.name))
+        return temporal
+
+    monkeypatch.setattr(muestra.tempfile, "TemporaryDirectory", registrar)
+    cliente, _ = crear_api()
+    descargar_muestra(cliente, alcance, base)
+    assert creadas
+    assert all(ruta.parent == carpeta for ruta in creadas)
+    assert sorted(ruta.name for ruta in carpeta.iterdir()) == [
+        "muestra.duckdb",
+        "muestra.resumen.json",
+    ]
 
 
 def test_main_con_error_de_la_api_sale_con_1_y_sin_traza(crear_api, monkeypatch, tmp_path, capsys):

@@ -269,6 +269,7 @@ class ApiFalsa:
         self.conteos = conteos or {}
         self.fallar_en = fallar_en
         self.peticiones: list[httpx.Request] = []
+        self.alterar_csv: dict[str, Callable[[str], str]] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.peticiones.append(request)
@@ -285,7 +286,10 @@ class ApiFalsa:
             return httpx.Response(200, json=[{"n": str(self.conteos.get(dataset_id, len(filas)))}])
         inicio = int(parametros.get("$offset", "0"))
         fin = inicio + int(parametros.get("$limit", "1000"))
-        return httpx.Response(200, text=_csv(filas[inicio:fin], parametros["$select"].split(",")))
+        texto = _csv(filas[inicio:fin], parametros["$select"].split(","))
+        if dataset_id in self.alterar_csv:
+            texto = self.alterar_csv[dataset_id](texto)
+        return httpx.Response(200, text=texto)
 
     @staticmethod
     def _filtrar(filas: list[dict[str, str]], where: str) -> list[dict[str, str]]:

@@ -58,7 +58,10 @@
   3. **Adiciones y modificaciones:** las de esos contratos (`id_contrato in (...)`). Son 26.443 adiciones y 24.993 modificaciones.
   4. **Proveedores:** los de esos contratos, por su código en la plataforma (`codigo in (...)`). Son 20.206.
 - **Lista blanca.** Toda petición lleva `$select` con las columnas de [`config/alcance.yml`](../config/alcance.yml). Las columnas sensibles del diseño técnico §11 nunca se piden.
-- **Conciliación.** Antes de guardar, se compara el `count(*)` de la API con las filas que llegaron. Si no cuadran, la descarga falla.
+- **Conciliación.** Antes de guardar la muestra se comprueban tres cosas. Si algo no cuadra, la descarga falla y la muestra anterior queda intacta.
+  - **Contratos:** las filas, los `id_contrato` distintos y no vacíos y el `count(*)` de la API deben coincidir. Así un contrato repetido no puede tapar a uno perdido.
+  - **Cada lote de las otras tablas:** sus filas se comparan con un `count(*)` del mismo filtro, y cada fila debe pertenecer a un ID del lote.
+  - **Cada respuesta:** su encabezado trae exactamente las columnas pedidas, sin faltantes, sobrantes ni repetidas.
 - **Limitaciones.**
   - La muestra cubre un departamento y un año. Por eso Q03 (sin fecha de firma) y la parte de departamento de Q04 dan 0 por construcción. En todo el Atlántico hay 2.133 contratos sin fecha de firma.
   - Es una foto del 21-dic-2026, y los contratos de 2025 se siguen modificando y pagando.

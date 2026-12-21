@@ -36,7 +36,7 @@ _PISTAS = {
 
 
 class ErrorDeSocrata(RuntimeError):
-    """La API respondió con un error o no se pudo conectar con ella."""
+    """La consulta no está permitida o la API no pudo responder correctamente."""
 
 
 def contar_filas_csv(texto: str) -> int:
@@ -74,7 +74,12 @@ class ClienteSocrata:
         return self._token is not None
 
     def csv(self, dataset_id: str, parametros: Mapping[str, str]) -> str:
-        """Una consulta al endpoint ``/resource/<id>.csv``; devuelve el CSV como texto."""
+        """Pide un CSV con selección explícita de columnas y sin parámetros reservados."""
+        seleccion = parametros.get("$select", "")
+        if not seleccion.strip() or "*" in seleccion:
+            raise ErrorDeSocrata("El CSV requiere un $select explícito sin comodines.")
+        if "$query" in parametros or any(clave.startswith("$$") for clave in parametros):
+            raise ErrorDeSocrata("No se admiten $query ni parámetros reservados en el CSV.")
         return self._get(f"/resource/{dataset_id}.csv", parametros, dataset_id).text
 
     def contar(self, dataset_id: str, where: str) -> int:
@@ -84,15 +89,20 @@ class ClienteSocrata:
         try:
             return int(respuesta.json()[0]["n"])
         except (ValueError, KeyError, IndexError, TypeError) as error:
-            raise ErrorDeSocrata(
-                f"Respuesta inesperada al contar las filas de {dataset_id}: "
-                f"{self._sin_token(respuesta.text[:200])!r}"
-            ) from error
+            mensaje = (
+                f"Respuesta inesperada al contar las filas de {dataset_id}: {type(error).__name__}"
+            )
+            raise ErrorDeSocrata(self._sin_token(mensaje)[:200]) from None
 
     def paginas_csv(
-        self, dataset_id: str, parametros: Mapping[str, str], tam_pagina: int = TAM_PAGINA
+        self,
+        dataset_id: str,
+        parametros: Mapping[str, str],
+        tam_pagina: int = TAM_PAGINA,
+        *,
+        incluir_vacias: bool = False,
     ) -> Iterator[str]:
-        """Entrega el CSV página por página, solo las páginas que tienen filas.
+        """Entrega las páginas con filas y, si se pide, también la vacía para validar su encabezado.
 
         Termina cuando una página trae menos de ``tam_pagina`` filas. Si la última página viene
         llena, pide una más para confirmar que no quedan filas.
@@ -112,7 +122,7 @@ class ClienteSocrata:
             }
             texto = self.csv(dataset_id, pagina)
             filas = contar_filas_csv(texto)
-            if filas:
+            if filas or incluir_vacias:
                 yield texto
             if filas < tam_pagina:
                 return
@@ -133,22 +143,24 @@ class ClienteSocrata:
         self.cerrar()
 
     def _get(self, ruta: str, parametros: Mapping[str, str], dataset_id: str) -> httpx.Response:
+        if self._token and any(self._token in valor for valor in parametros.values()):
+            raise ErrorDeSocrata("El token solo puede viajar en el encabezado.")
         self.peticiones += 1
         try:
             respuesta = self._http.get(ruta, params=dict(parametros))
         except httpx.TransportError as error:
-            raise ErrorDeSocrata(
+            mensaje = (
                 f"No se pudo consultar {dataset_id} en datos.gov.co ({type(error).__name__}). "
                 "Revisa la conexión y vuelve a correr."
-            ) from error
-        if respuesta.status_code != 200:
-            pista = _PISTAS.get(respuesta.status_code, "revisa la consulta o inténtalo más tarde")
-            raise ErrorDeSocrata(
-                f"La API respondió {respuesta.status_code} al consultar {dataset_id}: {pista}. "
-                f"Respuesta: {self._sin_token(respuesta.text[:300])!r}"
             )
+            raise ErrorDeSocrata(self._sin_token(mensaje)) from None
+        estado = respuesta.status_code
+        if estado != 200:
+            pista = _PISTAS.get(estado, "revisa la consulta o inténtalo más tarde")
+            mensaje = f"La API respondió {estado} al consultar {dataset_id}: {pista}."
+            raise ErrorDeSocrata(self._sin_token(mensaje)[:300]) from None
         return respuesta
 
     def _sin_token(self, texto: str) -> str:
-        """Borra el token de un texto que viene del servidor antes de mostrarlo."""
+        """Borra el token del diagnóstico completo antes de recortarlo. Se omite el cuerpo."""
         return texto.replace(self._token, "[token]") if self._token else texto
