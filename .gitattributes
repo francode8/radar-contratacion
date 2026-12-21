@@ -1,0 +1,14 @@
+# Normaliza los finales de línea en el repositorio (LF) y usa los nativos al hacer checkout
+* text=auto
+
+# Siempre LF, también en Windows
+Makefile text eol=lf
+*.sh     text eol=lf
+
+# Binarios: Git no intenta mezclarlos ni mostrar diferencias de texto
+*.parquet binary
+*.duckdb  binary
+*.pbix    binary
+*.png     binary
+*.jpg     binary
+*.pdf     binary

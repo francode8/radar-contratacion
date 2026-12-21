@@ -1,0 +1,45 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Secretos y configuración local ---
+.env
+.env.*
+!.env.example
+
+# --- Datos: se regeneran con el pipeline y viajan en GitHub Releases, nunca en Git ---
+data/*
+!data/README.md
+*.duckdb
+*.duckdb.wal
+*.parquet
+
+# --- dbt ---
+transform/target/
+transform/dbt_packages/
+transform/logs/
+transform/.user.yml
+
+# --- Power BI: el proyecto PBIP sí se versiona; el binario y la caché no ---
+*.pbix
+powerbi/**/.pbi/cache.abf
+powerbi/**/.pbi/localSettings.json
+
+# --- Notebooks ---
+.ipynb_checkpoints/
+
+# --- Sistema operativo y editores ---
+.DS_Store
+.vscode/
+.idea/
+
+# --- Herramientas de agentes ---
+.superpowers/
