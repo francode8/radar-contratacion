@@ -1,7 +1,107 @@
 # Perfilamiento de la fuente (F1)
 
-> **Borrador.** Por ahora este informe solo trae la hoja de validación manual (§5). Las demás
-> secciones llegan al cerrar la fase.
+> **Estado:** F1 · 21-dic-2026.
+> **Documentos hermanos:** [Diccionario de datos](diccionario_datos.md) · [ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md) · [Diseño técnico](diseno_tecnico.md)
+>
+> - Las cifras salen de la muestra de la F1 (Atlántico, contratos firmados en 2025) y de consultas SoQL del mismo día. Sirven para diseñar, no para publicar.
+> - Ningún dato de este informe identifica a una persona: para señalar un caso bastan el `id_contrato` y la entidad.
+> - Un dato atípico no prueba ninguna irregularidad. A lo sumo, es una alerta para revisión.
+
+## 1. Resumen en seis respuestas
+
+1. **¿Cuántos contratos hay?** En 2025 se firmaron 31.793 contratos en el Atlántico, de 77 entidades, por $6,4 billones. Desde 2015 el Atlántico suma 193.681 contratos, y los 8 departamentos del Caribe, 702.678 (§3).
+2. **¿Cuál es la clave?**
+   - `id_contrato` es único: 31.793 filas y 31.793 valores.
+   - También son únicos `id_del_proceso` en procesos, `identificador` en adiciones e `identificador_modificacion` en modificaciones.
+   - En proveedores, `codigo` tiene un valor repetido (§4).
+3. **¿Qué campos son confiables y cuáles no?**
+   - **Confiables:** los identificadores, el código de la entidad, la modalidad, el tipo, los valores y la fecha de firma. No traen nulos ni relleno, y cruzan entre tablas.
+   - **Confiables si se leen bien:**
+     - `valor_del_contrato` es el valor actual, con las adiciones ya sumadas;
+     - `valor_modificacion` es el total del contrato en cada versión;
+     - las fechas de adiciones y modificaciones vienen en UTC.
+   - **Poco confiables:**
+     - `procesos.adjudicado` en la contratación directa (N04);
+     - `procesos.id_contrato`, que viene como «No definido» en el 92 %;
+     - `ultima_actualizacion`, que es nula en el 54 %;
+     - `adiciones.tipo`, que viene como «No definido» en el 18 %;
+     - `proveedores.departamento`, que viene como «No Definido» en el 21 %.
+4. **¿Cómo se relacionan contratos, procesos y modificaciones?**
+   - Un contrato cruza con sus procesos por portafolio (`proceso_de_compra` = `id_del_portafolio`) en el 100 % de los casos. Por `id_contrato` solo cruza el 5 %.
+   - Adiciones y modificaciones cuelgan del contrato por `id_contrato`, y se unen entre sí por `identificador` = `identificador_modificacion`.
+   - El proveedor cruza por código en el 97,6 % (§4).
+5. **Las preguntas (a)–(d).** El SQL sugiere:
+   - (a) que el valor del contrato es el actual;
+   - (b) que `valor_modificacion` es el total del contrato;
+   - (c) que los contratos vienen en hora de Colombia y las modificaciones en UTC;
+   - (d) que `respuestas_al_procedimiento` cuenta las ofertas.
+
+   La validación manual de 10 contratos las confirma o las refuta (§5).
+6. **¿Qué esconde el 84 %?**
+   - Ese 84 % es la contratación directa del Atlántico desde 2015. En 2025 es el 80,7 % de los contratos, pero solo el 42,7 % del valor.
+   - El 97,7 % de los contratos directos es de prestación de servicios, con una mediana de $19,5 millones. El 95,9 % de ellos lo firma alguien con cédula de ciudadanía.
+   - Los otros 584 contratos directos son el 2,3 % y suman $1,27 billones: el 46,5 % del valor contratado de forma directa.
+
+   El indicador solo dice algo si se segmenta (§6).
+
+## 2. Cómo se obtuvo la muestra
+
+- **Comandos.**
+  - `make muestra` (es decir, `python -m radar.exploracion.muestra`) baja la muestra a `data/exploracion/muestra.duckdb`.
+  - `make perfil` corre las consultas de [`sql/exploracion/`](../sql/exploracion/README.md) y guarda sus resultados en `data/exploracion/resultados/`.
+
+  Ni la muestra ni los resultados se versionan.
+- **Fecha.** El 21-dic-2026 a las 17:51 UTC, sin token. Fueron 351 peticiones en 7 min 58 s.
+- **Población.**
+  1. **Contratos:** los del Atlántico firmados en 2025 (`departamento = 'Atlántico'` y `fecha_de_firma` dentro de 2025). Son 31.793, bajados en páginas de 50.000 ordenadas por `:id`.
+  2. **Procesos:** todos los de los portafolios de esos contratos (`id_del_portafolio in (...)`, en lotes de 300). Son 20.758, publicados entre agosto de 2022 y diciembre de 2025.
+  3. **Adiciones y modificaciones:** las de esos contratos (`id_contrato in (...)`). Son 26.443 adiciones y 24.993 modificaciones.
+  4. **Proveedores:** los de esos contratos, por su código en la plataforma (`codigo in (...)`). Son 20.206.
+- **Lista blanca.** Toda petición lleva `$select` con las columnas de [`config/alcance.yml`](../config/alcance.yml). Las columnas sensibles del diseño técnico §11 nunca se piden.
+- **Conciliación.** Antes de guardar, se compara el `count(*)` de la API con las filas que llegaron. Si no cuadran, la descarga falla.
+- **Limitaciones.**
+  - La muestra cubre un departamento y un año. Por eso Q03 (sin fecha de firma) y la parte de departamento de Q04 dan 0 por construcción. En todo el Atlántico hay 2.133 contratos sin fecha de firma.
+  - Es una foto del 21-dic-2026, y los contratos de 2025 se siguen modificando y pagando.
+  - Las cifras describen la muestra, no a todo SECOP II.
+
+## 3. Dimensionamiento con SoQL
+
+SoQL es el SQL de la API de Socrata. Cada consulta es una URL, y sus parámetros son las cláusulas: `$select`, `$where`, `$group`, `$order`, `$limit` y `$offset`.
+
+Aquí van sin codificar, para que se lean. El navegador, o `curl --get --data-urlencode`, codifica los espacios y las comillas. Todas corrieron sin token el 21-dic-2026, y `…` es `https://www.datos.gov.co/resource`.
+
+| Pregunta | Consulta | Respuesta |
+|---|---|---|
+| ¿Cuántos contratos firmó el Atlántico en 2025? | `…/jbjy-vk9h.json?$select=count(*)&$where=departamento='Atlántico' AND fecha_de_firma between '2025-01-01T00:00:00' and '2025-12-31T23:59:59'` | 31.793 |
+| ¿Y por año? | `…/jbjy-vk9h.json?$select=date_extract_y(fecha_de_firma) AS anio, count(*)&$where=departamento='Atlántico'&$group=anio&$order=anio` | Van de 1.869 (2018) a 39.786 (2026). 2.133 no tienen fecha de firma |
+| ¿Cuántos procesos publicó en 2025? | `…/p6dx-8zbt.json?$select=count(*)&$where=departamento_entidad='Atlántico' AND fecha_de_publicacion_del between '2025-01-01T00:00:00' and '2025-12-31T23:59:59'` | 50.249 |
+| ¿Cuánto pesa el Caribe? | La de por año, con `$where=departamento='<cada departamento>'` | 702.678 contratos y 1.195.700 procesos entre 2015 y 2026. Cada consulta tarda entre 0,5 y 5,5 s. Sin `$where` no responde |
+| ¿Cuántas adiciones y modificaciones hay en el país? | `…/cb9c-h8sn.json?$select=count(*)` | No responde en 90 s. La descarga masiva del ADR-003 trae 8.726.608 adiciones y 8.422.500 modificaciones. La ficha del portal dice 11,4 millones de modificaciones, pero está desactualizada |
+| ¿Cómo se baja una tabla grande? | `…/jbjy-vk9h.csv?$select=<lista blanca>&$where=…&$order=:id&$limit=50000&$offset=50000` | En páginas de 50.000 filas. El orden por `:id` evita que las páginas repitan o salten filas |
+| ¿Cómo se baja lo de unos contratos? | `…/cb9c-h8sn.csv?$select=<lista blanca>&$where=id_contrato in ('CO1.PCCNTR.7334578', …)` | En lotes de 300 IDs (unos 8 mil caracteres). Con 1.000 IDs la URL es demasiado larga (error 414) |
+| ¿Sirve `:updated_at` para bajar solo lo que cambió? | `…/jbjy-vk9h.json?$select=min(:updated_at), max(:updated_at), count(*)&$where=departamento='Atlántico' AND …` | No: las 31.793 filas tienen el mismo `:created_at` y el mismo `:updated_at`, porque el dataset se recrea cada día ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
+
+## 4. Claves y cruces
+
+| Tabla | Clave | Filas | Valores repetidos |
+|---|---|---|---|
+| contratos | `id_contrato` | 31.793 | 0 |
+| procesos | `id_del_proceso` | 20.758 | 0 |
+| adiciones | `identificador` | 26.443 | 0 |
+| modificaciones | `identificador_modificacion` | 24.993 | 0 |
+| proveedores | `codigo` | 20.206 | 1 (N03) |
+
+| Cruce | Columnas | Resultado | Qué implica |
+|---|---|---|---|
+| Contrato → proceso | `proceso_de_compra` = `id_del_portafolio` | 31.793 de 31.793 contratos | Es el cruce que sirve. Por `procesos.id_contrato` solo cruzan 1.595 |
+| Coherencia contrato–proceso | entidad, modalidad y categoría | NIT, código de entidad y modalidad son iguales en los 32.475 pares; el nombre de la entidad, en 32.313; la categoría, en 31.770 | El proceso confirma lo que dice el contrato |
+| Portafolio → procesos | `id_del_portafolio` | 19.711 portafolios tienen un solo proceso, 213 tienen dos y 207 tienen tres. 1.597 tienen un proceso adjudicado | Con varios procesos se usa el adjudicado. En la contratación directa ninguno lo está (N04) |
+| Portafolio → contratos | `proceso_de_compra` | 18.261 portafolios tienen un solo contrato, y 132 tienen más de 20 (4.833 contratos) | `fct_contratos` va por contrato, no por portafolio |
+| Contrato → adiciones | `id_contrato` | 15.928 contratos tienen al menos una adición | — |
+| Contrato → modificaciones | `id_contrato` | 15.419 contratos tienen al menos una modificación | — |
+| Adición → modificación | `identificador` = `identificador_modificacion` | Las 24.993 modificaciones cruzan. 1.450 adiciones no tienen detalle, y 1.343 de ellas son de octubre a diciembre de 2026 | Modificaciones llega con retraso: en todo el país, el 93,5 % de las adiciones de noviembre de 2026 todavía no tiene detalle ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
+| Contrato → proveedor | `codigo_proveedor` = `codigo` | 31.037 de 31.793 contratos (97,6 %) | Los proveedores se bajan por código, no por documento. N02: 756 contratos no encuentran su proveedor (389 con cédula, 337 con NIT) |
+| Documento → código | `documento_proveedor` | 10 documentos tienen dos códigos cada uno | El código no siempre es la persona: `dim_proveedor` agrupa por documento normalizado (F5) |
 
 ## 5. Preguntas de validación y hoja de trabajo
 
@@ -71,3 +171,133 @@ Las horas van tal como llegan de la API. El enlace abre la página del proceso e
 - **(d)** Se confirma si las ofertas recibidas son iguales a las respuestas de los datos.
 
 Cada pregunta queda como confirmada, refutada o no concluyente.
+
+## 6. La contratación directa segmentada
+
+**Modalidades.** Valores en miles de millones de pesos corrientes.
+
+| Modalidad | Contratos | % de los contratos | Valor | % del valor |
+|---|---|---|---|---|
+| Contratación directa | 25.601 | 80,52 | 2.708,4 | 42,33 |
+| Contratación régimen especial | 4.482 | 14,10 | 512,6 | 8,01 |
+| Mínima cuantía | 956 | 3,01 | 57,3 | 0,90 |
+| Licitación pública Obra Publica | 51 | 0,16 | 1.738,3 | 27,17 |
+| Las otras 8 modalidades | 703 | 2,21 | 1.381,8 | 21,59 |
+| **Total** | **31.793** | **100** | **6.398,4** | **100** |
+
+**La contratación directa, separada por tipo.** Incluye los 62 contratos de «Contratación Directa (con ofertas)». Con ellos, la directa es el 80,7 % de los contratos y el 42,7 % del valor.
+
+| Contratación directa | Contratos | Valor | Mediana del valor |
+|---|---|---|---|
+| Prestación de servicios | 25.079 (97,7 %) | 1.460,6 | $19,5 millones |
+| Otros tipos | 584 (2,3 %) | 1.270,8 | $123,3 millones |
+
+**Los otros tipos, por causal.**
+
+| Causal (`justificacion_modalidad_de`) | Contratos | Valor |
+|---|---|---|
+| Contratos o convenios interadministrativos (valor cero) | 285 | 1.005,2 |
+| Operaciones de crédito público | 10 | 181,3 |
+| Arrendamiento de inmuebles | 178 | 39,0 |
+| Convenios interadministrativos (con valor) | 22 | 20,3 |
+| Las demás (pluralidad de oferentes, urgencia manifiesta, comodato, adquisición de inmuebles…) | 89 | 24,9 |
+
+**Lo que se lee:**
+
+- El 84 % suena alarmante, pero casi todo es prestación de servicios: contratos pequeños con personas naturales que apoyan la gestión de la entidad. De los 27.894 contratos con una persona natural, 24.165 son directos.
+- La conversación está en los 584 contratos directos que no son de servicios. Son el 2,3 % de la contratación directa y casi la mitad de su valor.
+- Dentro de ellos hay una alerta para revisión: la causal se llama «valor cero» y suma $1,0 billón. 224 de sus 285 contratos tienen un valor mayor que 0.
+  - Puede tener una explicación en cómo se registran los convenios.
+  - Se revisa al calibrar R05 (F8), que ya cuenta con los convenios interadministrativos como falso positivo conocido.
+
+Por eso el indicador de contratación directa se muestra siempre segmentado: prestación de servicios por un lado, y los demás tipos por causal.
+
+## 7. Problemas de calidad → reglas Q
+
+Las reglas Q no son alertas sobre el contrato: marcan un dato que hay que revisar antes de usarlo, y no suben el puntaje (diseño técnico §9). Las cifras salen de [`09_calidad.sql`](../sql/exploracion/09_calidad.sql) y del [diccionario](diccionario_datos.md).
+
+| Problema | Afectados en la muestra | Regla | Tratamiento |
+|---|---|---|---|
+| Fecha de fin anterior a la de inicio | 16 contratos (0,05 %) | Q01 | Se marca y no entra a los indicadores de plazo |
+| Valor del contrato ≤ 0 | 109 contratos (0,34 %) | Q02 | Se marca. 83 son de contratación directa de tipo «Otro», comodato o arrendamiento |
+| Sin fecha de firma | 0 en la muestra (por construcción); 2.133 en todo el Atlántico | Q03 | Se marca. Sin firma no hay año, así que queda fuera de las tendencias |
+| Departamento o modalidad «No Definido» | 0 en la muestra (por construcción) | Q04 | Se marca |
+| Valor extremo (≥ $100 mil millones o > percentil 99,9) | 32 contratos (0,10 %); 7 de $100 mil millones o más | Q05 | Se marca y se verifica en SECOP II antes de usarlo |
+| Proveedor sin documento válido | 37 contratos (0,12 %) | Q06 | Se marca. Un documento vacío no se seudonimiza |
+| Estado con otras mayúsculas («terminado», «cedido») | 1.699 contratos (5,34 %), N01 | Staging | Se normaliza |
+| Código de proveedor que no está en el registro | 756 contratos (2,38 %), N02 | Staging | El proveedor se arma con lo que trae el contrato |
+| Código repetido en el registro de proveedores | 1 código, N03 | Staging | Se deduplica |
+| Contratación directa con `adjudicado` = No aunque tiene contrato | 14.004 procesos, N04 | Modelo | `adjudicado` no se usa en la contratación directa |
+| Modificación cancelada, rechazada o en edición con fecha de aprobación | 1.518 modificaciones (6,07 %), N06 | Modelo | Solo se usan las modificaciones publicadas |
+| Fechas de adiciones y modificaciones en UTC | todas | Staging | Se les restan 5 horas |
+| Adiciones sin detalle en modificaciones | 1.450 adiciones (5,48 %) | Reporte de calidad | Es el retraso de la fuente: se reporta y se completa en la siguiente carga |
+| Relleno «No Definido» | `ciudad` 7,17 %; `adiciones.tipo` 18,16 %; `proveedores.departamento` 20,89 % | Staging | Pasa a nulo (diseño técnico §7) |
+| El mismo dato escrito de dos formas | `espyme` (SI/NO) frente a `es_pyme` (Si/No); «día(s)» frente a «Dia(s)»; `fase` en tres idiomas | Staging | Se normaliza con un mapa |
+
+Hubo un problema N05: `conteo_de_respuestas_a_ofertas` valía 0 aunque hubiera respuestas. Salió con esa columna (§8).
+
+## 8. Columnas que salieron de la lista blanca
+
+La lista empezó con 114 columnas candidatas y quedó en 93.
+
+- Una columna **se queda** si la usan la exploración, los cruces o alguna de las fases F2–F8.
+- **Sale** en cualquiera de estos casos:
+  - nada la usa;
+  - es constante o está vacía;
+  - es un dato personal o texto libre sin un uso previsto.
+
+Volver a agregar una columna cuesta una línea en [`config/alcance.yml`](../config/alcance.yml) y otra descarga de la muestra.
+
+| Dataset | Columna | Por qué salió |
+|---|---|---|
+| contratos | `objeto_del_contrato` | Texto libre que puede traer nombres. Qué se compra ya lo dice la categoría UNSPSC |
+| procesos | `referencia_del_proceso` | La pone la entidad. Para cruzar está `id_del_proceso` |
+| procesos | `urlproceso` | Para revisar una alerta basta la del contrato. La del proceso tiene otra forma y no coincide con ella en ningún par |
+| procesos | `subtipo_de_contrato` | Vale «No Definido» en el 100 % |
+| procesos | `codigo_principal_de_categoria` | Repite la categoría del contrato (coinciden en 31.770 de 32.475 pares) |
+| procesos | `id_adjudicacion` | El 92 % viene como «No Adjudicado». La adjudicación se lee de `adjudicado` y `fecha_adjudicacion` |
+| procesos | `proveedores_que_manifestaron` | Vale 0 en todos los procesos |
+| procesos | `respuestas_externas` | Vale 0 en el 99,8 % |
+| procesos | `conteo_de_respuestas_a_ofertas` | Vale 0 en todos, aun con respuestas (era N05). Para la competencia está `respuestas_al_procedimiento` |
+| procesos | `codigoproveedor` | Es un dato personal y repite el `codigo_proveedor` del contrato |
+| adiciones | `descripcion` | Texto libre sin uso previsto |
+| modificaciones | `fuente_del_registro` | Constante |
+| modificaciones | `proposito_modificacion` | Texto libre sin uso previsto |
+| modificaciones | `descripcion` | Texto libre sin uso previsto |
+| proveedores | `nit` | Es un dato personal: para una persona natural es su cédula. Para cruzar está `codigo` |
+| proveedores | `es_entidad` | Vale «No» en casi el 100 % |
+| proveedores | `es_grupo` | Vale «No» en todos. R07 usa el `es_grupo` del contrato |
+| proveedores | `esta_activa` | Vale «Si» en todos |
+| proveedores | `codigo_categoria_principal` | Es relleno en el 99,23 % |
+| proveedores | `pais` | Vale «CO» en el 100 % |
+| proveedores | `tama_o_entidad` | Viene como «No definido» en el 93,4 % |
+
+## 9. Qué cambia en el diseño
+
+Estos cambios ya están en el [diseño técnico](diseno_tecnico.md):
+
+- **§3 Lo que ya verificamos.**
+  - La contratación directa se mide también para 2025 y por segmento.
+  - El cruce contrato ↔ proceso queda medido: 100 % por portafolio.
+  - Se agregan tres hechos medidos:
+    - qué significan `valor_del_contrato` y `valor_modificacion`;
+    - la zona horaria de cada tabla;
+    - que contratos y procesos se recrean cada día.
+- **§6 Extracción.**
+  - Los procesos se bajan por el portafolio de los contratos, no por el año de publicación: un contrato de 2025 puede venir de un proceso publicado en 2022.
+  - Los proveedores se bajan por código, no por documento.
+  - Adiciones y modificaciones se bajan como dice el [ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md): una foto completa por lotes de `id_contrato`.
+- **§7 Modelo.**
+  - El valor inicial ya no se calcula sumando modificaciones, porque `valor_modificacion` es un total.
+  - Las fechas de adiciones y modificaciones pasan a hora de Colombia en el staging.
+  - `fct_modificaciones` usa solo las modificaciones publicadas.
+- **§9 Reglas.**
+  - R01 mide la adición como la diferencia entre el valor actual y el inicial.
+  - R02 parte de una duración que ya incluye las prórrogas.
+  - La zona horaria de R10 queda validada: `fecha_de_firma` viene en hora de Colombia.
+  - R07 usa el `es_grupo` del contrato.
+
+**Para las fases siguientes:**
+
+- La F4 implementa los tratamientos de §7 en el staging.
+- La F8 revisa la causal «valor cero» al calibrar R05.

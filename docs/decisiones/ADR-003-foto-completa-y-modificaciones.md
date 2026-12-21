@@ -1,0 +1,88 @@
+# ADR-003: Foto completa semanal, con adiciones y modificaciones por lotes de `id_contrato`
+
+- **Estado:** Aceptada
+- **Fecha:** 2026-12-21
+- **Fase:** F1
+
+## Contexto
+
+Hay que decidir dos cosas:
+
+1. **¿Foto completa o carga incremental?**
+   - Una foto completa vuelve a bajar todo el alcance cada semana.
+   - Una carga incremental baja solo lo que cambió desde la vez anterior.
+2. **¿Cómo se bajan adiciones y modificaciones?** Esos dos datasets no tienen columna de departamento: solo se pueden filtrar por `id_contrato`.
+
+Hechos medidos en la F1, el 21-dic-2026 y sin token (detalle en el [perfilamiento](../perfilamiento.md)):
+
+- **Contratos y procesos se recrean cada día.** Las 31.793 filas de los contratos del Atlántico de 2025 tienen el mismo `:created_at` y el mismo `:updated_at` (2026-12-21 08:41 UTC). Las 50.249 de procesos, también. Los campos de sistema de Socrata no distinguen lo que cambió.
+- **`ultima_actualizacion` no sirve como marca de cambio.**
+  - Sí sigue a las modificaciones: coincide al minuto con la última aprobación en 13.650 de 14.309 contratos.
+  - Pero es nula en el 54 % de los contratos y no se mueve con los pagos. De los 17.214 contratos sin esa fecha, 13.265 ya tienen facturas y 6.540 tienen pagos, y lo facturado y lo pagado son justo lo que usa I11.
+- **Modificaciones llega con más de un mes de retraso.**
+  - En todo el país, el 93,5 % de las adiciones de noviembre de 2026 y el 98,9 % de las de diciembre todavía no tienen detalle en modificaciones. Hasta agosto, solo el 1–1,5 % no lo tiene.
+  - La última carga de modificaciones es del 10-dic-2026, mientras que adiciones llega hasta el 18-dic.
+- **Tamaño.**
+  - El Atlántico tiene 193.681 contratos firmados entre 2015 y 2026, y el Caribe, 702.678.
+  - El país tiene 8.726.608 adiciones y 8.422.500 modificaciones, según la descarga masiva. La ficha del portal dice 11,4 millones de modificaciones, pero esa cifra está desactualizada.
+  - Un `count(*)` nacional no responde en 90 s.
+
+## Opciones consideradas
+
+| | Método | Cómo | Medición |
+|---|---|---|---|
+| A | Lotes de `id_contrato` | `/resource/<id>.csv?$select=<lista blanca>&$where=id_contrato in (…300 IDs…)` | Para los 31.793 contratos de la muestra: 106 lotes por tabla, 194 s en adiciones y 193 s en modificaciones. Son 6,1 s por cada 1.000 contratos y por tabla |
+| B | Descarga masiva con `$select` | `/resource/<id>.csv?$select=<lista blanca>&$limit=100000000`, y después se cruza con los contratos en DuckDB | Para todo el país, con las columnas de la F1 (que incluían texto libre): adiciones, 680 MB comprimidos en 12 min 50 s; modificaciones, 1,8 GB en 41 min. Con la lista blanca definitiva: adiciones, 183 MB en 3 min 4 s; modificaciones, unos 12 min (estimado, porque el tiempo baja en proporción a los bytes). Cruzar en DuckDB tarda menos de 1,5 min por tabla |
+| C | Exportación del portal | `/api/v3/views/<id>/export.csv` | En 60 s bajó 59 MB de adiciones y 45 MB de modificaciones (comprimidos): la misma velocidad que B, pero con todas las columnas, porque no admite `$select` |
+| D | Descarga clásica | `rows.csv?accessType=DOWNLOAD` | Responde 410: está deprecada |
+
+En la muestra, A y B traen exactamente las mismas filas: 26.443 adiciones y 24.993 modificaciones, sin faltantes, sobrantes ni repetidos.
+
+1. **A, por lotes.**
+   - A favor:
+     - cada petición es pequeña y, si falla, se repite sola;
+     - baja solo lo del alcance;
+     - es el mismo mecanismo que ya bajan procesos y proveedores, construido y probado en `radar.extract`.
+   - En contra: el tiempo crece con el alcance. Para adiciones y modificaciones, el Atlántico tarda unos 40 minutos y el Caribe unas 2,4 horas, sin token y en serie.
+2. **B, masiva.**
+   - A favor: es la más rápida. Tarda unos 15 minutos para todo el país, con un departamento o con ocho.
+   - En contra:
+     - cada tabla es un solo flujo largo que no se puede reanudar. El primer intento se colgó sin dar error (el computador entró en reposo) y hubo que repetirlo entero;
+     - el `count(*)` nacional no responde, así que no hay contra qué conciliar la descarga;
+     - baja 17 millones de filas de todo el país, y el Atlántico usa unas 300.000 (el 2 %, estimado a partir de la muestra).
+3. **C, exportación.**
+   - Trae todas las columnas, incluido texto libre que puede tener datos personales.
+   - Rompe la regla de la lista blanca, así que se descarta.
+4. **D.** Ya no funciona.
+
+## Decisión
+
+Foto completa cada semana:
+
+- **Contratos:** por departamento y año, en páginas de 50.000.
+- **Lo que cuelga de los contratos:** en lotes de 300 IDs de esos contratos (método A):
+  - procesos, por portafolio;
+  - adiciones y modificaciones, por `id_contrato`;
+  - proveedores, por código.
+
+Para el alcance del MVP, que es el Atlántico, la diferencia de tiempo entre A y B no pesa en una carga semanal: son unos 40 minutos contra unos 15. Pesan más tres ventajas de A:
+
+- un corte cuesta un lote y no la tabla entera;
+- cada respuesta se puede verificar;
+- hay un solo mecanismo para todo lo que cuelga del contrato.
+
+## Consecuencias
+
+- **Tiempo estimado**, con lo medido (unos 1,8 s por lote) y sin token:
+  - Atlántico: unos 50 minutos la foto entera.
+  - Caribe: unas 3 horas. Cabe en el límite de 6 horas de GitHub Actions, pero es lento.
+- **Robustez.** Los reintentos con espera llegan en la F3, y funcionan igual para todos los lotes.
+- **Cambios de la semana.** No hace falta una marca de cambio. Las novedades salen de comparar dos fotos completas, como ya dice el diseño técnico §7.
+- **Lo que no se baja.** Los procesos que no terminan en contrato quedan fuera. Si un indicador los necesitara, se agregaría la consulta por `departamento_entidad`.
+- **El retraso de modificaciones.** Cada foto trae solo lo que la fuente ya publicó. El reporte de calidad cuenta las adiciones que todavía no tienen detalle.
+- **Deuda:** pedir los lotes en paralelo y medir otra vez con token, que la API atiende con más cuota.
+
+## Cuándo se reconsideraría
+
+- **Con el Caribe (F10).** A tardaría unas 2,4 horas en adiciones y modificaciones, y B unos 15 minutos. Si con token y lotes en paralelo la foto del Caribe sigue pasando de una hora, esas dos tablas se cambian a B. Para que eso funcione, hay que cortar la descarga cuando se estanque y repetir la tabla entera.
+- **Si la fuente publica una marca de cambio confiable.** Por ejemplo, un `:updated_at` que cambie por fila o una fecha de carga de cada registro. Entonces se evaluaría una carga incremental. `fecha_de_carga` de modificaciones es una candidata.

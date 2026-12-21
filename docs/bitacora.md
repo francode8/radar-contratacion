@@ -14,6 +14,30 @@ Formato fijo:
 
 ---
 
+## 2026-12-21 · F1 Conocer la fuente
+
+**Qué hice:**
+- Un cliente mínimo de la API de Socrata (`radar.extract`), con SoQL, paginación por `:id` y lotes de 300 IDs. El token viaja solo en el encabezado.
+- La muestra de la F1 en DuckDB (`make muestra`): los 31.793 contratos del Atlántico firmados en 2025, con sus procesos, adiciones, modificaciones y proveedores. Toda petición lleva `$select` con la lista blanca, y la descarga se concilia con el `count(*)` de la API.
+- Once archivos de consultas en `sql/exploracion/` (`make perfil`): tipos, volumen, nulos, claves, dominios, rangos, cruces, preguntas, contratación directa, calidad y la hoja de validación manual.
+- La validación de 10 contratos contra SECOP II ([perfilamiento](perfilamiento.md) §5).
+- El [diccionario de datos](diccionario_datos.md) de las 93 columnas que se quedan. Salieron 21 de la lista blanca.
+- La medición de cómo bajar adiciones y modificaciones, que terminó en el ADR-003.
+
+**Qué aprendí:**
+- `valor_del_contrato` ya incluye las adiciones, y `valor_modificacion` es el total del contrato en cada versión. Sumarlo no tiene sentido.
+- Contratos y procesos vienen en hora de Colombia, pero adiciones y modificaciones vienen en UTC.
+- Un hallazgo puede ser un artefacto. Parecía que las modificaciones se aprobaban después de la última actualización del contrato, pero la diferencia era de décimas de segundo. Con un minuto de holgura, `ultima_actualizacion` sí sigue a las modificaciones, aunque no a los pagos.
+- El contrato cruza con su proceso por portafolio (100 %), no por `id_contrato` (5 %).
+- El 84 % de contratación directa es casi todo prestación de servicios. La conversación está en los 584 contratos directos que no lo son: son el 2,3 % y suman casi la mitad del valor directo.
+- Una descarga larga puede colgarse sin dar error, por ejemplo si el computador entra en reposo. Hay que cortarla cuando se estanca.
+
+**Qué decidí y por qué:**
+- La exploración se hace en SQL plano (`sql/exploracion/`) y no en un notebook: los diffs se leen bien y no se guardan salidas con datos.
+- Foto completa semanal, y lo que cuelga del contrato se baja por lotes de IDs ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)).
+- Los procesos se bajan por portafolio y los proveedores por código, no por año ni por documento: así cruzan todos.
+- Salen de la lista blanca las columnas constantes, vacías, repetidas o de texto libre sin uso ([perfilamiento](perfilamiento.md) §8).
+
 ## 2026-12-21 · F0 Cimientos
 
 **Qué hice:**
