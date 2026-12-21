@@ -1,7 +1,7 @@
-# Normaliza los finales de línea en el repositorio (LF) y usa los nativos al hacer checkout
-* text=auto
+# Usa LF en los archivos de texto tanto en el repositorio como al hacer checkout, incluso en Windows.
+* text=auto eol=lf
 
-# Siempre LF, también en Windows
+# Trata siempre estos archivos como texto.
 Makefile text eol=lf
 *.sh     text eol=lf
 
@@ -9,6 +9,7 @@ Makefile text eol=lf
 *.parquet binary
 *.duckdb  binary
 *.pbix    binary
+*.abf     binary
 *.png     binary
 *.jpg     binary
 *.pdf     binary
