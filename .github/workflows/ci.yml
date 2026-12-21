@@ -21,12 +21,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Fijamos cada acción por su SHA completo para ejecutar el mismo código aunque cambie la etiqueta.
+      # La versión en el comentario facilita revisar las actualizaciones de Dependabot.
       - name: Descargar el código
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.13.7"
           enable-cache: true
 
       # Instala Python según .python-version y las versiones exactas de uv.lock.
@@ -35,7 +40,7 @@ jobs:
         run: uv sync --locked
 
       - name: Hooks de calidad
-        run: uv run pre-commit run --all-files --show-diff-on-failure
+        run: make hooks
 
       - name: Pruebas
-        run: uv run pytest
+        run: make test
