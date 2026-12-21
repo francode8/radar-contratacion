@@ -1,0 +1,41 @@
+# Registro de decisiones (ADR)
+
+Un ADR (*Architecture Decision Record*) deja por escrito una decisión de peso: el contexto, las alternativas, lo que se eligió y lo que cuesta. No se reescriben: si una decisión cambia, se escribe un ADR nuevo que reemplaza al anterior y se marca el viejo como *Reemplazada*.
+
+| ADR | Decisión | Fase | Estado |
+|---|---|---|---|
+| [001](ADR-001-duckdb.md) | DuckDB como base analítica (y no PostgreSQL) | F0 | Aceptada |
+| [002](ADR-002-dbt.md) | dbt para la transformación | F0 | Aceptada |
+| 003 | Foto completa semanal y método para adiciones y modificaciones | F1 | Pendiente |
+| 004 | Parquet en GitHub Releases como fuente de Power BI | F2 | Pendiente |
+| 005 | Seudonimización de personas naturales | F5 | Pendiente |
+
+Estados posibles: *Propuesta*, *Aceptada*, *Reemplazada por ADR-NNN*, *Descartada*.
+
+## Plantilla
+
+Copia este bloque en `ADR-NNN-tema-corto.md`:
+
+```markdown
+# ADR-NNN: Título en forma de decisión
+
+- **Estado:** Propuesta
+- **Fecha:** AAAA-MM-DD
+- **Fase:** FN
+
+## Contexto
+Qué problema hay que resolver y qué hechos lo condicionan (con cifras cuando existan).
+
+## Opciones consideradas
+1. **Opción A:** a favor / en contra.
+2. **Opción B:** a favor / en contra.
+
+## Decisión
+Qué se elige, en una o dos frases.
+
+## Consecuencias
+Qué se gana, qué se pierde y qué queda como deuda.
+
+## Cuándo se reconsideraría
+La señal concreta que haría cambiar esta decisión.
+```

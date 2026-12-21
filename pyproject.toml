@@ -2,6 +2,7 @@
 name = "radar-contratacion"
 version = "0.0.1"
 description = "Radar de contratación pública con datos abiertos de SECOP II (Atlántico y Caribe)"
+readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "francode8" }]
