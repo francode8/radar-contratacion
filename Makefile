@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra clean
+.PHONY: help setup lint format test hooks check muestra perfil clean
 
 # Si existe .env, uv lo carga (ahí va SOCRATA_APP_TOKEN); si no, se trabaja sin token.
 ENV_FILE := $(if $(wildcard .env),--env-file .env)
@@ -30,6 +30,9 @@ check: hooks test ## Lo mismo que el CI: hooks + pruebas
 
 muestra: ## Descarga la muestra de la F1 (Atlántico, 2025) a data/exploracion/
 	uv run --locked $(ENV_FILE) python -m radar.exploracion.muestra
+
+perfil: ## Corre sql/exploracion/ sobre la muestra (resultados en data/exploracion/resultados/)
+	uv run --locked python -m radar.exploracion.consultas sql/exploracion/*.sql
 
 clean: ## Borra cachés locales (no toca data/ ni .venv/)
 	rm -rf .pytest_cache .ruff_cache
