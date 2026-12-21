@@ -20,7 +20,7 @@ Formato fijo:
 - Un cliente mínimo de la API de Socrata (`radar.extract`), con SoQL, paginación por `:id` y lotes de 300 IDs. El token viaja solo en el encabezado.
 - La muestra de la F1 en DuckDB (`make muestra`): los 31.793 contratos del Atlántico firmados en 2025, con sus procesos, adiciones, modificaciones y proveedores. Toda petición lleva `$select` con la lista blanca, y la descarga se concilia con el `count(*)` de la API: los contratos en total y por ID, y cada lote con su propio conteo.
 - Once archivos de consultas en `sql/exploracion/` (`make perfil`): tipos, volumen, nulos, claves, dominios, rangos, cruces, preguntas, contratación directa, calidad y la hoja de validación manual.
-- La validación de 10 contratos contra SECOP II ([perfilamiento](perfilamiento.md) §5). SECOP II pide un reCAPTCHA, así que se hizo a mano: la página de cada proceso, guardada en PDF, y de ahí solo cifras, fechas y horas.
+- La validación de 10 contratos contra SECOP II ([perfilamiento](perfilamiento.md) §5). SECOP II pide un reCAPTCHA, así que se hizo a mano: la página de cada proceso y, en tres contratos, la del contrato, guardadas en PDF, y de ahí solo cifras, fechas y horas.
 - El [diccionario de datos](diccionario_datos.md) de las 94 columnas que se quedan. Salieron 20 de la lista blanca.
 - La medición de cómo bajar adiciones y modificaciones, que terminó en el ADR-003.
 - Una revisión independiente de toda la rama (Codex). Sus hallazgos se corrigieron con pruebas que fallaban antes de la corrección.
@@ -28,7 +28,7 @@ Formato fijo:
 **Qué aprendí:**
 - `valor_del_contrato` ya incluye las adiciones, y `valor_modificacion` es el total del contrato en cada versión. Sumarlo no tiene sentido.
 - Contratos y procesos vienen en hora de Colombia, pero adiciones y modificaciones vienen en UTC. La zona horaria se decide por columna: `fecha_de_carga` no se verificó y no se convierte.
-- La página del proceso en SECOP II no es la del contrato: trae el valor con que se adjudicó y un cronograma planeado, pero no el valor actual, la firma real ni las modificaciones. Aun así sirvió de patrón, porque declara su zona horaria: confirmó (a), (b) y (d), y la zona horaria de las tablas. La hora real de firma quedó sin ver.
+- La página del proceso en SECOP II no es la del contrato: trae el valor con que se adjudicó y un cronograma planeado, pero no el valor actual, la firma real ni las modificaciones. La del contrato se abre encima, con «Ver contrato», y al imprimirla solo sale su primera pestaña, que tampoco trae la firma. Aun así, las dos sirvieron de patrón porque declaran su zona horaria: confirmaron (a), (b) y (d), y la zona horaria de las tablas. La hora real de firma quedó sin ver.
 - `adiciones.tipo` no dice si cambió el valor: en dos de los 10 contratos el valor subió dentro de una «Modificacion General». Una regla tiene que mirar los valores, no la etiqueta.
 - Un hallazgo puede ser un artefacto. Parecía que las modificaciones se aprobaban después de la última actualización del contrato, pero la diferencia era de décimas de segundo. Con un minuto de holgura, `ultima_actualizacion` sí sigue a las modificaciones, aunque no a los pagos.
 - El contrato cruza con los procesos de su portafolio (100 %), no por `id_contrato` (5 %). Si el portafolio tiene varios, el aviso de la URL escoge el suyo: escoger el adjudicado dejaba 24 contratos ambiguos.

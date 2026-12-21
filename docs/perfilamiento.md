@@ -145,12 +145,15 @@ Las horas van tal como llegan de la API. El enlace abre la página del proceso e
 
 ### Qué muestra SECOP II
 
-Se llenó con la página pública de cada proceso en SECOP II, guardada en PDF el 21-dic-2026. Es la
-página del proceso, no la del contrato:
+Se llenó con las páginas públicas de SECOP II, guardadas en PDF el 21-dic-2026:
 
-- Trae el valor con que se adjudicó cada contrato («Información de la selección»), el cronograma
-  planeado y, en mínima cuantía, la lista de respuestas.
-- No trae el valor actual, la firma real ni las modificaciones. Esas columnas dicen «no aparece».
+- **La página de cada proceso.** Trae el valor con que se adjudicó cada contrato («Información de
+  la selección»), el cronograma planeado y, en mínima cuantía, la lista de respuestas.
+- **La página del contrato, en los contratos 3, 4 y 6.** «Ver contrato» la abre encima de la del
+  proceso, y el PDF solo guardó su primera pestaña, «Información general». Trae el inicio y el fin
+  vigentes, los días adicionados, el estado y la liquidación.
+- Nada de lo guardado trae el valor actual, la firma real ni las modificaciones. Esas columnas
+  dicen «no aparece».
 - Si el proceso tiene varios contratos, cada línea se reconoce por el proveedor, y aquí no se
   anotan nombres. Cuando todos valen lo mismo, el valor sirve igual.
 
@@ -187,6 +190,10 @@ columnas.
 | Inicio planeado del contrato 1: 2025-02-10 08:00 | `contratos.fecha_de_inicio_del_contrato` y `modificaciones.fecha_inicio_contrato` | 08:00 en contratos y 13:00 en modificaciones |
 | Fin planeado del contrato 1: 2025-12-23 18:00 | `modificaciones.fecha_fin_contrato`, en su primera versión | 23:00 |
 | Fin planeado del contrato 9: 2025-08-31 23:59 | `contratos.fecha_de_fin_del_contrato` | 23:59 |
+| Inicio y fin vigentes de los contratos 3, 4 y 6, en la página del contrato | `contratos.fecha_de_inicio_del_contrato` y `fecha_de_fin_del_contrato`; `modificaciones.fecha_inicio_contrato` y `fecha_fin_contrato` | Iguales, al minuto, en contratos. En modificaciones, 5 h después: el fin del 6 es 2025-08-29 23:59 en la página y en contratos, y 2025-08-30 04:59 en modificaciones |
+| Inicio y fecha de la liquidación del contrato 6 | `fecha_inicio_liquidacion` y `fecha_fin_liquidacion` | Iguales: 2025-08-30 08:00 y 2025-12-16 11:59 |
+| Tiempo adiciones en días (3, 4 y 6) | `contratos.dias_adicionados` y `modificaciones.dias_extendidos` | Igual en el 3 y el 6 (0). En el 4, la página dice 91, y los datos, 92 |
+| Estado del contrato (3, 4 y 6) | `contratos.estado_contrato` | Igual en el 4 y el 6 («Cerrado»). En el 3, la página dice «En ejecución», y los datos, «Modificado» |
 
 Otros hallazgos:
 
@@ -203,6 +210,11 @@ Otros hallazgos:
   mide las subidas entre versiones.
 - **El $0 del contrato 10 es real.** Es un convenio interadministrativo «de valor cero», como dice
   su justificación en los datos. Q02 lo marca, pero no es un error.
+- **Los días adicionados pueden diferir en uno.** En el contrato 4, la página dice 91, y los datos,
+  92. Del 30 de septiembre, fin que trae la página del proceso, al 31 de diciembre hay 92 días de
+  calendario, pero de las 18:00 a las 06:00 son 91 días y medio: quizá los datos cuentan días de
+  calendario y la página, días completos. Es un solo caso, y para R02, que mide una proporción, un
+  día pesa poco.
 
 ### Cómo se concluye
 
@@ -226,17 +238,18 @@ Cada pregunta queda como confirmada, refutada o no concluyente.
   contrato 1, $1.250.000 en el 3 y $19.500.000 en el 4. La última modificación no trae eso, sino el
   total: $49.214.767, $8.750.000 y $58.500.000. Y las versiones que no cambian el valor, como las de
   cierre de los contratos 4 y 6, repiten el total en vez de traer 0.
-- **(c) No concluyente en las dos horas previstas, confirmada para las tablas.** La página no
+- **(c) No concluyente en las dos horas previstas, confirmada para las tablas.** Lo guardado no
   muestra la firma real ni las modificaciones, así que esas dos horas no se pudieron comparar. Sí
-  se confirmó la zona de las tablas: las fechas de la página, en hora de Colombia, son las de
-  procesos y contratos, y en modificaciones aparecen 5 h después (inicio y fin del contrato 1).
-  Además, en los 6 contratos con modificaciones, `ultima_actualizacion` es la aprobación de la
-  última menos 5 h, al minuto. Para la firma y la aprobación queda lo que sugiere el SQL.
+  se confirmó la zona de las tablas: las fechas de las páginas, en hora de Colombia, son las de
+  procesos y contratos, y en modificaciones aparecen 5 h después (contratos 1, 3, 4 y 6). Además,
+  en los 6 contratos con modificaciones, `ultima_actualizacion` es la aprobación de la última
+  menos 5 h, al minuto. Para la firma y la aprobación queda lo que sugiere el SQL.
 - **(d) Confirmada, con un solo caso.** En el contrato 6 la página lista 1 respuesta, como los
   datos. La del 7 no trae la lista.
 
-**Lo que queda abierto.** La hora real de firma, de la que depende R10, y la de aprobación. Están
-en la página del contrato («Ver contrato»), que esta validación no guardó.
+**Lo que queda abierto.** La hora real de firma, de la que depende R10, y la de aprobación. No
+están en la pestaña «Información general» del contrato. Podrían estar en otras pestañas, como
+«Modificaciones del contrato», que el PDF no guardó.
 
 ## 6. La contratación directa segmentada
 
