@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Dato original en SECOP II (datos.gov.co)
+    url: https://www.datos.gov.co/d/jbjy-vk9h
+    about: Los errores del dato de origen se reportan a Colombia Compra Eficiente, no en este repositorio.

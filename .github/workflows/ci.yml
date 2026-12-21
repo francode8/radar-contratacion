@@ -1,0 +1,41 @@
+# Integración continua: en cada PR (y en cada push a main) corre lo mismo que `make check`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Mínimo privilegio: este flujo solo lee el código.
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama, se cancela la corrida anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    name: Hooks y pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      # Instala Python según .python-version y las versiones exactas de uv.lock.
+      # --locked falla si pyproject.toml y uv.lock no coinciden.
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Hooks de calidad
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+      - name: Pruebas
+        run: uv run pytest

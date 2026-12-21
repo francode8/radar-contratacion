@@ -1,0 +1,46 @@
+name: Tarea
+description: Una tarea del plan de trabajo (fases F0 a F10)
+labels: [tarea]
+body:
+  - type: dropdown
+    id: fase
+    attributes:
+      label: Fase
+      options:
+        - F0 · Cimientos
+        - F1 · Conocer la fuente
+        - F2 · Corte vertical
+        - F3 · Extracción robusta
+        - F4 · Staging y calidad
+        - F5 · Modelo en estrella
+        - F6 · Actualización semanal
+        - F7 · Indicadores
+        - F8 · Reglas, puntaje y validación
+        - F9 · Tablero Power BI
+        - F10 · Caribe y publicación
+    validations:
+      required: true
+
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Objetivo
+      description: Qué se construye y para qué.
+    validations:
+      required: true
+
+  - type: textarea
+    id: terminado
+    attributes:
+      label: Terminado cuando
+      description: Criterios verificables (pruebas, conteos, comandos que deben pasar).
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: explicar
+    attributes:
+      label: Qué debo poder explicar
+      description: La pregunta de entrevista que esta tarea te prepara para responder.
