@@ -1,0 +1,517 @@
+# Radar de Contratación Pública · Diseño técnico
+
+> **Estado:** borrador v0.1 para aprobación · 21-dic-2026
+> **Documentos hermanos:** [Propuesta de valor](propuesta_de_valor.md) · [Plan de trabajo](plan_de_trabajo.md)
+> Las cifras marcadas con † salen de consultas exploratorias a la API el 21-dic-2026, sin limpiar. Sirven para diseñar, no para publicar.
+
+---
+
+## 1. Intención
+
+Construir un sistema reproducible que responda, con datos abiertos de SECOP II:
+
+> **¿Cómo contratan las entidades del Atlántico y del Caribe, y qué contratos muestran patrones atípicos que merecen revisión?**
+
+El entregable no es un tablero suelto. Es una cadena completa que otra persona puede clonar, ejecutar y auditar: extracción → base analítica → modelo dimensional → indicadores → reglas de alerta → tablero → actualización semanal.
+
+### Subpreguntas
+
+Cada subpregunta tiene indicadores propios y una página en el tablero.
+
+| # | Pregunta | Se responde con |
+|---|---|---|
+| P1 | ¿Cuánto, qué y por qué modalidad contrata cada entidad? | Volumen, valor, mezcla de modalidades y de tipos de contrato |
+| P2 | ¿Qué tanta competencia hay? | Oferentes por proceso, % de procesos competitivos con un solo oferente |
+| P3 | ¿Qué tan concentrado está el gasto? | Participación del mayor proveedor y de los 5 mayores, índice HHI |
+| P4 | ¿Cuánto cambian los contratos después de firmados? | Adiciones en valor y en plazo, suspensiones, cesiones |
+| P5 | ¿Cuándo se contrata? | Estacionalidad, cierre de vigencia, periodos de Ley de Garantías |
+| P6 | ¿Qué contratos revisar primero? | Reglas de alerta y puntaje de prioridad, cada alerta con su explicación |
+
+---
+
+## 2. Metas, no-metas y anti-metas
+
+**Metas (v1.0)**
+- Pipeline de punta a punta que corre con un solo comando (`make pipeline`) y se actualiza solo cada semana.
+- Modelo en estrella con el grano de cada tabla escrito y probado.
+- 12 indicadores y 10 reglas de alerta, versionados y explicables.
+- Calidad de datos medida y visible en el tablero.
+- Tablero Power BI con DAX para el Atlántico y los 8 departamentos del Caribe.
+- Documentación suficiente para que un tercero entienda de dónde sale cada número.
+
+**No-metas (quedan fuera de v1.0 a propósito)**
+- Detectar o afirmar corrupción, fraude o irregularidades.
+- SECOP I, Tienda Virtual del Estado (acuerdos marco) y cobertura nacional. Quedan para v2.
+- Leer los documentos del expediente (pliegos, actas, PDF).
+- Machine learning. Primero reglas explicables; la detección no supervisada es v2.
+- Orquestadores pesados (Airflow, Dagster). Un job semanal no los justifica.
+
+**Anti-metas (si pasa esto, el proyecto fracasa aunque funcione)**
+- Que una alerta pueda leerse como acusación contra una entidad o una persona.
+- Exponer datos personales: cédulas, cuentas bancarias, nombres de supervisores.
+- Cifras que no cuadran con la fuente sin que nadie sepa por qué.
+- Un tablero bonito sin metodología detrás.
+- Un pipeline que solo funciona en tu computador.
+
+---
+
+## 3. Lo que ya verificamos en la fuente
+
+| Hecho | Dato † | Implicación de diseño |
+|---|---|---|
+| Dataset principal | `jbjy-vk9h` *SECOP II – Contratos Electrónicos*: 95 columnas, actualización diaria | Extraer solo las ~40 columnas útiles con `$select` |
+| Volumen nacional | 5.774.294 contratos | La cobertura nacional queda para v2 |
+| Atlántico | 193.681 contratos · 146 entidades · 51.374 proveedores | El MVP cabe sin problema en un portátil |
+| Caribe (8 departamentos) | ≈ 702.700 contratos | DuckDB lo maneja sin infraestructura adicional |
+| Clave del contrato | `id_contrato` es único en el Atlántico (193.681 filas = 193.681 IDs) | Clave natural de `fct_contratos` |
+| Adopción de SECOP II | Contratos del Atlántico firmados por año: 1.869 (2018) · 10.371 (2020) · 20.685 (2021) · 39.786 (2026) | El crecimiento refleja la adopción de la plataforma, no más gasto. Las tendencias se leen desde 2021 |
+| Contratación directa | 84% de los contratos del Atlántico | De esos, el 98% son prestación de servicios. El indicador se muestra siempre segmentado |
+| Personas naturales | 87% de los contratos tienen un proveedor con cédula | Se seudonimizan en todo lo que se publique |
+| Datos sensibles en la fuente | Cuenta bancaria, representante legal, supervisor, ordenador del gasto | Esas columnas no se descargan nunca |
+| Calidad | 2.133 contratos sin fecha de firma · 654 con valor ≤ 0 · 31 de $100 mil millones o más (máximo: $1,57 billones) · 109.406 contratos del país con departamento "No Definido" | Capa de calidad con reglas propias y reporte |
+| Modificaciones | `cb9c-h8sn` clasifica cada modificación (`Adicion en el valor`, `Reduccion en el valor`, `Suspensión`, `Cesion`…). `u8cx-r425` trae `valor_modificacion` y `dias_extendidos` | Ninguno trae departamento: se filtran por `id_contrato` |
+| Competencia | `p6dx-8zbt` (procesos) trae `respuestas_al_procedimiento`. En el Atlántico, 3.086 de 9.358 procesos competitivos adjudicados (33%) tuvieron una sola respuesta | Sostiene la regla de oferente único (semántica a validar en F1) |
+| Enlace contrato ↔ proceso | `proceso_de_compra` (contratos) = `id_del_portafolio` (procesos). Un portafolio puede tener varios procesos, por ejemplo uno sin adjudicar y otro adjudicado | El cruce se hace con el proceso adjudicado |
+| API | SODA 2.1 sigue soportada. SODA3 exige token de aplicación | Usar siempre un token en el encabezado `X-App-Token` |
+| Licencia | CC BY-SA 4.0, atribución a Colombia Compra Eficiente | Los datos derivados que publiquemos llevan la misma licencia y la atribución |
+
+---
+
+## 4. Enfoques considerados
+
+### 4.1 Cómo se escribe la transformación
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **A. dbt Core + dbt-duckdb (recomendada)** | Es SQL puro con dependencias declaradas (`ref`), pruebas de calidad integradas y documentación con grafo de linaje publicable. Es lo que piden las vacantes de analytics engineering | Una herramienta más que aprender (Jinja básico, `profiles.yml`) |
+| B. Scripts SQL numerados y un runner en Python | Cero dependencias nuevas, muy transparente | El orden, las pruebas y la documentación hay que construirlos a mano; menos valor en el mercado |
+| C. pandas o Polars | Flexible | Esconde el SQL, que es justo lo que el proyecto quiere mostrar |
+
+**Recomendación: A.** La exploración de la Fase 1 se hace en SQL directo sobre DuckDB; el pipeline formal, en dbt. Versiones verificadas en PyPI: dbt-core 1.12, dbt-duckdb 1.12 y duckdb 2.0, todas compatibles con Python 3.14.
+
+### 4.2 Estrategia de carga
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **A. Foto completa semanal de la región (recomendada para v1)** | Simple y correcta: refleja el estado actual, incluidas correcciones y registros que la fuente retira. El Caribe completo son ~700 mil filas | Descarga más de lo estrictamente nuevo |
+| B. Incremental por `ultima_actualizacion` con ventana de reproceso | Rápida, buena para escala nacional | Si la fuente no actualiza ese campo en todo cambio, se pierden cambios en silencio. Exige `MERGE` y conciliaciones |
+| C. Descarga masiva del CSV nacional y filtro local | Una sola petición por dataset | Descarga gigas cada semana para usar una fracción |
+
+**Recomendación: A** para contratos y procesos, que se filtran por departamento. Para adiciones y modificaciones, que no traen departamento, se decide en la Fase 1 midiendo dos alternativas: consultas por lotes de `id_contrato`, o descarga masiva con semi-join en DuckDB (ADR-003). La opción B queda documentada como evolución para la escala nacional; es una buena pregunta de entrevista.
+
+### 4.3 Cómo llegan los datos a Power BI
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **A. Parquet de los marts publicados en GitHub Releases (recomendada)** | Power Query los lee con `Parquet.Document(Web.Contents(...))`. La URL es pública y estable, y el refresco en la nube no necesita gateway | Los archivos deben ser livianos: marts podados. A esta escala no es problema |
+| B. Conexión ODBC directa al archivo DuckDB | Sin pasos intermedios | Solo funciona en local. Para refrescar en la nube exige un gateway en Windows |
+| C. MotherDuck (DuckDB en la nube) | Elegante | Otra cuenta y otro servicio que mantener |
+
+### 4.4 Dónde corre Power BI
+
+Power BI Desktop solo existe para Windows, y tu Mac es Apple Silicon (arm64).
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **A. Windows 11 ARM en una máquina virtual (Parallels, VMware Fusion o UTM)** | Todo en un mismo equipo | Licencia de Windows; Parallels es de pago (VMware Fusion y UTM son gratuitos); consume RAM |
+| **B. Un PC con Windows** (propio, del trabajo o de la universidad) | Rendimiento nativo | Dos máquinas; se sincronizan por Git |
+| C. Prescindir de Power BI (Evidence, Streamlit) | Todo en el Mac | Se pierde DAX, que es parte central de la propuesta |
+
+**Recomendación: A o B**, según lo que tengas. Se decide en la Fase 0 y se prueba en la Fase 2 (corte vertical), para no descubrir el problema en la semana 8.
+
+Publicar en Power BI Service (publicar en la web o refresco programado) requiere una cuenta de trabajo o de estudio: Microsoft no acepta correos personales como Gmail. Si no hay una, la evidencia queda en el repositorio: proyecto PBIP, PDF exportado, capturas y un video corto.
+
+---
+
+## 5. Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph F["datos.gov.co · API Socrata"]
+        C["Contratos<br/>jbjy-vk9h"]
+        P["Procesos<br/>p6dx-8zbt"]
+        A["Adiciones<br/>cb9c-h8sn"]
+        M["Modificaciones<br/>u8cx-r425"]
+        V["Proveedores<br/>qmzu-gj57"]
+    end
+    E["Extractor Python<br/>paginación · reintentos · token"]
+    R[("data/raw<br/>Parquet inmutable + manifiesto")]
+    subgraph B["DuckDB + dbt"]
+        S["staging<br/>tipos · limpieza"]
+        I["intermediate<br/>normalización · agregados"]
+        K["marts<br/>estrella · indicadores · alertas"]
+        T{{"pruebas de calidad"}}
+    end
+    X["Parquet de marts<br/>GitHub Releases"]
+    BI["Power BI<br/>modelo semántico + DAX"]
+    D["Docs de dbt<br/>GitHub Pages"]
+    GH["GitHub Actions<br/>CI en cada PR · cron semanal"]
+
+    C & P & A & M & V --> E --> R --> S --> I --> K --> X --> BI
+    K --> D
+    T -.- S
+    T -.- I
+    T -.- K
+    GH -.-> E
+```
+
+**Un solo comando, cuatro pasos:** `make pipeline` = extraer → `dbt build` (modelos + pruebas) → exportar Parquet y resultados de calidad → (en la nube) publicar el release.
+
+### Estructura del repositorio
+
+```
+radar-contratacion/
+├── README.md
+├── LICENSE                      # MIT para el código (los datos van con CC BY-SA 4.0)
+├── Makefile                     # setup · extract · build · export · pipeline · test · docs
+├── pyproject.toml · uv.lock     # dependencias fijadas con uv
+├── .env.example                 # SOCRATA_APP_TOKEN=  SAL_SEUDONIMOS=
+├── .pre-commit-config.yaml      # ruff, sqlfluff, detector de secretos
+├── config/
+│   └── alcance.yml              # departamentos, años, datasets, columnas permitidas
+├── src/radar/
+│   ├── extract/                 # cliente Socrata, extracción por dataset, manifiesto
+│   └── export/                  # marts → Parquet, resultados de calidad
+├── transform/                   # proyecto dbt
+│   ├── models/
+│   │   ├── staging/secop/       # stg_secop__contratos.sql … + _sources.yml
+│   │   ├── intermediate/        # int_modificaciones_por_contrato.sql …
+│   │   └── marts/
+│   │       ├── core/            # dim_*, fct_contratos, fct_modificaciones
+│   │       ├── indicadores/     # ind_entidad_anual, ind_concentracion, ind_proceso
+│   │       └── alertas/         # una regla por modelo, fct_alertas, dim_regla
+│   ├── seeds/                   # reglas, modalidades, SMMLV, IPC, festivos, Ley de Garantías
+│   ├── tests/                   # pruebas singulares: conciliaciones, rangos
+│   └── macros/
+├── powerbi/                     # proyecto PBIP: modelo en TMDL + reporte
+├── notebooks/                   # exploración (no producción)
+├── tests/                       # pytest + fixtures sin datos personales
+├── docs/                        # diseño, plan, propuesta, diccionario, ADRs, bitácora
+└── .github/
+    ├── workflows/               # ci.yml · actualizacion_semanal.yml · docs.yml
+    ├── pull_request_template.md
+    └── ISSUE_TEMPLATE/
+
+data/  ← ignorado por Git: raw/ · warehouse/radar.duckdb · export/
+```
+
+---
+
+## 6. Extracción
+
+### Fuentes
+
+| Dataset | ID | Para qué | Cómo se filtra |
+|---|---|---|---|
+| Contratos electrónicos | `jbjy-vk9h` | Hecho principal | `departamento IN (...)` |
+| Procesos de contratación | `p6dx-8zbt` | Oferentes, precio base, fechas de publicación y cierre | `departamento_entidad IN (...)` |
+| Adiciones | `cb9c-h8sn` | Tipo de cada modificación | Por `id_contrato` (ADR-003) |
+| Modificaciones a contratos | `u8cx-r425` | Valor y días de cada modificación | Por `id_contrato` (ADR-003) |
+| Proveedores registrados | `qmzu-gj57` | Fecha de registro, tipo de empresa, pyme | Por documento del proveedor |
+
+Las referencias que no vienen de la API se cargan como *seeds* de dbt: SMMLV por año (decretos), IPC del DANE (pesos constantes), festivos de Colombia (generados con la librería `holidays`), mapa de modalidades, periodos de Ley de Garantías y catálogo UNSPSC (segmento, familia y clase).
+
+Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar`, `Cesar`, `Córdoba`, `La Guajira`, `Magdalena`, `Sucre`, `San Andrés, Providencia y Santa Catalina`.
+
+### Reglas del extractor
+
+- **Configuración, no código:** `config/alcance.yml` define departamentos, años y la lista blanca de columnas. Pasar del Atlántico al Caribe es cambiar una línea.
+- **Paginación estable:** páginas de 50.000 filas con `$limit` y `$offset`, siempre con `$order` por la clave. Sin orden, las páginas pueden repetir o saltar filas.
+- **Reintentos:** espera exponencial ante 429, errores 5xx y timeouts (`httpx` + `tenacity`).
+- **Token:** `X-App-Token` desde la variable de entorno `SOCRATA_APP_TOKEN` (`.env` en local, *secret* en GitHub). Nunca en el código.
+- **Contrato de esquema:** si la fuente agrega, quita o renombra columnas, la extracción falla con un mensaje claro en lugar de cargar basura.
+- **Conciliación:** `SELECT count(*)` en la API debe coincidir con las filas escritas; si no, falla.
+- **Salida inmutable:** `data/raw/<dataset>/fecha_extraccion=AAAA-MM-DD/*.parquet` más un `_manifiesto.json` con filas, columnas, duración, hash y versión del código.
+- **Idempotencia:** correr dos veces el mismo día reescribe solo esa partición y produce el mismo resultado.
+
+---
+
+## 7. Modelo dimensional
+
+### Capas de dbt
+
+| Capa | Prefijo | Qué hace | Se materializa como |
+|---|---|---|---|
+| staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, `"No Definido"` → NULL, espacios, NIT normalizado | vista |
+| intermediate | `int_*` | Une modificaciones y procesos por contrato, normaliza nombres y UNSPSC, deduplica | vista o tabla |
+| marts | `dim_*`, `fct_*`, `ind_*` | Estrella, indicadores y alertas listos para BI | tabla |
+
+Convenciones: nombres en `snake_case` y en español; claves sustitutas `*_key`; fechas `fecha_*`; montos `valor_*` en pesos corrientes y `valor_*_constante` en pesos de un año base.
+
+### El grano de cada tabla
+
+Es la decisión más importante del modelo: dice qué representa una fila.
+
+| Tabla | Una fila es… | Clave |
+|---|---|---|
+| `fct_contratos` | un contrato | `id_contrato` |
+| `fct_modificaciones` | una modificación aprobada de un contrato | `identificador_modificacion` |
+| `fct_alertas` | una regla activada en un contrato | contrato + regla |
+| `dim_entidad` | una entidad compradora | `nit_entidad` + `codigo_entidad` |
+| `dim_proveedor` | un proveedor (tipo y número de documento normalizados) | documento normalizado, seudonimizado si es persona natural |
+| `dim_fecha` | un día del calendario (2015–2027) | fecha |
+| `dim_modalidad` | una modalidad tal como aparece en la fuente, con su grupo | modalidad |
+| `dim_categoria` | una clase UNSPSC, con su familia y segmento | código de clase |
+| `dim_regla` | una versión de una regla de alerta | regla + versión |
+
+### Diagrama
+
+```mermaid
+erDiagram
+    dim_entidad ||--o{ fct_contratos : "contrata"
+    dim_proveedor ||--o{ fct_contratos : "es adjudicatario"
+    dim_modalidad ||--o{ fct_contratos : "clasifica"
+    dim_categoria ||--o{ fct_contratos : "clasifica"
+    dim_fecha ||--o{ fct_contratos : "firma (activa), inicio y fin (inactivas)"
+    fct_contratos ||--o{ fct_modificaciones : "tiene"
+    fct_contratos ||--o{ fct_alertas : "activa"
+    dim_regla ||--o{ fct_alertas : "define"
+
+    fct_contratos {
+        string contrato_key PK
+        string id_contrato
+        string entidad_key FK
+        string proveedor_key FK
+        string modalidad_key FK
+        string categoria_key FK
+        int fecha_firma_key FK
+        int fecha_inicio_key FK
+        int fecha_fin_key FK
+        decimal valor_contrato
+        decimal valor_inicial_estimado
+        decimal valor_adicionado
+        int dias_adicionados
+        decimal valor_pagado
+        int n_oferentes
+        bool es_prestacion_servicios
+        int puntaje_alerta
+        string prioridad
+    }
+```
+
+### Decisiones de modelado
+
+- **Fechas con rol.** Un contrato tiene fecha de firma, de inicio y de fin. En Power BI la relación activa es la de firma; inicio y fin quedan inactivas y se usan con `USERELATIONSHIP`.
+- **Historial.** Dimensiones tipo 1 (se sobrescriben). El historial de cambios de los contratos no se guarda con SCD tipo 2: cada semana se compara con el release anterior y se generan las **novedades de la semana** (contratos nuevos, adiciones nuevas, cambios de estado, alertas nuevas).
+- **Miembro desconocido.** Las claves faltantes apuntan a una fila `-1 / "Sin información"` en cada dimensión, para no perder hechos al relacionar.
+- **Valor inicial.** No sabemos todavía si `valor_del_contrato` ya incluye las adiciones. Se valida en la Fase 1 contra la interfaz de SECOP II con 10 contratos. Si las incluye: `valor_inicial_estimado = valor_del_contrato − Σ adiciones en valor`.
+- **Proveedores.** El mismo proveedor aparece con nombres escritos distinto. La identidad se basa en el documento normalizado (por ejemplo, el NIT con y sin dígito de verificación es el mismo proveedor), no en el nombre.
+
+---
+
+## 8. Indicadores
+
+Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y agrega solo donde tiene sentido.
+
+| Código | Indicador | Cálculo | Grano | Cuidado al interpretar |
+|---|---|---|---|---|
+| I01 | Contratos y valor | Conteo y suma de valor, en pesos corrientes y constantes | entidad × año | Excluir valores ≤ 0 y marcar extremos antes de sumar |
+| I02 | Peso de la contratación directa | Valor (y número) en modalidades directas ÷ total | entidad × año | Mostrar siempre con y sin prestación de servicios † |
+| I03 | Peso del régimen especial | Igual que I02, para régimen especial | entidad × año | Hospitales (ESE), universidades y empresas de servicios públicos operan legítimamente bajo este régimen |
+| I04 | Competencia | Promedio de oferentes y % de procesos con un solo oferente | entidad × año × modalidad | Solo modalidades competitivas |
+| I05 | Concentración top-k | Participación del mayor proveedor y de los 5 mayores en el valor | entidad × año | Con pocos contratos la concentración es alta por construcción: exigir un mínimo de contratos |
+| I06 | HHI | Σ (participación de cada proveedor, en %)², de 0 a 10.000 | entidad × año | Calcular con y sin prestación de servicios. Guía de lectura, no norma: < 1.500 baja, 1.500–2.500 moderada, > 2.500 alta |
+| I07 | Adiciones en valor | % de contratos con adición; Σ adiciones ÷ Σ valor inicial | entidad × año | Depende de la validación del valor inicial (§7) |
+| I08 | Extensiones de plazo | % de contratos con días adicionados; días adicionados ÷ duración inicial | entidad × año | 13,6% de los contratos del Atlántico tienen días adicionados † |
+| I09 | Ventana de ofertas | Días entre publicación y cierre de recepción de ofertas | proceso | Comparar solo dentro de la misma modalidad |
+| I10 | Estacionalidad | % del valor firmado en diciembre y en el mes previo a la Ley de Garantías | entidad × año | Contratar al cierre de la vigencia es frecuente por ejecución presupuestal |
+| I11 | Ejecución financiera | Valor pagado ÷ valor facturado | entidad × año | Medir primero qué tan completos están los campos de pago |
+| I12 | Exposición a alertas | % de contratos y de valor con prioridad alta | entidad × año | Es un indicador para priorizar revisión, no de desempeño |
+
+---
+
+## 9. Reglas de alerta
+
+### Principios
+
+1. Cada regla responde en una frase: *¿por qué este contrato merece una segunda mirada?*
+2. Umbral legal cuando existe; percentil estadístico cuando no.
+3. Las reglas viven en `seeds/reglas_alerta.csv` (id, nombre, descripción, familia, peso, umbral, versión, fuente). Cambiar un umbral es un PR, no una edición escondida.
+4. Cada activación guarda su evidencia: valor observado, umbral y texto explicativo.
+5. Hay dos familias. Las de **patrón contractual** suman al puntaje. Las de **calidad de datos** se reportan aparte y no suben el puntaje.
+
+### Reglas de patrón contractual (v1)
+
+| ID | Regla | Lógica | Umbral inicial | Peso | Falsos positivos conocidos |
+|---|---|---|---|---|---|
+| R01 | Adición en valor cercana al tope | Σ adiciones ÷ valor inicial, ambos en SMMLV | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 3 | Régimen especial (no le aplica la Ley 80) y excepciones legales |
+| R02 | Plazo muy extendido | Días adicionados ÷ duración inicial | ≥ 50% | 2 | Obras con suspensiones justificadas |
+| R03 | Oferente único en proceso competitivo | Una sola respuesta en licitación, selección abreviada, concurso o mínima cuantía | = 1 | 3 | Mercados pequeños o muy especializados |
+| R04 | Ventana de ofertas corta | Días entre publicación y cierre | < percentil 10 de su modalidad | 2 | Procesos reabiertos; fechas mal diligenciadas |
+| R05 | Contratación directa de alto valor | Valor de contratos directos que no son prestación de servicios | > percentil 95 del mismo tipo de contrato y año | 2 | Convenios interadministrativos y otras causales legales de contratación directa |
+| R06 | Contratos agrupados (posible fraccionamiento) | ≥ 3 contratos de la misma entidad con el mismo proveedor y la misma familia UNSPSC en 30 días, sin prestación de servicios | n ≥ 3 | 3 | Suministros recurrentes planificados |
+| R07 | Proveedor recién registrado con contrato grande | Días entre el registro en SECOP II y la firma. Solo personas jurídicas; excluye consorcios y uniones temporales | < 30 días y valor > percentil 90 | 2 | Empresas nuevas legítimas |
+| R08 | Valor atípico para su categoría | z robusto (mediana y MAD) de log(valor) dentro de clase UNSPSC × tipo de contrato | > 3,5 | 2 | Errores de digitación (si también dispara Q05, se revisa primero como error) |
+| R09 | Pago anticipado alto | Anticipo ÷ valor del contrato | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 2 | Régimen especial |
+| R10 | Firma en día no hábil | Firma en sábado, domingo o festivo | — | 1 | La firma electrónica fuera de horario es común; por eso pesa poco. Validar zona horaria en F1 |
+
+### Reglas de calidad de datos
+
+| ID | Regla |
+|---|---|
+| Q01 | Fecha de fin anterior a la fecha de inicio |
+| Q02 | Valor del contrato ≤ 0 |
+| Q03 | Sin fecha de firma en un estado que debería tenerla |
+| Q04 | Departamento o modalidad "No Definido" |
+| Q05 | Valor extremo (≥ $100 mil millones o > percentil 99,9): verificar contra SECOP |
+| Q06 | Proveedor sin documento válido |
+
+### Puntaje y prioridad
+
+- **Puntaje** = suma de los pesos de las reglas de patrón que se activan (de 0 a 22 en la v1).
+- **Prioridad inicial:** Alta ≥ 6 puntos (al menos dos señales fuertes) · Media 3–5 · Baja 1–2.
+- **Calibración:** los cortes se ajustan para que la prioridad Alta quepa en la capacidad de revisión (por ejemplo, 50 contratos al mes por analista), como en un muestreo de auditoría basado en riesgo.
+- **Validación:** se revisan a mano en SECOP II 40 contratos de prioridad Alta y 40 sin alerta. Se documenta en `docs/validacion_alertas.md` qué porcentaje confirma el patrón y qué porcentaje era error de datos. Confirmar el patrón no es confirmar una irregularidad.
+
+Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Garantías) se verifican con un experto antes de publicar, incluidas sus excepciones.
+
+---
+
+## 10. Calidad de datos
+
+| Capa | Prueba | Si falla | Herramienta |
+|---|---|---|---|
+| Extracción | Conteo en la API = filas escritas | Detiene | Python |
+| Extracción | Esquema esperado (columnas y tipos) | Detiene | Python |
+| Staging | `id_contrato` único y no nulo | Detiene | dbt `unique`, `not_null` |
+| Staging | Modalidad, estado y tipo de documento dentro de los valores conocidos | Avisa: un valor nuevo obliga a revisar el mapeo | dbt `accepted_values` |
+| Staging | Valor > 0; fechas entre 2015 y hoy + 10 años | Avisa | pruebas singulares |
+| Marts | Integridad referencial hechos → dimensiones | Detiene | dbt `relationships` |
+| Marts | Σ valor en `fct_contratos` = Σ valor en staging, menos exclusiones documentadas | Detiene | prueba singular |
+| Alertas | El número de alertas Altas no varía más de 30% semana a semana | Avisa | prueba singular |
+| Frescura | `ultima_actualizacion` máxima con menos de 10 días | Avisa | dbt `source freshness` |
+
+Los resultados se guardan en una tabla `dq_resultados` y alimentan la página "Calidad y metodología" del tablero. Ningún registro se borra en silencio: se marca, se cuenta y se explica.
+
+---
+
+## 11. Privacidad y lenguaje
+
+**Minimización.** Estas columnas no se descargan nunca:
+- De contratos: `nombre_del_banco`, `tipo_de_cuenta`, `n_mero_de_cuenta`, todas las de representante legal, supervisor, ordenador del gasto y ordenador de pago.
+- De proveedores: teléfono, correo, dirección y representante legal.
+
+**Seudonimización de personas naturales.** `proveedor_key = sha256(sal + tipo_doc + documento)`, con la sal guardada como *secret*. En lo público, una persona natural aparece como "Persona natural · PN-3F9A1C". La sal es obligatoria: una cédula sin sal se recupera por fuerza bruta en minutos. Las personas jurídicas (NIT) se muestran con su nombre.
+
+**Glosario obligatorio.**
+
+| Usar | Evitar |
+|---|---|
+| alerta, señal, patrón atípico, prioridad de revisión, merece una segunda mirada | corrupción, fraude, irregular, sospechoso, culpable, "ranking de los peores" |
+
+**Aviso en cada página del tablero:**
+
+> Las alertas son señales calculadas con reglas sobre datos públicos de SECOP II. No constituyen prueba ni indicio de irregularidad: pueden tener causas legítimas o deberse a errores de captura en la fuente. Verifique siempre el expediente en SECOP II antes de sacar conclusiones. Fuente: Colombia Compra Eficiente, datos.gov.co (CC BY-SA 4.0).
+
+---
+
+## 12. Automatización
+
+| Workflow | Cuándo corre | Qué hace |
+|---|---|---|
+| `ci.yml` | En cada PR | `ruff`, `pytest`, lint de SQL y `dbt build` sobre datos de muestra sin datos personales |
+| `actualizacion_semanal.yml` | Lunes 11:00 UTC (06:00 en Bogotá) y a mano | Extrae → `dbt build` → si alguna prueba que detiene falla, **no publica** → exporta Parquet → compara con la semana anterior → publica un release fechado como *latest* → escribe un resumen en la página del job |
+| `docs.yml` | Al fusionar a `main` | Publica la documentación de dbt en GitHub Pages |
+
+- *Secrets:* `SOCRATA_APP_TOKEN`, `SAL_SEUDONIMOS`.
+- GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad. Hace falta un mecanismo *keepalive* (se define en la Fase 6).
+- GitHub avisa por correo cuando un workflow falla. La insignia de estado va en el README.
+- Power BI: con Service, refresco programado el martes contra las URLs del release *latest*; sin Service, refresco manual en Desktop.
+
+---
+
+## 13. Tablero Power BI
+
+### Páginas
+
+| # | Página | Responde | Contenido principal |
+|---|---|---|---|
+| 1 | Resumen | Todas | Tarjetas: contratos, valor constante, % directa con y sin prestación de servicios, % oferente único, contratos en prioridad Alta; tendencia mensual |
+| 2 | Cómo contratan | P1, P5 | Modalidad × año, tipos de contrato, mapa de calor mes × año, periodos de Ley de Garantías |
+| 3 | Competencia y concentración | P2, P3 | Oferentes por modalidad, % oferente único, Pareto de proveedores, HHI vs valor por entidad |
+| 4 | Cambios después de la firma | P4 | % con adición, distribución del % adicionado, días adicionados, entidades con más modificaciones |
+| 5 | Radar de alertas | P6 | Lista priorizada (contrato, entidad, proveedor, valor, puntaje, reglas, explicación, enlace a SECOP); matriz regla × entidad |
+| 6 | Ficha de entidad (drill-through) | P1–P6 | Todos los indicadores de una entidad frente a sus pares |
+| 7 | Ficha de proveedor (drill-through) | P3, P6 | Solo personas jurídicas: entidades clientes, valor, alertas |
+| 8 | Calidad y metodología | — | Cobertura, % de registros con cada problema, fecha de actualización, reglas y versiones, aviso |
+
+### Medidas DAX que vas a dominar
+
+```dax
+Valor Contratos = SUM ( fct_contratos[valor_contrato] )
+
+Contratos = COUNTROWS ( fct_contratos )
+
+Valor Directa =
+CALCULATE ( [Valor Contratos], dim_modalidad[grupo_modalidad] = "Directa" )
+
+% Directa (valor) = DIVIDE ( [Valor Directa], [Valor Contratos] )
+
+% Directa sin prestación de servicios =
+CALCULATE ( [% Directa (valor)], fct_contratos[es_prestacion_servicios] = FALSE () )
+
+Valor por fecha de inicio =
+CALCULATE (
+    [Valor Contratos],
+    USERELATIONSHIP ( fct_contratos[fecha_inicio_key], dim_fecha[fecha_key] )
+)
+
+Valor año anterior =
+CALCULATE ( [Valor Contratos], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+
+HHI entidad =
+IF (
+    HASONEVALUE ( dim_entidad[entidad_key] ),
+    VAR TotalEntidad = CALCULATE ( [Valor Contratos], ALL ( dim_proveedor ) )
+    RETURN
+        SUMX (
+            VALUES ( dim_proveedor[proveedor_key] ),
+            ( DIVIDE ( [Valor Contratos], TotalEntidad ) * 100 ) ^ 2
+        )
+)
+
+Contratos prioridad alta =
+CALCULATE ( [Contratos], fct_contratos[prioridad] = "Alta" )
+
+Ranking proveedor =
+RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contratos] )
+```
+
+### Buenas prácticas del modelo semántico
+
+- Relaciones uno a muchos con filtro en una sola dirección. `dim_fecha` marcada como tabla de fechas.
+- Claves ocultas, medidas en una tabla de medidas con carpetas y descripciones.
+- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`:
+
+```m
+let
+    Origen = Parquet.Document(
+        Web.Contents(
+            "https://github.com",
+            [RelativePath = "<usuario>/radar-contratacion/releases/latest/download/fct_contratos.parquet"]
+        )
+    )
+in
+    Origen
+```
+
+- Se guarda como **Power BI Project (PBIP)** con el modelo en TMDL: Git ve como texto los cambios en medidas y relaciones. El `.pbix` binario solo se adjunta a los releases.
+- Tema JSON propio, contraste accesible, texto alternativo en los visuales y el aviso en cada página.
+
+---
+
+## 14. Lo que queda a criterio de quien construye
+
+- Nombres exactos de columnas y modelos intermedios, respetando las convenciones de §7.
+- Umbrales finales de las reglas tras la calibración. Los de §9 son iniciales.
+- Diseño visual del tablero dentro de las páginas de §13.
+- Método para traer adiciones y modificaciones (lotes o descarga masiva), según la medición de la Fase 1.
+- Herramienta de lint de SQL y versiones exactas de las dependencias.
+
+## 15. Decisiones que son tuyas
+
+1. Dónde corre Power BI Desktop: máquina virtual en el Mac o un PC con Windows.
+2. Si tienes una cuenta de trabajo o de estudio para Power BI Service, o si la entrega será repositorio + PDF + video.
+3. dbt (recomendado) o SQL puro.
+4. Tu dedicación semanal real. El calendario supone 10–12 horas.
+5. Repositorio público desde el día 1 (recomendado: muestra el proceso) o privado hasta la v1.0.
