@@ -1,0 +1,40 @@
+[project]
+name = "radar-contratacion"
+version = "0.0.1"
+description = "Radar de contratación pública con datos abiertos de SECOP II (Atlántico y Caribe)"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "francode8" }]
+requires-python = ">=3.13"
+dependencies = [
+    "pyyaml>=6.0.5",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# El paquete se llama `radar` aunque el proyecto se llame `radar-contratacion`
+module-name = "radar"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# RUF001-003 marcan como "ambiguos" caracteres normales en textos en español (rayas, comillas tipográficas)
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
