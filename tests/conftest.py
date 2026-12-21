@@ -185,7 +185,7 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
             "identificador": "MarketplaceCO10000001",
             "identificador_modificacion": "CO1.CTRMOD.4000001",
             "id_contrato": "CO1.PCCNTR.1000002",
-            "estado_modificacion": "Aprobado",
+            "estado_modificacion": "Publicado",
             "fecha_de_aprobacion": "2026-03-02T15:00:00.000",
             "dias_extendidos": "30.000000",
             "valor_modificacion": "50000000.000000",

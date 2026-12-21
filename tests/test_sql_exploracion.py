@@ -82,3 +82,28 @@ def test_entero_no_redondea_lo_que_no_es_entero(muestra_sintetica):
     assert muestra_sintetica.execute(
         "SELECT entero('30.5'), entero('30.000000'), entero(' 7 '), entero('No Definido')"
     ).fetchall() == [(None, 30, 7, None)]
+
+
+def _validacion(con):
+    ejecutar(con, _consultas(CARPETA / "00_tipos.sql"))
+    (resultado,) = ejecutar(con, _consultas(CARPETA / "10_validacion_manual.sql"))
+    return resultado
+
+
+def test_validacion_manual_trae_la_ultima_modificacion_publicada(muestra_sintetica):
+    resultado = _validacion(muestra_sintetica)
+    clave = resultado.columnas.index("id_contrato")
+    filas = {
+        fila[clave]: dict(zip(resultado.columnas, fila, strict=True)) for fila in resultado.filas
+    }
+    contrato = filas["CO1.PCCNTR.1000002"]
+    assert (contrato["valor_ultima_modificacion"], contrato["aprobacion_ultima_modificacion"]) == (
+        Decimal("50000000.00"),
+        datetime(2026, 3, 2, 15, 0),
+    )
+
+
+def test_validacion_manual_no_trae_datos_del_proveedor(muestra_sintetica):
+    # La hoja que sale de esta consulta se versiona en docs/perfilamiento.md.
+    columnas = _validacion(muestra_sintetica).columnas
+    assert [columna for columna in columnas if "proveedor" in columna] == []

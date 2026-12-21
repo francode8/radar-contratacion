@@ -65,6 +65,17 @@ e5 AS (
     ORDER BY md5(id_contrato)
     LIMIT 1
 ),
+-- La última modificación publicada, como en 07_preguntas.sql. Su valor_modificacion y su hora de
+-- aprobación se contrastan con SECOP II (preguntas b y c).
+ultima AS (
+    SELECT
+        id_contrato,
+        arg_max(valor_modificacion, fecha_de_aprobacion) AS valor,
+        max(fecha_de_aprobacion) AS aprobacion
+    FROM modificaciones
+    WHERE estado_modificacion = 'Publicado'
+    GROUP BY id_contrato
+),
 elegidos AS (
     SELECT * FROM e1 UNION ALL SELECT * FROM e2 UNION ALL SELECT * FROM e3
     UNION ALL SELECT * FROM e4 UNION ALL SELECT * FROM e5
@@ -86,9 +97,12 @@ SELECT
     c.fecha_de_inicio_del_contrato,
     c.fecha_de_fin_del_contrato,
     c.dias_adicionados,
+    u.valor AS valor_ultima_modificacion,
+    u.aprobacion AS aprobacion_ultima_modificacion,
     (SELECT count(*) FROM adiciones AS a WHERE a.id_contrato = c.id_contrato) AS adiciones,
     (SELECT count(*) FROM modificaciones AS m WHERE m.id_contrato = c.id_contrato) AS modificaciones
 FROM elegidos AS e
 JOIN contratos AS c USING (id_contrato)
 LEFT JOIN proceso AS p USING (proceso_de_compra)
+LEFT JOIN ultima AS u USING (id_contrato)
 ORDER BY e.orden, md5(c.id_contrato);
