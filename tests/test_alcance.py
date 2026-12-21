@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from radar.alcance import ErrorDeAlcance, cargar_alcance
+from radar.alcance import PATRONES_SENSIBLES, ErrorDeAlcance, cargar_alcance
 
 REGION_CARIBE = [
     "Atlántico",
@@ -35,18 +35,29 @@ def alcance_valido() -> dict:
                 "id": "jbjy-vk9h",
                 "nombre": "SECOP II - Contratos Electrónicos",
                 "filtro_departamento": "departamento",
+                "columnas": ["id_contrato", "departamento", "valor_del_contrato"],
             },
             "procesos": {
                 "id": "p6dx-8zbt",
                 "nombre": "SECOP II - Procesos de Contratación",
                 "filtro_departamento": "departamento_entidad",
+                "columnas": ["id_del_proceso", "id_del_portafolio"],
             },
-            "adiciones": {"id": "cb9c-h8sn", "nombre": "SECOP II - Adiciones"},
+            "adiciones": {
+                "id": "cb9c-h8sn",
+                "nombre": "SECOP II - Adiciones",
+                "columnas": ["identificador", "id_contrato"],
+            },
             "modificaciones": {
                 "id": "u8cx-r425",
                 "nombre": "SECOP II - Modificaciones a contratos",
+                "columnas": ["identificador", "id_contrato"],
             },
-            "proveedores": {"id": "qmzu-gj57", "nombre": "SECOP II - Proveedores Registrados"},
+            "proveedores": {
+                "id": "qmzu-gj57",
+                "nombre": "SECOP II - Proveedores Registrados",
+                "columnas": ["codigo"],
+            },
         },
     }
 
@@ -78,6 +89,9 @@ def test_alcance_del_repositorio_es_valido():
     assert a.datasets["contratos"].filtro_departamento == "departamento"
     assert a.datasets["procesos"].filtro_departamento == "departamento_entidad"
     assert a.datasets["adiciones"].filtro_departamento is None
+    assert "id_contrato" in a.datasets["contratos"].columnas
+    todas = [c for d in a.datasets.values() for c in d.columnas]
+    assert not [c for c in todas if any(p in c for p in PATRONES_SENSIBLES)]
 
 
 def test_alcance_minimo_valido_carga(escribir_alcance):
@@ -306,7 +320,72 @@ def test_clave_desconocida_en_dataset_falla(escribir_alcance):
 
 def test_dataset_adicional_valido_se_acepta(escribir_alcance):
     datos = alcance_valido()
-    datos["datasets"]["entidades"] = {"id": "abcd-1234", "nombre": "Entidades"}
+    datos["datasets"]["entidades"] = {
+        "id": "abcd-1234",
+        "nombre": "Entidades",
+        "columnas": ["codigo_entidad"],
+    }
     alcance = cargar_alcance(escribir_alcance(datos))
     assert alcance.datasets["entidades"].clave == "entidades"
     assert alcance.datasets["entidades"].filtro_departamento is None
+
+
+@pytest.mark.parametrize(
+    "columna",
+    [
+        "nombre_supervisor",
+        "n_mero_de_cuenta",
+        "nombre_del_banco",
+        "nombre_representante_legal",
+        "nombre_ordenador_del_gasto",
+        "correo",
+        "telefono",
+        "fax",
+        "direccion",
+        "direcci_n_de_ejecuci_n_del_contrato",
+        "nombre_del_adjudicador",
+        "domicilio_representante_legal",
+        "sitio_web",
+    ],
+)
+def test_columna_sensible_falla(escribir_alcance, columna):
+    datos = alcance_valido()
+    datos["datasets"]["contratos"]["columnas"].append(columna)
+    with pytest.raises(ErrorDeAlcance, match=re.escape(repr(columna))):
+        cargar_alcance(escribir_alcance(datos))
+
+
+def test_faltan_columnas_falla(escribir_alcance):
+    datos = alcance_valido()
+    del datos["datasets"]["procesos"]["columnas"]
+    with pytest.raises(ErrorDeAlcance, match=r"datasets\.procesos\.columnas"):
+        cargar_alcance(escribir_alcance(datos))
+
+
+def test_columnas_vacias_falla(escribir_alcance):
+    datos = alcance_valido()
+    datos["datasets"]["procesos"]["columnas"] = []
+    with pytest.raises(ErrorDeAlcance, match=r"datasets\.procesos\.columnas"):
+        cargar_alcance(escribir_alcance(datos))
+
+
+def test_columna_duplicada_falla(escribir_alcance):
+    datos = alcance_valido()
+    datos["datasets"]["procesos"]["columnas"] = ["id_del_proceso", "id_del_proceso"]
+    with pytest.raises(ErrorDeAlcance, match=r"duplicado.*'id_del_proceso'"):
+        cargar_alcance(escribir_alcance(datos))
+
+
+@pytest.mark.parametrize("columna", ["Valor Del Contrato", "valor-del-contrato", "1valor", ""])
+def test_nombre_de_columna_invalido_falla(escribir_alcance, columna):
+    datos = alcance_valido()
+    datos["datasets"]["contratos"]["columnas"].append(columna)
+    with pytest.raises(ErrorDeAlcance, match=r"datasets\.contratos\.columnas"):
+        cargar_alcance(escribir_alcance(datos))
+
+
+def test_columnas_se_recortan(escribir_alcance):
+    datos = alcance_valido()
+    datos["datasets"]["contratos"]["columnas"] = [" id_contrato ", "departamento"]
+    alcance = cargar_alcance(escribir_alcance(datos))
+    assert alcance.datasets["contratos"].columnas == ("id_contrato", "departamento")
