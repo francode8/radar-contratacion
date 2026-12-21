@@ -37,7 +37,7 @@
    - (c) que los contratos vienen en hora de Colombia y las modificaciones en UTC;
    - (d) que `respuestas_al_procedimiento` cuenta las ofertas.
 
-   La validación manual de 10 contratos las confirma o las refuta (§5).
+   La validación manual de 10 contratos, con las páginas de SECOP II, confirma (a), (b) y (d), esta con un solo caso. De (c) confirma la zona horaria de las tablas, pero no pudo ver la hora real de firma ni la de aprobación (§5).
 6. **¿Qué esconde el 84 %?**
    - Ese 84 % es la contratación directa del Atlántico desde 2015. En 2025 es el 80,7 % de los contratos, pero solo el 42,7 % del valor.
    - El 97,7 % de los contratos directos es de prestación de servicios, con una mediana de $19,5 millones. El 95,9 % de ellos lo firma alguien con cédula de ciudadanía.
@@ -143,27 +143,66 @@ Las horas van tal como llegan de la API. El enlace abre la página del proceso e
 | 9 | [`CO1.PCCNTR.7974096`](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.8272442&isFromPublicArea=True&isModal=true&asPopupView=true) | DISTRITO ESPECIAL INDUSTRIAL Y PORTUARIO DE BARRANQUILLA | directo sin modificaciones | $6.300.000 | — | — | 2025-06-16 20:48 | — | 0 | — | 0 / 0 |
 | 10 | [`CO1.PCCNTR.8371678`](https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.8841461&isFromPublicArea=True&isModal=true&asPopupView=true) | SENA REGIONAL ATLANTICO | valor extremo o ≤ 0 | $0 | — | — | 2025-10-09 10:46 | — | 0 | — | 1 / 0 |
 
-### Qué muestra SECOP II (para llenar a mano)
+### Qué muestra SECOP II
 
-1. Abre el enlace del contrato en el navegador y, desde la página del proceso, entra al contrato
-   con ese `id_contrato`.
-2. Anota lo que muestre SECOP II. Las horas van como aparecen en pantalla, con la zona horaria si
-   la indica. Las ofertas solo aplican a los procesos competitivos (6 y 7).
-3. Anota solo cifras, fechas y horas: ningún nombre ni documento de proveedor. Si un dato no
-   aparece, escribe «no aparece».
+Se llenó con la página pública de cada proceso en SECOP II, guardada en PDF el 21-dic-2026. Es la
+página del proceso, no la del contrato:
+
+- Trae el valor con que se adjudicó cada contrato («Información de la selección»), el cronograma
+  planeado y, en mínima cuantía, la lista de respuestas.
+- No trae el valor actual, la firma real ni las modificaciones. Esas columnas dicen «no aparece».
+- Si el proceso tiene varios contratos, cada línea se reconoce por el proveedor, y aquí no se
+  anotan nombres. Cuando todos valen lo mismo, el valor sirve igual.
+
+Solo se anotan cifras, fechas y horas. Las ofertas solo aplican a los procesos competitivos (6 y 7).
 
 | # | Valor inicial | Valor actual | Adiciones en valor (cuántas y de cuánto) | Hora de firma | Hora de aprobación de la última modificación | Ofertas recibidas | Notas |
 |---|---|---|---|---|---|---|---|
-| 1 |  |  |  |  |  |  |  |
-| 2 |  |  |  |  |  |  |  |
-| 3 |  |  |  |  |  |  |  |
-| 4 |  |  |  |  |  |  |  |
-| 5 |  |  |  |  |  |  |  |
-| 6 |  |  |  |  |  |  |  |
-| 7 |  |  |  |  |  |  |  |
-| 8 |  |  |  |  |  |  |  |
-| 9 |  |  |  |  |  |  |  |
-| 10 |  |  |  |  |  |  |  |
+| 1 | $46.301.743,50 | no aparece | no aparece | no aparece | no aparece | no aplica | Los 3 contratos del proceso valen eso |
+| 2 | de $17.885.429 a $33.356.400 | no aparece | no aparece | no aparece | no aparece | no aplica | 23 contratos. Uno vale $29.281.007, lo mismo que las dos primeras versiones del contrato 2 en los datos: es el más probable |
+| 3 | $7.500.000 | no aparece | no aparece | no aparece | no aparece | no aplica | Un solo contrato |
+| 4 | $39.000.000 | no aparece | no aparece | no aparece | no aparece | no aplica | Un solo contrato |
+| 5 | de $34.611.327 a $47.834.914 | no aparece | no aparece | no aparece | no aparece | no aplica | 58 contratos. Ninguno vale $48.908.133 |
+| 6 | $9.497.398 | no aparece | no aparece | no aparece | no aparece | 1 | Un solo contrato. Valor adjudicado: $9.497.398 |
+| 7 | $8.500.000 | no aparece | no aparece | no aparece | no aparece | no aparece | Un solo contrato. La página no trae la lista de respuestas |
+| 8 | $15.000.000 | no aparece | no aparece | no aparece | no aparece | no aplica | 25 de los 36 contratos valen eso |
+| 9 | $6.300.000 | no aparece | no aparece | no aparece | no aparece | no aplica | Los 7 contratos valen eso |
+| 10 | $0 | no aparece | no aparece | no aparece | no aparece | no aplica | Un solo contrato: un convenio interadministrativo «de valor cero» |
+
+La firma que trae el cronograma es una fecha planeada: no coincide con la de los datos en ninguno
+de los 10. En el contrato 1, por ejemplo, dice 2025-01-27 18:00, y los datos, 2025-01-30 18:39.
+
+### Qué más se pudo comparar
+
+La página declara su zona horaria: «(UTC-05:00) Bogotá, Lima, Quito». Con eso se compararon otras
+columnas.
+
+| En la página | En los datos | Resultado |
+|---|---|---|
+| Fecha de publicación del proceso | `procesos.fecha_de_publicacion_del` | Igual, al segundo, en los 10 |
+| Presentación de ofertas e informe de selección (6 y 7) | `fecha_de_recepcion_de` y `fecha_adjudicacion` | Iguales: 10:00 y 17:15 en el 6; 08:00 y 10:49 en el 7 |
+| Precio estimado total | `procesos.precio_base` | Igual en los 10, salvo centavos: en el 2 la página dice $746.423.639,47, y los datos, $746.423.639 |
+| Duración | `procesos.duracion` y `unidad_de_duracion` | Igual en los 10 |
+| Valor adjudicado (6 y 7) | `procesos.valor_total_adjudicacion` | Igual |
+| Inicio planeado del contrato 1: 2025-02-10 08:00 | `contratos.fecha_de_inicio_del_contrato` y `modificaciones.fecha_inicio_contrato` | 08:00 en contratos y 13:00 en modificaciones |
+| Fin planeado del contrato 1: 2025-12-23 18:00 | `modificaciones.fecha_fin_contrato`, en su primera versión | 23:00 |
+| Fin planeado del contrato 9: 2025-08-31 23:59 | `contratos.fecha_de_fin_del_contrato` | 23:59 |
+
+Otros hallazgos:
+
+- **En la contratación directa, ninguna columna trae el valor inicial.** El valor adjudicado vale 0
+  en esos procesos, y las modificaciones solo traen el valor después de cada cambio: en el contrato
+  3, su única versión ya trae los $8.750.000. Lo más cercano es `precio_base`. En un proceso de un
+  solo contrato es el valor inicial (contratos 3 y 4), y en uno de varios lotes es la suma de los
+  lotes (contrato 1: 4 × $46.301.743,50 = $185.206.974; contrato 9: 7 × $6.300.000 = $44.100.000).
+  Le sirve a la F5, que decide cómo estimar el valor inicial.
+- **`adiciones.tipo` no dice si cambió el valor.** En los contratos 4 y 5, el valor subió en una
+  «Modificacion General»: en el 4, de $39.000.000 a $58.500.000. En el 1, la segunda subida
+  (+$1.073.219) también es una «Modificacion General». El estrato «adición en valor» de esta hoja
+  se armó con ese tipo, y por eso el 4 y el 5 quedaron como «días adicionados». R01 no usa el tipo:
+  mide las subidas entre versiones.
+- **El $0 del contrato 10 es real.** Es un convenio interadministrativo «de valor cero», como dice
+  su justificación en los datos. Q02 lo marca, pero no es un error.
 
 ### Cómo se concluye
 
@@ -176,6 +215,28 @@ Las horas van tal como llegan de la API. El enlace abre la página del proceso e
 - **(d)** Se confirma si las ofertas recibidas son iguales a las respuestas de los datos.
 
 Cada pregunta queda como confirmada, refutada o no concluyente.
+
+### Resultado
+
+- **(a) Confirmada por descarte.** La página no muestra el valor actual, pero sí el inicial. En los
+  contratos 1 a 5 es menor que el valor de los datos (en el 2 y el 5, lo son todos los del
+  proceso). Entonces `valor_del_contrato` no es el valor inicial y, como es igual al de la última
+  versión publicada, es el actual.
+- **(b) Confirmada.** Lo agregado es el valor de los datos menos el inicial: $2.913.023,50 en el
+  contrato 1, $1.250.000 en el 3 y $19.500.000 en el 4. La última modificación no trae eso, sino el
+  total: $49.214.767, $8.750.000 y $58.500.000. Y las versiones que no cambian el valor, como las de
+  cierre de los contratos 4 y 6, repiten el total en vez de traer 0.
+- **(c) No concluyente en las dos horas previstas, confirmada para las tablas.** La página no
+  muestra la firma real ni las modificaciones, así que esas dos horas no se pudieron comparar. Sí
+  se confirmó la zona de las tablas: las fechas de la página, en hora de Colombia, son las de
+  procesos y contratos, y en modificaciones aparecen 5 h después (inicio y fin del contrato 1).
+  Además, en los 6 contratos con modificaciones, `ultima_actualizacion` es la aprobación de la
+  última menos 5 h, al minuto. Para la firma y la aprobación queda lo que sugiere el SQL.
+- **(d) Confirmada, con un solo caso.** En el contrato 6 la página lista 1 respuesta, como los
+  datos. La del 7 no trae la lista.
+
+**Lo que queda abierto.** La hora real de firma, de la que depende R10, y la de aprobación. Están
+en la página del contrato («Ver contrato»), que esta validación no guardó.
 
 ## 6. La contratación directa segmentada
 
@@ -298,7 +359,7 @@ Estos cambios ya están en el [diseño técnico](diseno_tecnico.md):
 - **§9 Reglas.**
   - R01 mide el aumento acumulado entre versiones publicadas sobre el valor inicial, no la diferencia neta. Con la neta, una reducción esconde una adición anterior: 89 contratos tienen aumentos y reducciones, y 313 tienen alguna reducción. Cómo estimar el valor inicial sigue siendo decisión de la F5.
   - R02 no supone que la duración ya trae las prórrogas: no hay una regla única. De 5.426 contratos con días adicionados, en 3.121 el lapso de inicio a fin se parece a la duración declarada, y en 1.179 a la duración más los días. Restar siempre los días da un plazo inicial de 0 o negativo en 140 de 3.480 contratos con duración en días. Cómo estimar el plazo inicial se decide en la F5, como el valor inicial de R01. Si no se puede estimar, o da 0 o menos, el contrato queda «no evaluable». Una duración en horas (hay una) tampoco se evalúa.
-  - La zona horaria de R10 queda validada: `fecha_de_firma` viene en hora de Colombia.
+  - R10 supone que `fecha_de_firma` viene en hora de Colombia. Lo sugiere el SQL, y el inicio y el fin de los contratos sí cuadran con SECOP II en hora de Colombia, pero la hora real de firma no se pudo ver (§5).
   - R07 usa el `es_grupo` del contrato.
 - **§11 Privacidad.**
   - Un NIT no basta para mostrar un nombre: 17 códigos con NIT figuran como «Persona Natural colombiana» en el registro, en 24 contratos.
