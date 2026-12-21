@@ -18,8 +18,7 @@ htmlcov/
 # --- Datos: se regeneran con el pipeline y viajan en GitHub Releases, nunca en Git ---
 data/*
 !data/README.md
-*.duckdb
-*.duckdb.wal
+*.duckdb*
 *.parquet
 
 # --- dbt ---
@@ -30,8 +29,8 @@ transform/.user.yml
 
 # --- Power BI: el proyecto PBIP sí se versiona; el binario y la caché no ---
 *.pbix
-powerbi/**/.pbi/cache.abf
-powerbi/**/.pbi/localSettings.json
+**/.pbi/cache.abf
+**/.pbi/localSettings.json
 
 # --- Notebooks ---
 .ipynb_checkpoints/
