@@ -20,7 +20,7 @@ Formato fijo:
 - Un cliente mínimo de la API de Socrata (`radar.extract`), con SoQL, paginación por `:id` y lotes de 300 IDs. El token viaja solo en el encabezado.
 - La muestra de la F1 en DuckDB (`make muestra`): los 31.793 contratos del Atlántico firmados en 2025, con sus procesos, adiciones, modificaciones y proveedores. Toda petición lleva `$select` con la lista blanca, y la descarga se concilia con el `count(*)` de la API.
 - Once archivos de consultas en `sql/exploracion/` (`make perfil`): tipos, volumen, nulos, claves, dominios, rangos, cruces, preguntas, contratación directa, calidad y la hoja de validación manual.
-- La validación de 10 contratos contra SECOP II ([perfilamiento](perfilamiento.md) §5).
+- La hoja de validación de 10 contratos contra SECOP II ([perfilamiento](perfilamiento.md) §5). Lo que muestra SECOP II se anota a mano.
 - El [diccionario de datos](diccionario_datos.md) de las 93 columnas que se quedan. Salieron 21 de la lista blanca.
 - La medición de cómo bajar adiciones y modificaciones, que terminó en el ADR-003.
 

@@ -24,8 +24,9 @@ anio_desde: 2015
 anio_tendencias_desde: 2021
 
 # Datasets de datos.gov.co (API Socrata).
-# filtro_departamento: columna por la que se filtra la región. Los datasets sin esa columna
-# se filtran por id_contrato o por documento del proveedor (se decide en el ADR-003, Fase 1).
+# filtro_departamento: columna por la que se filtra la región. Solo los contratos se piden por
+# región; lo demás cuelga de ellos y se pide por lotes de IDs (ADR-003): procesos por portafolio,
+# adiciones y modificaciones por id_contrato, y proveedores por código.
 # columnas: lista blanca. Es lo único que se pide a la API ($select): una columna que no está
 # aquí no se descarga. radar.alcance rechaza las sensibles (cuentas bancarias, contactos,
 # representante legal, supervisor, ordenadores del gasto y del pago, adjudicador).
