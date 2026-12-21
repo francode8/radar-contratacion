@@ -74,22 +74,13 @@ SELECT
         WHERE a.id_contrato <> m.id_contrato
     ) AS de_otro_contrato;
 
--- consulta: Contrato → proveedor, por código y por documento
+-- consulta: Contrato → proveedor, por código de la plataforma
 SELECT
     count(*) AS contratos,
     count(codigo_proveedor) AS con_codigo,
     count(*) FILTER (
         EXISTS (SELECT 1 FROM proveedores AS p WHERE p.codigo = c.codigo_proveedor)
-    ) AS por_codigo,
-    count(*) FILTER (
-        EXISTS (SELECT 1 FROM proveedores AS p WHERE p.nit = c.documento_proveedor)
-    ) AS por_documento,
-    count(*) FILTER (
-        EXISTS (
-            SELECT 1 FROM proveedores AS p
-            WHERE p.codigo = c.codigo_proveedor AND p.nit = c.documento_proveedor
-        )
-    ) AS por_codigo_y_documento
+    ) AS por_codigo
 FROM contratos AS c;
 
 -- consulta: Contratos cuyo proveedor no aparece en el registro, por tipo de documento

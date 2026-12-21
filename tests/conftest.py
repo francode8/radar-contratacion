@@ -21,6 +21,8 @@ from radar.extract.cliente import ClienteSocrata
 # - adiciones y modificaciones se ligan por id_contrato;
 # - contratos.codigo_proveedor = proveedores.codigo (un contrato no trae código).
 # Las filas marcadas «fuera de la muestra» no corresponden a ningún contrato: no deben cargarse.
+# Algunas columnas (objeto_del_contrato, descripcion, nit…) no están en la lista blanca: la API
+# falsa, como la real, solo devuelve las que pide el $select.
 FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
     "contratos": [
         {
@@ -35,14 +37,14 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
             "entidad_centralizada": "Centralizada",
             "proceso_de_compra": "CO1.BDOS.2000001",
             "id_contrato": "CO1.PCCNTR.1000001",
-            "referencia_del_contrato": "CD-001-2025",
+            "referencia_del_contrato": 'CD-001-2025 "urgente", con comas\ny un salto de línea',
             "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.1",
             "estado_contrato": "En ejecución",
             "codigo_de_categoria_principal": "V1.80111600",
             "tipo_de_contrato": "Prestación de servicios",
             "modalidad_de_contratacion": "Contratación directa",
             "justificacion_modalidad_de": "Servicios profesionales y de apoyo a la gestión",
-            "objeto_del_contrato": 'Apoyo "logístico", con comas\ny un salto de línea',
+            "objeto_del_contrato": "Apoyo logístico ficticio",
             "fecha_de_firma": "2025-03-04T10:15:00.000",
             "fecha_de_inicio_del_contrato": "2025-03-05T00:00:00.000",
             "fecha_de_fin_del_contrato": "2025-09-04T00:00:00.000",

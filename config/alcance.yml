@@ -29,8 +29,8 @@ anio_tendencias_desde: 2021
 # columnas: lista blanca. Es lo único que se pide a la API ($select): una columna que no está
 # aquí no se descarga. radar.alcance rechaza las sensibles (cuentas bancarias, contactos,
 # representante legal, supervisor, ordenadores del gasto y del pago, adjudicador).
-# En la F1 son las columnas candidatas para explorar; al cerrar la fase quedan solo las del
-# diccionario de datos (docs/diccionario_datos.md).
+# Son las columnas del diccionario de datos (docs/diccionario_datos.md). Las que salieron al
+# cerrar la F1, y por qué, están en docs/perfilamiento.md §8.
 datasets:
   contratos:
     id: jbjy-vk9h
@@ -57,7 +57,6 @@ datasets:
       - tipo_de_contrato
       - modalidad_de_contratacion
       - justificacion_modalidad_de
-      - objeto_del_contrato
       # Fechas
       - fecha_de_firma
       - fecha_de_inicio_del_contrato
@@ -98,20 +97,15 @@ datasets:
       - departamento_entidad
       # Identificadores y enlaces
       - id_del_proceso
-      - referencia_del_proceso
       - id_del_portafolio
       - id_contrato
-      - urlproceso
       # Clasificación y estado
       - modalidad_de_contratacion
       - tipo_de_contrato
-      - subtipo_de_contrato
-      - codigo_principal_de_categoria
       - fase
       - estado_del_procedimiento
       - estado_resumen
       - adjudicado
-      - id_adjudicacion
       # Fechas del proceso
       - fecha_de_publicacion_del
       - fecha_de_ultima_publicaci
@@ -127,14 +121,9 @@ datasets:
       # Competencia
       - proveedores_invitados
       - proveedores_con_invitacion
-      - proveedores_que_manifestaron
       - respuestas_al_procedimiento
-      - respuestas_externas
-      - conteo_de_respuestas_a_ofertas
       - proveedores_unicos_con
       - numero_de_lotes
-      # Proveedor adjudicado (código de la plataforma)
-      - codigoproveedor
   adiciones:
     id: cb9c-h8sn
     nombre: SECOP II - Adiciones
@@ -142,7 +131,6 @@ datasets:
       - identificador
       - id_contrato
       - tipo
-      - descripcion
       - fecharegistro
   modificaciones:
     id: u8cx-r425
@@ -151,7 +139,6 @@ datasets:
       - identificador
       - identificador_modificacion
       - id_contrato
-      - fuente_del_registro
       - estado_modificacion
       - fecha_de_aprobacion
       - fecha_creacion
@@ -160,8 +147,6 @@ datasets:
       - fecha_fin_contrato
       - dias_extendidos
       - valor_modificacion
-      - proposito_modificacion
-      - descripcion
       - version_anterior_del_contrato
       - numero_version
       - fecha_version
@@ -170,14 +155,7 @@ datasets:
     nombre: SECOP II - Proveedores Registrados
     columnas:
       - codigo
-      - nit
-      - es_entidad
-      - es_grupo
-      - esta_activa
       - fecha_creacion
-      - codigo_categoria_principal
-      - pais
       - departamento
       - tipo_empresa
       - espyme
-      - tama_o_entidad

@@ -44,7 +44,7 @@ FROM (
     FROM (
         SELECT
             fase, estado_del_procedimiento, estado_resumen, adjudicado,
-            modalidad_de_contratacion, tipo_de_contrato, subtipo_de_contrato, unidad_de_duracion
+            modalidad_de_contratacion, tipo_de_contrato, unidad_de_duracion
         FROM procesos
     )
     UNPIVOT INCLUDE NULLS (valor FOR columna IN (COLUMNS(*)))
@@ -59,10 +59,9 @@ FROM adiciones
 GROUP BY tipo
 ORDER BY adiciones DESC, tipo;
 
--- consulta: Estado y fuente de las modificaciones
+-- consulta: Estado de las modificaciones
 SELECT
     estado_modificacion,
-    fuente_del_registro,
     count(*) AS modificaciones,
     count(fecha_de_aprobacion) AS con_fecha_de_aprobacion
 FROM modificaciones
@@ -78,8 +77,7 @@ SELECT
 FROM (
     FROM (
         SELECT
-            tipo_empresa, es_entidad, es_grupo, esta_activa, espyme, tama_o_entidad,
-            pais, departamento
+            tipo_empresa, espyme, departamento
         FROM proveedores
     )
     UNPIVOT INCLUDE NULLS (valor FOR columna IN (COLUMNS(*)))

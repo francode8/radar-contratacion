@@ -154,8 +154,7 @@ SELECT
     count(*) FILTER (respuestas_al_procedimiento = 1) AS una_respuesta,
     count(*) FILTER (respuestas_al_procedimiento >= 2) AS dos_o_mas,
     count(*) FILTER (respuestas_al_procedimiento IS NULL) AS sin_dato,
-    count(*) FILTER (proveedores_unicos_con = respuestas_al_procedimiento) AS unicos_igual_a_respuestas,
-    count(*) FILTER (conteo_de_respuestas_a_ofertas > 0) AS conteo_de_ofertas_mayor_a_cero
+    count(*) FILTER (proveedores_unicos_con = respuestas_al_procedimiento) AS unicos_igual_a_respuestas
 FROM procesos
 WHERE adjudicado = 'Si'
 GROUP BY modalidad_de_contratacion
@@ -213,25 +212,35 @@ WHERE dias_pactados IS NOT NULL AND dias_inicio_a_fin IS NOT NULL
 GROUP BY grupo
 ORDER BY grupo;
 
--- consulta: (f) Modificaciones aprobadas después de la última actualización del contrato
--- Evidencia para el ADR-003: si ultima_actualizacion no se mueve cuando se aprueba una
--- modificación, una carga incremental por esa columna se perdería el cambio.
+-- consulta: (f) ¿ultima_actualizacion se mueve cuando se aprueba una modificación?
+-- Evidencia para el ADR-003: si no se moviera, una carga incremental por esa columna se perdería
+-- el cambio. SECOP II guarda la versión del contrato unas décimas de segundo antes de aprobar la
+-- modificación, así que se compara con un minuto de holgura (y corriendo las 5 h de UTC).
 SELECT
     count(*) AS contratos_con_modificacion_publicada,
-    count(*) FILTER (u.aprobada - INTERVAL 5 HOUR > c.ultima_actualizacion) AS aprobada_despues,
+    count(*) FILTER (c.ultima_actualizacion IS NULL) AS sin_ultima_actualizacion,
     count(*) FILTER (
-        u.aprobada - INTERVAL 5 HOUR > c.ultima_actualizacion
-        AND c.fecha_de_fin_del_contrato = u.fin - INTERVAL 5 HOUR
-        AND c.valor_del_contrato = u.valor
-    ) AS aprobada_despues_y_ya_reflejada
+        abs(epoch(c.ultima_actualizacion) - epoch(u.aprobada - INTERVAL 5 HOUR)) <= 60
+    ) AS al_dia_con_la_ultima_aprobacion,
+    count(*) FILTER (
+        c.ultima_actualizacion > u.aprobada - INTERVAL 5 HOUR + INTERVAL 1 MINUTE
+    ) AS actualizado_despues,
+    count(*) FILTER (
+        u.aprobada - INTERVAL 5 HOUR > c.ultima_actualizacion + INTERVAL 1 MINUTE
+    ) AS aprobada_despues
 FROM (
-    SELECT
-        id_contrato,
-        max(fecha_de_aprobacion) AS aprobada,
-        arg_max(fecha_fin_contrato, fecha_de_aprobacion) AS fin,
-        arg_max(valor_modificacion, fecha_de_aprobacion) AS valor
+    SELECT id_contrato, max(fecha_de_aprobacion) AS aprobada
     FROM modificaciones
     WHERE estado_modificacion = 'Publicado'
     GROUP BY id_contrato
 ) AS u
 JOIN contratos AS c USING (id_contrato);
+
+-- consulta: (f) Contratos sin ultima_actualizacion que ya tienen facturas o pagos
+-- Los pagos cambian la fila sin mover ultima_actualizacion: otra razón para la foto completa.
+SELECT
+    count(*) AS contratos_sin_ultima_actualizacion,
+    count(*) FILTER (valor_facturado > 0) AS con_facturas,
+    count(*) FILTER (valor_pagado > 0) AS con_pagos
+FROM contratos
+WHERE ultima_actualizacion IS NULL;

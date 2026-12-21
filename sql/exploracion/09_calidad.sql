@@ -103,15 +103,8 @@ FROM (
             )
         )
     FROM procesos AS p
-    UNION ALL SELECT
-        'N05', 'procesos',
-        'Proceso adjudicado con conteo_de_respuestas_a_ofertas = 0 pero con respuestas',
-        count(*) FILTER (
-            adjudicado = 'Si'
-            AND conteo_de_respuestas_a_ofertas = 0
-            AND respuestas_al_procedimiento > 0
-        )
-    FROM procesos
+    -- N05 (conteo_de_respuestas_a_ofertas en 0 aunque hay respuestas) salió con esa columna:
+    -- ver docs/perfilamiento.md §8.
     UNION ALL SELECT
         'N06', 'modificaciones',
         'Modificación cancelada, rechazada o en edición que sí trae fecha de aprobación',

@@ -55,10 +55,7 @@ SELECT * REPLACE (
     entero(duracion) AS duracion,
     entero(proveedores_invitados) AS proveedores_invitados,
     entero(proveedores_con_invitacion) AS proveedores_con_invitacion,
-    entero(proveedores_que_manifestaron) AS proveedores_que_manifestaron,
     entero(respuestas_al_procedimiento) AS respuestas_al_procedimiento,
-    entero(respuestas_externas) AS respuestas_externas,
-    entero(conteo_de_respuestas_a_ofertas) AS conteo_de_respuestas_a_ofertas,
     entero(proveedores_unicos_con) AS proveedores_unicos_con,
     entero(numero_de_lotes) AS numero_de_lotes
 )

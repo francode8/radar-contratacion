@@ -107,3 +107,23 @@ def test_validacion_manual_no_trae_datos_del_proveedor(muestra_sintetica):
     # La hoja que sale de esta consulta se versiona en docs/perfilamiento.md.
     columnas = _validacion(muestra_sintetica).columnas
     assert [columna for columna in columnas if "proveedor" in columna] == []
+
+
+def test_pregunta_f_tolera_las_decimas_entre_la_version_y_la_aprobacion(
+    alcance, crear_api, tmp_path
+):
+    # SECOP II guarda la versión del contrato (ultima_actualizacion, en hora de Colombia) unas
+    # décimas de segundo antes de aprobar la modificación (en UTC): eso no es un atraso.
+    base = tmp_path / "muestra.duckdb"
+    descargar_muestra(crear_api()[0], alcance, base)
+    with duckdb.connect(str(base)) as con:
+        con.execute(
+            "UPDATE contratos_raw SET ultima_actualizacion = '2026-03-02T09:59:59.700'"
+            " WHERE id_contrato = 'CO1.PCCNTR.1000002'"
+        )
+        ejecutar(con, _consultas(CARPETA / "00_tipos.sql"))
+        resultados = ejecutar(con, _consultas(CARPETA / "07_preguntas.sql"))
+    pregunta_f = next(resultado for resultado in resultados if resultado.titulo.startswith("(f)"))
+    fila = dict(zip(pregunta_f.columnas, pregunta_f.filas[0], strict=True))
+    assert fila["aprobada_despues"] == 0
+    assert fila["al_dia_con_la_ultima_aprobacion"] == 1

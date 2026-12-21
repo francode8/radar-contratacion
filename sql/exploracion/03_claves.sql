@@ -47,12 +47,12 @@ FROM (
 ORDER BY veces DESC, tabla, valor
 LIMIT 50;
 
--- consulta: Nits con más de un código de proveedor (solo conteos: el nit puede ser una cédula)
-SELECT count(*) AS nits_con_varios_codigos, coalesce(sum(codigos), 0) AS codigos
+-- consulta: Documentos de proveedor con más de un código (solo conteos: puede ser una cédula)
+SELECT count(*) AS documentos_con_varios_codigos, coalesce(sum(codigos), 0) AS codigos
 FROM (
-    SELECT nit, count(DISTINCT codigo) AS codigos
-    FROM proveedores
-    WHERE nit IS NOT NULL
-    GROUP BY nit
-    HAVING count(DISTINCT codigo) > 1
+    SELECT documento_proveedor, count(DISTINCT codigo_proveedor) AS codigos
+    FROM contratos
+    WHERE documento_proveedor IS NOT NULL AND lower(documento_proveedor) <> 'no definido'
+    GROUP BY documento_proveedor
+    HAVING count(DISTINCT codigo_proveedor) > 1
 );

@@ -113,11 +113,11 @@ def test_texto_con_comillas_comas_y_saltos_de_linea_se_conserva(alcance, crear_a
     base = tmp_path / "muestra.duckdb"
     descargar_muestra(cliente, alcance, base)
     with duckdb.connect(str(base), read_only=True) as con:
-        objeto = con.execute(
-            "SELECT objeto_del_contrato FROM contratos_raw WHERE id_contrato = ?",
+        referencia = con.execute(
+            "SELECT referencia_del_contrato FROM contratos_raw WHERE id_contrato = ?",
             ["CO1.PCCNTR.1000001"],
         ).fetchall()[0][0]
-    assert objeto == 'Apoyo "logístico", con comas\ny un salto de línea'
+    assert referencia == 'CD-001-2025 "urgente", con comas\ny un salto de línea'
 
 
 def test_dataset_sin_filas_deja_tabla_vacia_con_columnas(alcance, crear_api, tmp_path):
