@@ -1,5 +1,6 @@
 """Pruebas del alcance del radar (config/alcance.yml)."""
 
+import os
 import re
 import unicodedata
 from collections.abc import Callable
@@ -121,6 +122,15 @@ def test_id_de_dataset_invalido_falla(escribir_alcance):
         cargar_alcance(escribir_alcance(datos))
 
 
+def test_id_de_dataset_repetido_falla(escribir_alcance):
+    datos = alcance_valido()
+    id_repetido = datos["datasets"]["contratos"]["id"]
+    datos["datasets"]["procesos"]["id"] = id_repetido
+    with pytest.raises(ErrorDeAlcance) as error:
+        cargar_alcance(escribir_alcance(datos))
+    assert all(texto in str(error.value) for texto in (id_repetido, "contratos", "procesos"))
+
+
 def test_falta_dataset_obligatorio_falla(escribir_alcance):
     datos = alcance_valido()
     del datos["datasets"]["procesos"]
@@ -152,3 +162,151 @@ def test_yaml_vacio_falla(tmp_path):
 def test_archivo_inexistente_falla(tmp_path):
     with pytest.raises(ErrorDeAlcance, match="no existe"):
         cargar_alcance(tmp_path / "no_existe.yml")
+
+
+def _escribir_yaml_literal(tmp_path: Path, original: str, reemplazo: str) -> Path:
+    """Sustituye un fragmento del alcance válido sin que PyYAML entrecomille el reemplazo."""
+    contenido = yaml.safe_dump(alcance_valido(), allow_unicode=True)
+    assert contenido.count(original) == 1
+    ruta = tmp_path / "alcance.yml"
+    ruta.write_text(contenido.replace(original, reemplazo), encoding="utf-8")
+    return ruta
+
+
+@pytest.mark.parametrize("escrito", ["Atlantico", "ATLÁNTICO", "atlántico"])
+def test_region_caribe_fuera_del_catalogo_falla(escribir_alcance, escrito):
+    datos = alcance_valido()
+    datos["departamentos"] = [escrito]
+    datos["region_caribe"] = [escrito]
+    with pytest.raises(ErrorDeAlcance, match=re.escape(escrito)) as error:
+        cargar_alcance(escribir_alcance(datos))
+    assert all(nombre in str(error.value) for nombre in REGION_CARIBE)
+
+
+@pytest.mark.parametrize("fecha", ["2021-02-30", "2021-02-03"])
+def test_fecha_en_lugar_de_anio_falla(tmp_path, fecha):
+    ruta = _escribir_yaml_literal(tmp_path, "anio_desde: 2015", f"anio_desde: {fecha}")
+    with pytest.raises(ErrorDeAlcance, match="anio_desde") as error:
+        cargar_alcance(ruta)
+    assert repr(fecha) in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("etiqueta", "causa"),
+    [("!!bool 2", KeyError), ("!!int texto", ValueError), ("!!timestamp hola", AttributeError)],
+)
+def test_etiqueta_yaml_invalida_falla(tmp_path, etiqueta, causa):
+    ruta = _escribir_yaml_literal(tmp_path, "anio_desde: 2015", f"anio_desde: {etiqueta}")
+    with pytest.raises(ErrorDeAlcance, match=r"alcance\.yml no es un YAML válido") as error:
+        cargar_alcance(ruta)
+    assert isinstance(error.value.__cause__, causa)
+
+
+def test_archivo_que_no_es_utf8_falla(tmp_path):
+    ruta = tmp_path / "alcance.yml"
+    ruta.write_bytes(yaml.safe_dump(alcance_valido(), allow_unicode=True).encode("latin-1"))
+    with pytest.raises(ErrorDeAlcance, match="UTF-8") as error:
+        cargar_alcance(ruta)
+    assert isinstance(error.value.__cause__, UnicodeDecodeError)
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0,
+    reason="Los permisos de lectura requieren POSIX y un usuario sin privilegios de root",
+)
+def test_archivo_sin_permiso_de_lectura_falla(escribir_alcance):
+    ruta = escribir_alcance(alcance_valido())
+    permisos = ruta.stat().st_mode
+    try:
+        ruta.chmod(0o000)
+        with pytest.raises(ErrorDeAlcance, match=re.escape(str(ruta))) as error:
+            cargar_alcance(ruta)
+        assert isinstance(error.value.__cause__, PermissionError)
+    finally:
+        ruta.chmod(permisos)
+
+
+@pytest.mark.parametrize(
+    ("clave", "original", "duplicado"),
+    [
+        ("anio_desde", "anio_desde: 2015", "anio_desde: 2015\nanio_desde: 2020"),
+        ("id", "    id: jbjy-vk9h", "    id: jbjy-vk9h\n    id: abcd-1234"),
+        ("<<", "  contratos:", "  contratos:\n    <<: {}\n    <<: []"),
+    ],
+)
+def test_clave_duplicada_falla(tmp_path, clave, original, duplicado):
+    ruta = _escribir_yaml_literal(tmp_path, original, duplicado)
+    segunda = duplicado.splitlines()[-1]
+    linea = ruta.read_text(encoding="utf-8").splitlines().index(segunda) + 1
+    columna = segunda.index(clave) + 1
+    with pytest.raises(ErrorDeAlcance, match=rf"duplicada.*{clave!r}") as error:
+        cargar_alcance(ruta)
+    assert f"line {linea}, column {columna}" in str(error.value)
+
+
+def _yaml_con_fusion() -> str:
+    """Deja datasets al final para poder añadir claves que reutilicen las anclas."""
+    contenido = yaml.safe_dump(alcance_valido(), allow_unicode=True, sort_keys=False)
+    contenido = contenido.replace("  adiciones:", "  adiciones: &base")
+    return contenido + "  extra: &extra\n    <<: *base\n    id: zzzz-9999\n"
+
+
+def test_fusion_yaml_puede_sobrescribir_claves(tmp_path):
+    ruta = tmp_path / "alcance.yml"
+    ruta.write_text(_yaml_con_fusion(), encoding="utf-8")
+    datasets = cargar_alcance(ruta).datasets
+    assert datasets["extra"].id == "zzzz-9999"
+    assert datasets["extra"].nombre == datasets["adiciones"].nombre
+
+
+def test_fusion_yaml_puede_reutilizar_un_mapa_fusionado(tmp_path):
+    ruta = tmp_path / "alcance.yml"
+    contenido = _yaml_con_fusion() + "  otro:\n    <<: *extra\n    id: yyyy-8888\n"
+    ruta.write_text(contenido, encoding="utf-8")
+    datasets = cargar_alcance(ruta).datasets
+    assert datasets["otro"].id == "yyyy-8888"
+    assert datasets["otro"].nombre == datasets["adiciones"].nombre
+
+
+def test_clave_desconocida_en_la_raiz_falla(escribir_alcance):
+    datos = alcance_valido()
+    datos["municipios"] = ["Soledad"]
+    with pytest.raises(ErrorDeAlcance, match="'municipios'") as error:
+        cargar_alcance(escribir_alcance(datos))
+    assert all(clave in str(error.value) for clave in alcance_valido())
+
+
+@pytest.mark.parametrize(
+    ("literal", "clave"),
+    [
+        ("null", None),
+        ("on", True),
+        ("2015", 2015),
+        ("Contratos", "Contratos"),
+        ('"con espacio"', "con espacio"),
+        ('""', ""),
+    ],
+)
+def test_clave_de_dataset_invalida_falla(tmp_path, literal, clave):
+    ruta = _escribir_yaml_literal(
+        tmp_path, "datasets:", f"datasets:\n  {literal}: {{id: abcd-1234, nombre: Otro}}"
+    )
+    with pytest.raises(ErrorDeAlcance, match=re.escape(repr(clave))):
+        cargar_alcance(ruta)
+
+
+def test_clave_desconocida_en_dataset_falla(escribir_alcance):
+    datos = alcance_valido()
+    contratos = datos["datasets"]["contratos"]
+    contratos["filtro_departamentos"] = contratos.pop("filtro_departamento")
+    with pytest.raises(ErrorDeAlcance, match=r"datasets\.contratos\.filtro_departamentos") as error:
+        cargar_alcance(escribir_alcance(datos))
+    assert all(clave in str(error.value) for clave in ("id", "nombre", "filtro_departamento"))
+
+
+def test_dataset_adicional_valido_se_acepta(escribir_alcance):
+    datos = alcance_valido()
+    datos["datasets"]["entidades"] = {"id": "abcd-1234", "nombre": "Entidades"}
+    alcance = cargar_alcance(escribir_alcance(datos))
+    assert alcance.datasets["entidades"].clave == "entidades"
+    assert alcance.datasets["entidades"].filtro_departamento is None
