@@ -5,8 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Describe el dato, no a las personas: un dato atípico no prueba ninguna irregularidad.
-        No pegues nombres ni documentos de personas naturales; identifica el caso con su `id_contrato`.
+        Describe el dato, no a las personas. Un dato atípico merece revisión, pero no prueba ninguna irregularidad.
+        Si tienes un identificador público del registro, puedes incluir el `id_contrato`, el id del proceso o el NIT de la entidad.
+        No incluyas nombres ni documentos de personas naturales.
 
   - type: dropdown
     id: dataset
@@ -41,10 +42,10 @@ body:
   - type: input
     id: ejemplo
     attributes:
-      label: Ejemplo (id_contrato)
-      placeholder: CO1.PCCNTR.0000000
+      label: Identificador público del registro (opcional)
+      description: Usa el `id_contrato`, el id del proceso o el NIT de la entidad.
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: impacto

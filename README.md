@@ -4,7 +4,9 @@
 
 > **¿Cómo contratan las entidades del Atlántico y del Caribe, y qué contratos muestran patrones atípicos que merecen revisión?**
 
-Un radar construido con datos abiertos de SECOP II (Colombia Compra Eficiente). Extrae los contratos por API con Python, los modela en estrella con SQL sobre DuckDB y dbt, calcula indicadores (peso de la contratación directa, concentración de proveedores, adiciones y plazos) y asigna a cada contrato un puntaje de alertas con reglas explicables. Termina en un tablero de Power BI con DAX que se actualiza cada semana.
+Cuando esté completo, el radar extraerá con Python los contratos de la API de datos abiertos de SECOP II (Colombia Compra Eficiente) y los organizará en un modelo en estrella con SQL, DuckDB y dbt. Calculará indicadores sobre el peso de la contratación directa, la concentración de proveedores, las adiciones y los plazos. Asignará a cada contrato un puntaje con reglas explicables y generará alertas para revisión. Un tablero de Power BI con DAX mostrará los resultados y se actualizará cada semana.
+
+**Hoy** (F0) el proyecto tiene un entorno reproducible con uv y valida el alcance. El CI ejecuta los hooks y las pruebas. El radar todavía no descarga datos.
 
 ## Uso responsable
 
