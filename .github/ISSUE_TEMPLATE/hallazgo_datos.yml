@@ -1,0 +1,60 @@
+name: Hallazgo de calidad de datos
+description: Un problema en los datos de SECOP II que afecta indicadores o alertas
+labels: [calidad-de-datos]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe el dato, no a las personas. Un dato atípico merece revisión, pero no prueba ninguna irregularidad.
+        Si tienes un identificador público del registro, puedes incluir el `id_contrato`, el id del proceso o el NIT de la entidad.
+        No incluyas nombres ni documentos de personas naturales.
+
+  - type: dropdown
+    id: dataset
+    attributes:
+      label: Dataset
+      options:
+        - Contratos (jbjy-vk9h)
+        - Procesos (p6dx-8zbt)
+        - Adiciones (cb9c-h8sn)
+        - Modificaciones (u8cx-r425)
+        - Proveedores (qmzu-gj57)
+        - Otro
+    validations:
+      required: true
+
+  - type: input
+    id: campo
+    attributes:
+      label: Campo
+      placeholder: valor_del_contrato
+    validations:
+      required: true
+
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: Descripción
+      description: Qué viste y qué esperabas ver.
+    validations:
+      required: true
+
+  - type: input
+    id: ejemplo
+    attributes:
+      label: Identificador público del registro (opcional)
+      description: Usa el `id_contrato`, el id del proceso o el NIT de la entidad.
+    validations:
+      required: false
+
+  - type: textarea
+    id: impacto
+    attributes:
+      label: Impacto
+      description: Cuántos registros afecta y qué indicadores o reglas toca.
+
+  - type: textarea
+    id: tratamiento
+    attributes:
+      label: Tratamiento propuesto
+      description: Excluir, corregir, documentar o marcar con una regla de calidad (Q01 a Q06).

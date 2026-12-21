@@ -1,0 +1,46 @@
+# Integración continua: en cada PR (y en cada push a main) corre lo mismo que `make check`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Mínimo privilegio: este flujo solo lee el código.
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama, se cancela la corrida anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    name: Hooks y pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Fijamos cada acción por su SHA completo para ejecutar el mismo código aunque cambie la etiqueta.
+      # La versión en el comentario facilita revisar las actualizaciones de Dependabot.
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: true
+
+      # Instala Python según .python-version y las versiones exactas de uv.lock.
+      # --locked falla si pyproject.toml y uv.lock no coinciden.
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Hooks de calidad
+        run: make hooks
+
+      - name: Pruebas
+        run: make test

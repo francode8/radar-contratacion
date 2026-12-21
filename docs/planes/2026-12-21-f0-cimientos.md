@@ -88,12 +88,24 @@ Reglas de validación: claves obligatorias `departamentos`, `region_caribe`, `an
 def test_alcance_del_repositorio_es_valido():
     a = cargar_alcance()
     assert a.departamentos == ("Atlántico",)
-    assert a.region_caribe == ("Atlántico", "Bolívar", "Cesar", "Córdoba", "La Guajira",
-                               "Magdalena", "Sucre", "San Andrés, Providencia y Santa Catalina")
+    assert a.region_caribe == (
+        "Atlántico",
+        "Bolívar",
+        "Cesar",
+        "Córdoba",
+        "La Guajira",
+        "Magdalena",
+        "Sucre",
+        "San Andrés, Providencia y Santa Catalina",
+    )
     assert (a.anio_desde, a.anio_tendencias_desde) == (2015, 2021)
     assert {k: d.id for k, d in a.datasets.items()} == {
-        "contratos": "jbjy-vk9h", "procesos": "p6dx-8zbt", "adiciones": "cb9c-h8sn",
-        "modificaciones": "u8cx-r425", "proveedores": "qmzu-gj57"}
+        "contratos": "jbjy-vk9h",
+        "procesos": "p6dx-8zbt",
+        "adiciones": "cb9c-h8sn",
+        "modificaciones": "u8cx-r425",
+        "proveedores": "qmzu-gj57",
+    }
     assert a.datasets["contratos"].filtro_departamento == "departamento"
     assert a.datasets["procesos"].filtro_departamento == "departamento_entidad"
     assert a.datasets["adiciones"].filtro_departamento is None

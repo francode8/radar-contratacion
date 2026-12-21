@@ -1,0 +1,58 @@
+# Hooks que corren antes de cada commit (y en el CI con `pre-commit run --all-files`).
+# Instalar una vez con `make setup`. Correr a mano con `make hooks`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-added-large-files
+        args: [--maxkb=500, --enforce-all]
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  # Protección complementaria para patrones de secretos genéricos.
+  # Los falsos positivos se revisan antes de incluirlos en .secrets.baseline.
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: [--baseline, .secrets.baseline]
+        exclude: ^uv\.lock$
+
+  - repo: local
+    hooks:
+      - id: secretos-del-proyecto
+        name: Bloquear valores literales del token de Socrata y la sal de seudónimos
+        language: pygrep
+        # En la documentación, tras el = puede venir otra variable vacía (OTRO_NOMBRE=).
+        entry: >-
+          (?x)
+          (?:SOCRATA_APP_TOKEN|SAL_SEUDONIMOS)["']? \s*
+          (?: = (?!\s+[A-Z]+_[A-Z0-9_]+=) | : ) \s* ["']? [A-Za-z0-9+/_.-]{16,}
+          | (?i:x-app-token)["']? \s* : \s* ["']? [A-Za-z0-9+/]{16,}
+          | (?i:\$\$app_token) = [A-Za-z0-9+/]{16,}
+      - id: env-example-sin-valores
+        name: Mantener vacías las variables de .env.example
+        language: pygrep
+        files: ^\.env\.example$
+        entry: >-
+          ^\s*(?:export\s+)?[A-Za-z_]\w*\s*=(?!\s*(?:(?:""|'')\s*)?(?:#|$))
+      - id: sin-archivos-de-datos
+        name: Impedir que se versionen archivos de datos
+        language: fail
+        files: (?i)(?:^data/(?!README\.md$)|\.duckdb|\.(?:parquet|pbix|abf)$)
+        entry: Los datos no se versionan, viajan en GitHub Releases (ver data/README.md).

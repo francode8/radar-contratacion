@@ -1,0 +1,46 @@
+# Alcance del Radar de Contratación.
+# Cambiar el alcance es cambiar este archivo, no el código. Lo valida radar.alcance.cargar_alcance().
+
+# Departamentos que se procesan. Deben ser idénticos al campo `departamento` de SECOP II, con tildes:
+# la API compara texto exacto, y "Atlantico" sin tilde devolvería 0 filas sin avisar.
+departamentos:
+  - Atlántico
+  # v1.0 (Fase 10): se agregan los demás departamentos de region_caribe.
+
+# Universo válido: los 8 departamentos de la región Caribe, escritos como en SECOP II.
+region_caribe:
+  - Atlántico
+  - Bolívar
+  - Cesar
+  - Córdoba
+  - La Guajira
+  - Magdalena
+  - Sucre
+  - San Andrés, Providencia y Santa Catalina
+
+# Primer año que se descarga (SECOP II opera desde 2015)...
+anio_desde: 2015
+# ...y primer año con adopción suficiente de SECOP II para leer tendencias (diseño técnico §3).
+anio_tendencias_desde: 2021
+
+# Datasets de datos.gov.co (API Socrata).
+# filtro_departamento: columna por la que se filtra la región. Los datasets sin esa columna
+# se filtran por id_contrato o por documento del proveedor (se decide en el ADR-003, Fase 1).
+datasets:
+  contratos:
+    id: jbjy-vk9h
+    nombre: SECOP II - Contratos Electrónicos
+    filtro_departamento: departamento
+  procesos:
+    id: p6dx-8zbt
+    nombre: SECOP II - Procesos de Contratación
+    filtro_departamento: departamento_entidad
+  adiciones:
+    id: cb9c-h8sn
+    nombre: SECOP II - Adiciones
+  modificaciones:
+    id: u8cx-r425
+    nombre: SECOP II - Modificaciones a contratos
+  proveedores:
+    id: qmzu-gj57
+    nombre: SECOP II - Proveedores Registrados

@@ -1,0 +1,15 @@
+# Usa LF en los archivos de texto tanto en el repositorio como al hacer checkout, incluso en Windows.
+* text=auto eol=lf
+
+# Trata siempre estos archivos como texto.
+Makefile text eol=lf
+*.sh     text eol=lf
+
+# Binarios: Git no intenta mezclarlos ni mostrar diferencias de texto
+*.parquet binary
+*.duckdb  binary
+*.pbix    binary
+*.abf     binary
+*.png     binary
+*.jpg     binary
+*.pdf     binary
