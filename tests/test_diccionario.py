@@ -25,6 +25,8 @@ MARCAS_CONOCIDAS = {
         "proveedor_adjudicado": "sí",
         "codigo_proveedor": "sí",
         "objeto_del_contrato": "texto libre",
+        # La escribe la entidad: casi siempre es un código, pero a veces trae texto.
+        "referencia_del_contrato": "texto libre",
     },
     "procesos": {"codigoproveedor": "sí"},
     "adiciones": {"descripcion": "texto libre"},

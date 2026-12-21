@@ -43,10 +43,7 @@ reglas AS (
     UNION ALL SELECT
         'Q06',
         'Proveedor sin documento válido (vacío, «No Definido» o con algo más que dígitos, puntos y guiones)',
-        count(*) FILTER (
-            NOT regexp_full_match(coalesce(documento_proveedor, ''), '[0-9][0-9.\-]*')
-            OR lower(tipodocproveedor) = 'no definido'
-        )
+        count(*) FILTER (NOT documento_valido(tipodocproveedor, documento_proveedor))
     FROM contratos
 )
 SELECT
@@ -58,6 +55,7 @@ FROM reglas
 ORDER BY regla;
 
 -- consulta: Q06 por tipo de documento (la forma del documento: dígitos → 9, letras → a)
+-- Usa la misma regla que Q06, así que sus filas suman el total de Q06.
 SELECT
     tipodocproveedor,
     regexp_replace(
@@ -66,8 +64,7 @@ SELECT
     ) AS forma,
     count(*) AS contratos
 FROM contratos
-WHERE NOT regexp_full_match(coalesce(documento_proveedor, ''), '[0-9]+')
-    OR lower(tipodocproveedor) = 'no definido'
+WHERE NOT documento_valido(tipodocproveedor, documento_proveedor)
 GROUP BY ALL
 ORDER BY contratos DESC, tipodocproveedor, forma;
 
@@ -94,12 +91,12 @@ FROM (
     FROM (SELECT codigo FROM proveedores GROUP BY codigo HAVING count(*) > 1)
     UNION ALL SELECT
         'N04', 'procesos',
-        'Proceso de contratación directa con adjudicado = No aunque tiene contrato',
+        'Proceso de contratación directa con adjudicado = No aunque es el proceso de un contrato',
         count(*) FILTER (
             adjudicado = 'No'
             AND modalidad_de_contratacion ILIKE 'contratación directa%'
             AND EXISTS (
-                SELECT 1 FROM contratos AS c WHERE c.proceso_de_compra = p.id_del_portafolio
+                SELECT 1 FROM contrato_proceso AS cp WHERE cp.id_del_proceso = p.id_del_proceso
             )
         )
     FROM procesos AS p

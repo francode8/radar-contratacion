@@ -51,7 +51,7 @@ make muestra    # baja la muestra (Atlántico, 2025) a data/exploracion/muestra.
 make perfil     # corre sql/exploracion/ y deja los resultados en data/exploracion/resultados/
 ```
 
-Sin token la muestra baja igual, con menos cuota: son unas 350 peticiones y unos 8 minutos. Los datos quedan en `data/`, que no se versiona.
+Sin token la muestra baja igual, con menos cuota: son unas 700 peticiones y unos 9 minutos, porque cada lote se concilia con su propio conteo. Los datos quedan en `data/`, que no se versiona.
 
 ## Estructura
 

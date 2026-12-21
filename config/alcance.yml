@@ -100,6 +100,8 @@ datasets:
       - id_del_proceso
       - id_del_portafolio
       - id_contrato
+      # Su aviso (noticeUID) escoge el proceso del contrato dentro del portafolio.
+      - urlproceso
       # Clasificación y estado
       - modalidad_de_contratacion
       - tipo_de_contrato

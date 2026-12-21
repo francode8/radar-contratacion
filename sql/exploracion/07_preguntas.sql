@@ -86,6 +86,48 @@ JOIN contratos AS c ON c.id_contrato = m.id_contrato
 GROUP BY a.tipo
 ORDER BY modificaciones DESC, a.tipo;
 
+-- consulta: Vista auxiliar: aumentos y reducciones entre versiones publicadas
+-- Como valor_modificacion es el total del contrato en cada versión, cada cambio es la diferencia
+-- con la versión publicada anterior: en orden de aprobación y, si empatan, de numero_version.
+-- La variación neta (última − primera) no basta para R01: una reducción esconde una adición
+-- anterior. El valor antes de la primera versión no está en modificaciones: estimarlo es una
+-- decisión de la F5.
+CREATE OR REPLACE TEMP VIEW cambios_de_valor AS
+WITH cambios AS (
+    SELECT
+        id_contrato,
+        valor_modificacion - lag(valor_modificacion) OVER (
+            PARTITION BY id_contrato
+            ORDER BY fecha_de_aprobacion, numero_version, identificador
+        ) AS cambio
+    FROM modificaciones
+    WHERE estado_modificacion = 'Publicado' AND valor_modificacion IS NOT NULL
+)
+SELECT
+    id_contrato,
+    count(*) AS versiones_publicadas,
+    coalesce(sum(cambio) FILTER (cambio > 0), 0) AS aumento_acumulado,
+    coalesce(-sum(cambio) FILTER (cambio < 0), 0) AS reduccion_acumulada,
+    coalesce(sum(cambio), 0) AS variacion_neta
+FROM cambios
+GROUP BY id_contrato;
+
+-- consulta: (b) Aumentos y reducciones entre versiones publicadas
+SELECT
+    count(*) AS contratos_con_versiones_publicadas,
+    count(*) FILTER (aumento_acumulado > 0) AS con_aumento,
+    count(*) FILTER (reduccion_acumulada > 0) AS con_reduccion,
+    count(*) FILTER (aumento_acumulado > 0 AND reduccion_acumulada > 0) AS con_aumento_y_reduccion,
+    count(*) FILTER (aumento_acumulado > 0 AND variacion_neta <= 0)
+        AS con_aumento_y_neta_cero_o_negativa
+FROM cambios_de_valor;
+
+-- consulta: (b) Contratos con aumentos y reducciones entre versiones publicadas
+SELECT *
+FROM cambios_de_valor
+WHERE aumento_acumulado > 0 AND reduccion_acumulada > 0
+ORDER BY id_contrato;
+
 -- consulta: (c) Hora de firma de los contratos y de aprobación de las modificaciones
 -- Si una columna está en UTC, el valle de la madrugada colombiana (0 a 5 h) cae de 5 a 10 h.
 SELECT
@@ -184,6 +226,7 @@ ORDER BY grupo;
 
 -- consulta: (e) Duración de inicio a fin frente a la pactada, según tenga días adicionados
 -- La duración pactada sale del texto «N Dia(s)», «N Mes(es)»… (un mes = 30 días, un año = 365).
+-- «Hora(s)» no se convierte: ese contrato queda fuera.
 WITH duracion AS (
     SELECT
         dias_adicionados,
@@ -211,6 +254,32 @@ FROM duracion
 WHERE dias_pactados IS NOT NULL AND dias_inicio_a_fin IS NOT NULL
 GROUP BY grupo
 ORDER BY grupo;
+
+-- consulta: (e) Duración menos días adicionados, en contratos con duración en días
+-- Si la duración ya trae la prórroga, restarle los días adicionados da un plazo inicial de 0 o
+-- negativo: con ese plazo R02 no se puede calcular.
+WITH duracion AS (
+    SELECT
+        TRY_CAST(regexp_extract(duraci_n_del_contrato, '^\s*(\d+)', 1) AS INTEGER)
+            - dias_adicionados AS inicial
+    FROM contratos
+    WHERE dias_adicionados > 0 AND duraci_n_del_contrato ILIKE '%d_a%'
+)
+SELECT
+    count(*) AS contratos,
+    count(*) FILTER (inicial = 0) AS da_cero,
+    count(*) FILTER (inicial < 0) AS da_negativo
+FROM duracion
+WHERE inicial IS NOT NULL;
+
+-- consulta: (e) Unidades de duraci_n_del_contrato
+SELECT
+    regexp_replace(duraci_n_del_contrato, '^\s*\d+\s*', '') AS unidad,
+    count(*) AS contratos,
+    count(*) FILTER (dias_adicionados > 0) AS con_dias_adicionados
+FROM contratos
+GROUP BY ALL
+ORDER BY contratos DESC, unidad;
 
 -- consulta: (f) ¿ultima_actualizacion se mueve cuando se aprueba una modificación?
 -- Evidencia para el ADR-003: si no se moviera, una carga incremental por esa columna se perdería

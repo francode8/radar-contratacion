@@ -14,6 +14,30 @@ SELECT
     ) AS por_id_contrato
 FROM contratos AS c;
 
+-- consulta: Contrato → proceso, por portafolio y aviso
+-- Cuenta cómo se resolvió cada contrato en la vista contrato_proceso (00_tipos.sql).
+SELECT
+    count(*) AS contratos,
+    count(*) FILTER (cruce = 'por aviso') AS por_aviso,
+    count(*) FILTER (cruce = 'por proceso único') AS por_proceso_unico,
+    count(*) FILTER (cruce = 'ambiguo') AS ambiguos,
+    count(*) FILTER (cruce = 'sin proceso') AS sin_proceso,
+    count(DISTINCT id_del_proceso) AS procesos_unidos
+FROM contrato_proceso;
+
+-- consulta: Contratos que el portafolio solo no resuelve (varios procesos y no un solo adjudicado)
+SELECT
+    count(*) AS contratos,
+    count(DISTINCT c.proceso_de_compra) AS portafolios,
+    sum(c.valor_del_contrato) AS valor
+FROM contratos AS c
+JOIN (
+    SELECT id_del_portafolio
+    FROM procesos
+    GROUP BY id_del_portafolio
+    HAVING count(*) > 1 AND count(*) FILTER (adjudicado = 'Si') <> 1
+) AS p ON p.id_del_portafolio = c.proceso_de_compra;
+
 -- consulta: Procesos por portafolio, y cuántos de ellos están adjudicados
 SELECT procesos, adjudicados, count(*) AS portafolios
 FROM (
@@ -82,6 +106,18 @@ SELECT
         EXISTS (SELECT 1 FROM proveedores AS p WHERE p.codigo = c.codigo_proveedor)
     ) AS por_codigo
 FROM contratos AS c;
+
+-- consulta: Contratos con NIT cuyo proveedor figura como persona natural en el registro
+-- Un NIT no basta para saber que el proveedor es una persona jurídica.
+SELECT
+    p.tipo_empresa,
+    count(DISTINCT c.id_contrato) AS contratos,
+    count(DISTINCT c.codigo_proveedor) AS codigos
+FROM contratos AS c
+JOIN (SELECT DISTINCT codigo, tipo_empresa FROM proveedores) AS p ON p.codigo = c.codigo_proveedor
+WHERE c.tipodocproveedor = 'NIT' AND p.tipo_empresa ILIKE 'persona natural%'
+GROUP BY p.tipo_empresa
+ORDER BY contratos DESC, p.tipo_empresa;
 
 -- consulta: Contratos cuyo proveedor no aparece en el registro, por tipo de documento
 SELECT tipodocproveedor, count(*) AS contratos

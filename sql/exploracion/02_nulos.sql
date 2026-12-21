@@ -1,8 +1,9 @@
 -- 02 · Nulos y valores de relleno por columna, sobre las tablas crudas (*_raw).
 --
--- «Relleno» es un texto que ocupa el lugar de un dato ausente: «No Definido», «No definido» o
--- «Sin Descripción». Ojo: al cargar, DuckDB lee el texto vacío ("") como nulo, así que pct_vacio
--- solo cuenta lo que era puro espacio en blanco. Las columnas siguen el orden de la lista blanca.
+-- «Relleno» es un texto que ocupa el lugar de un dato ausente: «No Definido» (con cualquier
+-- mayúscula), «No Provisto» o «Sin Descripción»; lo define la macro relleno() de 00_tipos.sql.
+-- Ojo: al cargar, DuckDB lee el texto vacío ("") como nulo, así que pct_vacio solo cuenta lo que
+-- era puro espacio en blanco. Las columnas siguen el orden de la lista blanca.
 
 -- consulta: Nulos, vacíos y relleno por columna
 WITH largo AS (
@@ -31,11 +32,7 @@ SELECT
     count(*) AS filas,
     round(100.0 * count(*) FILTER (valor IS NULL) / count(*), 2) AS pct_nulo,
     round(100.0 * count(*) FILTER (trim(valor) = '') / count(*), 2) AS pct_vacio,
-    round(
-        100.0 * count(*) FILTER (lower(trim(valor)) IN ('no definido', 'sin descripción'))
-        / count(*),
-        2
-    ) AS pct_relleno,
+    round(100.0 * count(*) FILTER (relleno(valor)) / count(*), 2) AS pct_relleno,
     count(DISTINCT valor) AS distintos
 FROM largo
 JOIN orden USING (tabla, columna)

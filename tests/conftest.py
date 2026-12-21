@@ -17,7 +17,8 @@ from radar.alcance import Alcance, cargar_alcance
 from radar.extract.cliente import ClienteSocrata
 
 # Filas por dataset. Los IDs cruzan entre sí como en SECOP II:
-# - contratos.proceso_de_compra = procesos.id_del_portafolio (dos contratos comparten portafolio);
+# - contratos.proceso_de_compra = procesos.id_del_portafolio (dos contratos comparten portafolio),
+#   y dentro del portafolio el aviso (noticeUID) de urlproceso escoge el proceso;
 # - adiciones y modificaciones se ligan por id_contrato;
 # - contratos.codigo_proveedor = proveedores.codigo (un contrato no trae código).
 # Las filas marcadas «fuera de la muestra» no corresponden a ningún contrato: no deben cargarse.
@@ -124,6 +125,7 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
             "departamento_entidad": "Atlántico",
             "id_del_proceso": "CO1.REQ.3000001",
             "id_del_portafolio": "CO1.BDOS.2000001",
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.1",
             "id_contrato": "CO1.PCCNTR.1000001",
             "modalidad_de_contratacion": "Contratación directa",
             "adjudicado": "Si",
@@ -139,6 +141,7 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
             "departamento_entidad": "Atlántico",
             "id_del_proceso": "CO1.REQ.3000002",
             "id_del_portafolio": "CO1.BDOS.2000002",
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.2",
             "id_contrato": "CO1.PCCNTR.1000002",
             "modalidad_de_contratacion": "Licitación pública Obra Publica",
             "adjudicado": "Si",
@@ -156,6 +159,7 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
             "departamento_entidad": "Atlántico",
             "id_del_proceso": "CO1.REQ.3000003",
             "id_del_portafolio": "CO1.BDOS.2000002",
+            "urlproceso": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.3",
             "id_contrato": "No Definido",
             "modalidad_de_contratacion": "Licitación pública Obra Publica",
             "adjudicado": "No",

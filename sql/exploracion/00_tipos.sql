@@ -9,6 +9,11 @@
 -- Lo que no convierte (por ejemplo «No Definido» en una fecha) queda nulo, y se cuenta abajo.
 -- Los identificadores que la API publica como número (nit_entidad, codigo_entidad) se quedan
 -- como texto: son códigos, no cantidades.
+-- Las reglas que usan varios archivos también se definen aquí una sola vez:
+--   relleno(x)                  el texto ocupa el lugar de un dato ausente («No Definido»…).
+--   documento_valido(tipo, doc) el documento del proveedor tiene forma de documento.
+--   aviso(url)                  el aviso (noticeUID) de una URL de SECOP II.
+--   contrato_proceso            el proceso de cada contrato, por portafolio y aviso.
 -- Todo es TEMP: vive en la conexión de `make perfil` y nunca modifica la muestra.
 
 -- consulta: Macros de conversión
@@ -21,6 +26,21 @@ CREATE OR REPLACE TEMP MACRO entero(x) AS (
             THEN TRY_CAST(trim(x) AS DECIMAL(38, 6))::BIGINT
     END
 );
+
+-- consulta: Macros de reglas
+-- «No Provisto» es el relleno de proveedores.departamento.
+CREATE OR REPLACE TEMP MACRO relleno(x) AS
+    lower(trim(x)) IN ('no definido', 'no provisto', 'sin descripción');
+-- Válido: empieza con un dígito y solo trae dígitos, puntos y guiones, y su tipo no es
+-- «No Definido». Un tipo vacío no invalida el documento.
+CREATE OR REPLACE TEMP MACRO documento_valido(tipo, documento) AS (
+    regexp_full_match(coalesce(documento, ''), '[0-9][0-9.\-]*')
+    AND lower(coalesce(tipo, '')) <> 'no definido'
+);
+-- La URL del contrato y la del proceso tienen formas distintas, pero comparten el aviso. Sin
+-- aviso queda nulo, para que dos URL sin aviso no parezcan iguales.
+CREATE OR REPLACE TEMP MACRO aviso(url) AS
+    NULLIF(regexp_extract(url, '[?&]noticeUID=([^&"]+)', 1, 'i'), '');
 
 -- consulta: Vista tipada de contratos
 CREATE OR REPLACE TEMP VIEW contratos AS
@@ -86,6 +106,45 @@ FROM (SELECT texto(COLUMNS(*)) FROM modificaciones_raw);
 CREATE OR REPLACE TEMP VIEW proveedores AS
 SELECT * REPLACE (fecha(fecha_creacion) AS fecha_creacion)
 FROM (SELECT texto(COLUMNS(*)) FROM proveedores_raw);
+
+-- consulta: Vista del cruce contrato → proceso
+-- Un portafolio puede tener varios procesos (uno cancelado y otro seleccionado, por ejemplo), y
+-- escoger el adjudicado no siempre resuelve. El contrato se une al proceso de su portafolio que
+-- comparte su aviso. Si ninguno lo comparte y el portafolio tiene un solo proceso, se une a ese.
+-- Lo demás queda «ambiguo» (varios candidatos) o «sin proceso», y no se une a nada.
+CREATE OR REPLACE TEMP VIEW contrato_proceso AS
+WITH candidatos AS (
+    SELECT
+        c.id_contrato,
+        p.id_del_proceso,
+        coalesce(aviso(c.urlproceso) = aviso(p.urlproceso), false) AS mismo_aviso
+    FROM contratos AS c
+    JOIN procesos AS p ON p.id_del_portafolio = c.proceso_de_compra
+),
+por_contrato AS (
+    SELECT
+        id_contrato,
+        count(DISTINCT id_del_proceso) FILTER (mismo_aviso) AS con_el_aviso,
+        count(DISTINCT id_del_proceso) AS en_el_portafolio,
+        min(id_del_proceso) FILTER (mismo_aviso) AS proceso_del_aviso,
+        min(id_del_proceso) AS proceso_unico
+    FROM candidatos
+    GROUP BY id_contrato
+)
+SELECT
+    c.id_contrato,
+    CASE
+        WHEN p.con_el_aviso = 1 THEN p.proceso_del_aviso
+        WHEN p.con_el_aviso = 0 AND p.en_el_portafolio = 1 THEN p.proceso_unico
+    END AS id_del_proceso,
+    CASE
+        WHEN p.id_contrato IS NULL THEN 'sin proceso'
+        WHEN p.con_el_aviso = 1 THEN 'por aviso'
+        WHEN p.con_el_aviso = 0 AND p.en_el_portafolio = 1 THEN 'por proceso único'
+        ELSE 'ambiguo'
+    END AS cruce
+FROM contratos AS c
+LEFT JOIN por_contrato AS p USING (id_contrato);
 
 -- consulta: Columnas que cambian de tipo
 SELECT table_name AS tabla, column_name AS columna, data_type AS tipo
