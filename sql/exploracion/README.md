@@ -8,7 +8,7 @@ confiable es?* antes de modelar nada. Las conclusiones están en
 ## Cómo correrlas
 
 ```bash
-make muestra   # descarga la muestra a data/exploracion/muestra.duckdb (unos 8 minutos sin token)
+make muestra   # descarga la muestra a data/exploracion/muestra.duckdb (unos 9 minutos sin token)
 make perfil    # corre estos archivos y deja un .md por archivo en data/exploracion/resultados/
 ```
 
@@ -22,13 +22,17 @@ make perfil    # corre estos archivos y deja un .md por archivo en data/explorac
 - Las tablas `*_raw` guardan el texto tal como llegó de la API. Las vistas le asignan el tipo con
   las macros de `00_tipos.sql` (`texto`, `monto`, `fecha`, `entero`), y lo que no convierte queda
   nulo y se cuenta.
+- Las reglas que usan varios archivos se definen una sola vez en `00_tipos.sql`, para que dos
+  consultas no cuenten lo mismo de formas distintas: `relleno(x)`, `documento_valido(tipo, doc)`,
+  `aviso(url)` y la vista `contrato_proceso`, que une cada contrato a su proceso por portafolio y
+  aviso.
 - La muestra se abre en solo lectura y todo lo que se crea es `TEMP`: perfilar nunca la modifica.
 
 | Archivo | Qué responde |
 |---|---|
-| `00_tipos.sql` | Vistas tipadas y cuántos valores no convierten a su tipo |
+| `00_tipos.sql` | Vistas tipadas, reglas compartidas, cruce contrato → proceso y cuántos valores no convierten a su tipo |
 | `01_volumen.sql` | Filas por tabla, contratos por mes, entidades y proveedores distintos |
-| `02_nulos.sql` | Por columna: % nulo, % vacío y % de relleno («No Definido», «Sin Descripción») |
+| `02_nulos.sql` | Por columna: % nulo, % vacío y % de relleno («No Definido», «No Provisto», «Sin Descripción») |
 | `03_claves.sql` | Si cada clave es única, y cuáles se repiten |
 | `04_dominios.sql` | Los valores de las columnas categóricas y su frecuencia |
 | `05_rangos.sql` | Percentiles del valor, valores extremos, fechas fuera de rango, días adicionados |
