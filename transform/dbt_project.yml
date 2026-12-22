@@ -1,0 +1,18 @@
+# Proyecto dbt del Radar: lee el Parquet crudo de data/raw/ y deja los modelos en
+# data/warehouse/radar.duckdb. Se corre desde la raíz con `make build`.
+name: radar
+config-version: 2
+profile: radar
+
+model-paths: ["models"]
+test-paths: ["tests"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  radar:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

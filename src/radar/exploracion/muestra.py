@@ -20,15 +20,13 @@ Todo se guarda como texto (``VARCHAR``): los tipos se asignan después, en SQL
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import json
 import logging
 import sys
 import tempfile
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -36,8 +34,17 @@ import duckdb
 
 from radar import __version__
 from radar.alcance import Alcance, Dataset, cargar_alcance
-from radar.extract.cliente import ClienteSocrata, ErrorDeSocrata, contar_filas_csv
-from radar.extract.soql import en_anio, en_lista, lotes, seleccion, todas
+from radar.extract.carga import (
+    ErrorDeCarga,
+    Lote,
+    ResumenTabla,
+    cargar_paginas,
+    crear_tabla,
+    descargar_contratos,
+    segundos_desde,
+)
+from radar.extract.cliente import ClienteSocrata, ErrorDeSocrata
+from radar.extract.soql import en_lista, lotes, seleccion
 
 RUTA_MUESTRA = Path(__file__).resolve().parents[3] / "data" / "exploracion" / "muestra.duckdb"
 
@@ -60,28 +67,8 @@ _CRUCES = {
 }
 
 
-class ErrorDeMuestra(RuntimeError):
-    """La muestra no se puede armar o no cuadra con la fuente."""
-
-
-@dataclass(frozen=True)
-class ResumenTabla:
-    """Lo que costó traer una tabla: sirve para el ADR-003."""
-
-    tabla: str
-    dataset_id: str
-    peticiones: int
-    filas: int
-    segundos: float
-
-
-@dataclass(frozen=True)
-class _Lote:
-    """Claves que puede devolver la API para un filtro concreto."""
-
-    numero: int
-    columna: str
-    claves: frozenset[str]
+# La muestra y el extractor de contratos comparten la carga y su error (radar.extract.carga).
+ErrorDeMuestra = ErrorDeCarga
 
 
 def descargar_muestra(
@@ -108,7 +95,7 @@ def descargar_muestra(
         with tempfile.TemporaryDirectory(dir=base.parent, prefix=".temporal-") as temporal:
             con = duckdb.connect(str(parcial))
             try:
-                resumen.append(_contratos(con, cliente, alcance, anio, Path(temporal)))
+                resumen.append(descargar_contratos(con, cliente, alcance, anio, Path(temporal)))
                 for tabla, (origen, filtro) in _CRUCES.items():
                     ids = [
                         fila[0]
@@ -157,7 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 cliente, alcance, args.base, anio=args.anio, tam_lote=args.tam_lote
             )
         except (ErrorDeSocrata, ErrorDeMuestra) as error:
-            # Los dos errores se escriben sin datos de las filas ni el token (ver _cargar).
+            # Ninguno de los dos trae datos de las filas ni el token (ver radar.extract.carga).
             print(f"Error: {error}", file=sys.stderr)
             return 1
     for tabla in resumen:
@@ -185,41 +172,6 @@ def _validar_columnas(alcance: Alcance) -> None:
             )
 
 
-def _contratos(
-    con: duckdb.DuckDBPyConnection,
-    cliente: ClienteSocrata,
-    alcance: Alcance,
-    anio: int,
-    temporal: Path,
-) -> ResumenTabla:
-    dataset = alcance.datasets["contratos"]
-    where = todas(
-        en_lista(dataset.filtro_departamento, alcance.departamentos),
-        en_anio("fecha_de_firma", anio),
-    )
-    inicio, peticiones = time.perf_counter(), cliente.peticiones
-    esperadas = cliente.contar(dataset.id, where)
-    log.info("contratos: la API cuenta %s", esperadas)
-    parametros = {"$select": seleccion(dataset.columnas), "$where": where}
-    paginas = cliente.paginas_csv(dataset.id, parametros, incluir_vacias=True)
-    _crear_tabla(con, dataset)
-    filas = _cargar(con, dataset, paginas, temporal)
-    if filas != esperadas:
-        raise ErrorDeMuestra(
-            f"La API cuenta {esperadas} contratos, pero se descargaron {filas}. "
-            "La fuente pudo cambiar durante la descarga: vuelve a correrla."
-        )
-    distintos = con.execute(
-        "SELECT count(DISTINCT id_contrato) FROM contratos_raw "
-        r"WHERE regexp_matches(id_contrato, '\S')"
-    ).fetchone()[0]
-    if distintos != filas:
-        raise ErrorDeMuestra("La tabla contratos tiene id_contrato nulo, vacío o repetido.")
-    return ResumenTabla(
-        "contratos", dataset.id, cliente.peticiones - peticiones, filas, _desde(inicio)
-    )
-
-
 def _por_lotes(
     con: duckdb.DuckDBPyConnection,
     cliente: ClienteSocrata,
@@ -234,102 +186,23 @@ def _por_lotes(
     lote_s = "lote" if len(grupos) == 1 else "lotes"
     log.info("%s: %s %s de hasta %s IDs", dataset.clave, len(grupos), lote_s, tam_lote)
 
-    _crear_tabla(con, dataset)
+    crear_tabla(con, dataset)
     filas = 0
     for numero, grupo in enumerate(grupos, start=1):
         where = en_lista(filtro, grupo)
         esperadas = cliente.contar(dataset.id, where)
         parametros = {"$select": seleccion(dataset.columnas), "$where": where}
         paginas = cliente.paginas_csv(dataset.id, parametros, incluir_vacias=True)
-        lote = _Lote(numero, filtro, frozenset(grupo))
-        recibidas = _cargar(con, dataset, paginas, temporal, lote)
+        lote = Lote(numero, filtro, frozenset(grupo))
+        recibidas = cargar_paginas(con, dataset, paginas, temporal, lote)
         if recibidas != esperadas:
             raise ErrorDeMuestra(
                 f"No coincide el conteo de la API para la tabla {dataset.clave}, lote {numero}."
             )
         filas += recibidas
     return ResumenTabla(
-        dataset.clave, dataset.id, cliente.peticiones - peticiones, filas, _desde(inicio)
+        dataset.clave, dataset.id, cliente.peticiones - peticiones, filas, segundos_desde(inicio)
     )
-
-
-def _crear_tabla(con: duckdb.DuckDBPyConnection, dataset: Dataset) -> None:
-    """Crea la tabla una sola vez, incluso si no hay lotes."""
-    columnas = ", ".join(f'"{columna}" VARCHAR' for columna in dataset.columnas)
-    con.execute(f"CREATE TABLE {dataset.clave}_raw ({columnas})")
-
-
-def _validar_encabezado(pagina: str, dataset: Dataset, ubicacion: str) -> None:
-    """El CSV puede reordenar la selección, pero no omitir, añadir ni repetir columnas."""
-    encabezado = next(csv.reader(io.StringIO(pagina)), [])
-    if len(encabezado) != len(dataset.columnas) or set(encabezado) != set(dataset.columnas):
-        raise ErrorDeMuestra(f"El encabezado no coincide con la selección de la {ubicacion}.")
-
-
-def _insertar(con: duckdb.DuckDBPyConnection, tabla: str, archivo: Path, lote: _Lote | None) -> int:
-    """Cuenta lo insertado en esta página y comprueba las claves que leyó DuckDB."""
-    consulta = (
-        f"INSERT INTO {tabla}_raw BY NAME "
-        "SELECT * FROM read_csv(?, header = true, all_varchar = true, "
-        "delim = ',', quote = '\"', escape = '\"')"
-    )
-    if lote is None:
-        return con.execute(consulta, [str(archivo)]).fetchone()[0]
-    claves = con.execute(f'{consulta} RETURNING "{lote.columna}"', [str(archivo)]).fetchall()
-    if any(clave not in lote.claves for (clave,) in claves):
-        raise ErrorDeMuestra(f"Clave ajena a la tabla {tabla}, lote {lote.numero}.")
-    return len(claves)
-
-
-def _cargar(
-    con: duckdb.DuckDBPyConnection,
-    dataset: Dataset,
-    paginas: Iterable[str],
-    temporal: Path,
-    lote: _Lote | None = None,
-) -> int:
-    """Compara por página las filas que lee el módulo ``csv`` con las que carga DuckDB."""
-    total = 0
-    numero = 1
-    archivo = temporal / f"{dataset.clave}.csv"
-    try:
-        # El paginador también lee el CSV y puede fallar antes de entregar la página.
-        for pagina in paginas:
-            total += _cargar_pagina(con, dataset, pagina, archivo, numero, lote)
-            numero += 1
-    except (csv.Error, duckdb.Error) as error:
-        posicion = f"lote {lote.numero}" if lote else f"página {numero}"
-        raise ErrorDeMuestra(
-            f"Error al cargar la tabla {dataset.clave}, {posicion}: {type(error).__name__}"
-        ) from None
-    return total
-
-
-def _cargar_pagina(
-    con: duckdb.DuckDBPyConnection,
-    dataset: Dataset,
-    pagina: str,
-    archivo: Path,
-    numero: int,
-    lote: _Lote | None,
-) -> int:
-    """Valida e inserta una página sin registrar el contenido de las filas."""
-    if not pagina:
-        # Solo se admite si al terminar ya se alcanzó el conteo de la API.
-        return 0
-    tabla = dataset.clave
-    ubicacion = f"tabla {tabla}, lote {lote.numero}" if lote else f"tabla {tabla}"
-    _validar_encabezado(pagina, dataset, f"{ubicacion}, página {numero}")
-    leidas = contar_filas_csv(pagina)
-    if not leidas:
-        return 0
-    archivo.write_text(pagina, encoding="utf-8")
-    cargadas = _insertar(con, tabla, archivo, lote)
-    if cargadas != leidas:
-        raise ErrorDeMuestra(
-            f"{ubicacion}: el CSV trae {leidas} filas, pero DuckDB cargó {cargadas}."
-        )
-    return cargadas
 
 
 def _escribir_resumen(
@@ -357,10 +230,6 @@ def _borrar_base(ruta: Path) -> None:
     """Borra un archivo DuckDB y su registro de escritura (``.wal``), si existen."""
     for archivo in (ruta, ruta.with_name(ruta.name + ".wal")):
         archivo.unlink(missing_ok=True)
-
-
-def _desde(inicio: float) -> float:
-    return round(time.perf_counter() - inicio, 2)
 
 
 if __name__ == "__main__":

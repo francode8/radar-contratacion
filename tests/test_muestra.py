@@ -16,6 +16,8 @@ import pytest
 
 from radar.exploracion import muestra
 from radar.exploracion.muestra import ErrorDeMuestra, descargar_muestra
+from radar.extract import carga
+from radar.extract.carga import ErrorDeCarga
 from radar.extract.cliente import ClienteSocrata, ErrorDeSocrata, contar_filas_csv
 
 TABLAS = ["contratos", "procesos", "adiciones", "modificaciones", "proveedores"]
@@ -313,7 +315,7 @@ def test_falla_si_duckdb_no_carga_las_filas_que_trae_el_csv(
     alcance, crear_api, monkeypatch, tmp_path
 ):
     # Simula un texto libre que corre las filas: el conteo del CSV deja de cuadrar con DuckDB.
-    monkeypatch.setattr(muestra, "contar_filas_csv", lambda texto: contar_filas_csv(texto) + 1)
+    monkeypatch.setattr(carga, "contar_filas_csv", lambda texto: contar_filas_csv(texto) + 1)
     cliente, _ = crear_api()
     with pytest.raises(ErrorDeMuestra, match="contratos: el CSV trae 4 filas, pero DuckDB cargó 3"):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
@@ -447,7 +449,8 @@ def test_main_registra_el_avance_de_la_descarga(crear_api, monkeypatch, tmp_path
     cliente, _ = crear_api()
     _usar_cliente(monkeypatch, cliente)
     assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 0
-    avance = [r.getMessage() for r in caplog.records if r.name == "radar.exploracion.muestra"]
+    # main deja en INFO todo lo que cuelga del logger "radar", y el avance sale por ahí.
+    avance = [r.getMessage() for r in caplog.records if r.name.startswith("radar.")]
     assert any("contratos: la API cuenta 3" in mensaje for mensaje in avance)
 
 
@@ -486,3 +489,8 @@ def test_main_con_error_de_la_api_sale_con_1_y_sin_traza(crear_api, monkeypatch,
     assert "Traceback" not in error
     assert "sin SOCRATA_APP_TOKEN" not in error
     assert list(tmp_path.iterdir()) == []
+
+
+def test_la_muestra_y_la_extraccion_comparten_el_error():
+    # Un mismo error de carga: main de la muestra y el extractor de contratos lo atrapan igual.
+    assert ErrorDeMuestra is ErrorDeCarga

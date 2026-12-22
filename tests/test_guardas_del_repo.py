@@ -168,8 +168,14 @@ def test_sin_archivos_de_datos(ruta: str, bloquea: bool) -> None:
         ("data/raw/x.parquet", True),
         ("informe.pbix", True),
         ("Radar.SemanticModel/.pbi/cache.abf", True),
+        ("transform/target/manifest.json", True),
+        ("transform/logs/dbt.log", True),
+        ("data/warehouse/radar.duckdb", True),
+        ("data/export/mart_contratos_mensual.parquet", True),
         ("data/README.md", False),
         (".env.example", False),
+        ("transform/profiles.yml", False),
+        ("transform/models/marts/mart_contratos_mensual.sql", False),
     ],
 )
 def test_gitignore(ruta: str, ignorada: bool) -> None:

@@ -1,0 +1,9 @@
+# DuckDB local. Las rutas son relativas a la carpeta desde la que corre dbt (la raíz del
+# repositorio con `make build`); las pruebas las cambian con RADAR_WAREHOUSE y RADAR_RAW.
+radar:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('RADAR_WAREHOUSE', 'data/warehouse/radar.duckdb') }}"
+      threads: 1
