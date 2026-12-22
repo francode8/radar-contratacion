@@ -27,6 +27,8 @@ Formato fijo:
 - El exportador (`make export`): el mart pasa a `data/export/mart_contratos_mensual.parquet` solo si trae exactamente las columnas y los tipos de su contrato. Va con Snappy y con la fuente y la licencia en los metadatos: 119 filas, 3,4 KB.
 - `make pipeline`, que une los tres pasos. Un clon limpio lo corrió sin `make setup` en 32 s y dio un Parquet idéntico byte a byte.
 - La guía de Power BI ([`powerbi/README.md`](../powerbi/README.md)) y el [ADR-004](decisiones/ADR-004-parquet-en-releases-para-power-bi.md), como propuesta.
+- La revisión de Codex: 0 hallazgos críticos, 6 importantes y 9 menores. Se corrigieron dos; el resto quedó con su motivo en el PR.
+- El pre-release `v0.1.0-rc.1`, con el Parquet, para probar Power BI. Lo generé en un clon limpio de GitHub y salió idéntico al local.
 
 **Qué aprendí:**
 - En DuckDB, `sum` de un `decimal(18, 2)` da `decimal(38, 2)`, y `date_trunc` da `timestamp`. Sin un `cast` explícito, el mart no cumple su contrato de exportación.
@@ -35,6 +37,7 @@ Formato fijo:
 - Con un contrato por grupo, un `count(distinct …)` o un `max(…)` en el mart pasaban por buenos. Probar una agregación exige dos filas en el mismo grupo.
 - Power BI no lee Parquet de cualquier URL: el conector solo admite archivos locales y de Azure. Desde GitHub hay que cargarlo antes en memoria con `Binary.Buffer`. Es justo lo que un corte vertical saca a la luz en la semana 2 y no en la 8.
 - Con los mismos datos y la misma fecha de extracción, el Parquet sale idéntico byte a byte: se puede comprobar con un SHA-256.
+- Un Parquet vacío no aporta filas al `max(fecha_extraccion)` del staging. dbt volvía a la extracción anterior y la exportaba sin ningún error. Lo encontró la revisión de Codex. Ahora, si el año no tiene contratos, la extracción falla y no escribe nada.
 
 **Qué decidí y por qué:**
 - dbt Core 1.12 y no dbt v2: el ADR-002 fijó la 1.12, y la v1.x sigue con soporte completo.
@@ -42,8 +45,15 @@ Formato fijo:
 - Un contrato de exportación: solo sale lo declarado. Una columna de más, como un documento, hace fallar la exportación.
 - El raw se particiona por fecha de extracción, en hora de Colombia, y el staging lee solo la más reciente: repetir el mismo día no duplica nada.
 - Power BI corre en un PC con Windows. El Parquet le llega desde un pre-release de prueba y, al cerrar la fase, desde la v0.1.0.
+- Fusionar la F2 antes de la prueba en Power BI, porque ahora no tengo acceso al PC. La v0.1.0 espera esa prueba y la captura; mientras tanto, el pre-release queda publicado.
 
-**Pendiente:** la prueba en Power BI y la explicación del flujo con mis palabras.
+**El flujo, con mis palabras:**
+
+Entiendo que primero extraemos los datos de SECOP II mediante su API y los almacenamos en archivos Parquet. Luego, mediante DuckDB y dbt, consultamos, transformamos y organizamos esos datos para generar una tabla de análisis mensual, que finalmente exportamos a Parquet para visualizarla en Power BI. Todo este proceso se puede ejecutar con `make pipeline`.
+
+La idea de hacer primero un corte vertical es comprobar que todas las herramientas funcionan correctamente entre sí, utilizando un alcance reducido, antes de desarrollar cada capa en su totalidad. Así podemos detectar problemas de integración desde temprano, evitar reprocesos y tener una primera versión funcional sobre la cual seguir construyendo.
+
+**Pendiente:** la prueba en Power BI, con la lectura local y desde el release, y la captura del visual. Con ella, el ADR-004 pasa a *Aceptada* y sale la v0.1.0.
 
 ## 2026-12-21 · F1 Conocer la fuente
 
