@@ -7,8 +7,8 @@ que se calcula desde la ley.
 
 import calendar
 import csv
-from collections import Counter
 from datetime import date, timedelta
+from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
 
@@ -88,7 +88,7 @@ def test_smmlv_sube_lo_que_dice_cada_decreto():
         2025: 9.5,
         2026: 23.0,
     }
-    assert subidas == pytest.approx(decretadas, abs=0.05)
+    assert subidas == pytest.approx(decretadas, abs=0.005)
 
 
 def test_ipc_da_las_variaciones_que_publica_el_dane():
@@ -100,11 +100,31 @@ def test_ipc_da_las_variaciones_que_publica_el_dane():
     def variacion(hasta: tuple[int, int], desde: tuple[int, int]) -> float:
         return (indice[date(*hasta, 1)] / indice[date(*desde, 1)] - 1) * 100
 
+    diciembre = {
+        2016: 5.75,
+        2017: 4.09,
+        2018: 3.18,
+        2019: 3.80,
+        2020: 1.61,
+        2021: 5.62,
+        2022: 13.12,
+        2023: 9.28,
+        2024: 5.20,
+    }
+    for anio, anual in diciembre.items():
+        assert variacion((anio, 12), (anio - 1, 12)) == pytest.approx(anual, abs=0.01), anio
+
     assert variacion((2026, 11), (2026, 10)) == pytest.approx(0.37, abs=0.01)
     assert variacion((2026, 11), (2025, 12)) == pytest.approx(6.33, abs=0.01)
     assert variacion((2026, 11), (2025, 11)) == pytest.approx(6.62, abs=0.01)
     assert variacion((2025, 11), (2024, 11)) == pytest.approx(5.30, abs=0.01)
     assert variacion((2026, 9), (2025, 9)) == pytest.approx(6.29, abs=0.01)
+
+
+def test_ipc_mensual_se_mantiene_en_el_rango_esperado():
+    for anterior, actual in pairwise(_leer("ipc")):
+        variacion = (Decimal(actual["indice"]) / Decimal(anterior["indice"]) - 1) * 100
+        assert -0.5 <= variacion <= 2, actual["mes"]
 
 
 def _pascua(anio: int) -> date:
@@ -236,13 +256,21 @@ def test_mapa_de_modalidades():
 def test_mapa_de_fases_no_junta_fases_distintas():
     """Solo se juntan las dos formas de escribir «Presentación de observaciones»."""
     filas = _leer("mapa_fases")
-    assert len({fila["fase_fuente"] for fila in filas}) == len(filas) == 10
-    destinos = Counter(fila["fase"] for fila in filas)
-    assert {fase for fase, veces in destinos.items() if veces > 1} == {
-        "Presentación de observaciones"
+    assert len(filas) == 10
+    assert {fila["fase_fuente"]: fila["fase"] for fila in filas} == {
+        "Presentación de oferta": "Presentación de oferta",
+        "Fase de ofertas": "Fase de ofertas",
+        "Presentación de observaciones": "Presentación de observaciones",
+        "Presentación de Observaciones": "Presentación de observaciones",
+        "Manifestación de interés (Menor Cuantía)": "Manifestación de interés (menor cuantía)",
+        "Clarification submission": "Presentación de aclaraciones",
+        "Fase de Selección (Presentación de ofertas)": (
+            "Fase de selección (presentación de ofertas)"
+        ),
+        "Pré-Calificación de competidores": "Precalificación de competidores",
+        "Selección de ofertas (borrador)": "Selección de ofertas (borrador)",
+        "Proceso de ofertas": "Proceso de ofertas",
     }
-    assert "Clarification submission" not in destinos
-    assert "Pré-Calificación de competidores" not in destinos
 
 
 def test_unspsc_cumple_la_jerarquia_del_codigo():
