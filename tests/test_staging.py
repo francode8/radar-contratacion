@@ -224,7 +224,7 @@ def test_cada_columna_del_alcance_llega_con_su_tipo(alcance, build_sintetico, ta
         for columna, en_la_fuente in alcance.datasets[tabla].tipos.items()
     }
     esperadas |= dict.fromkeys(DERIVADAS.get(tabla, ()), "VARCHAR")
-    columnas = _consultar(build_sintetico, f"DESCRIBE main.stg_secop__{tabla}")
+    columnas = _consultar(build_sintetico.warehouse, f"DESCRIBE main.stg_secop__{tabla}")
     assert {c: t for c, t, *_ in columnas} == {**esperadas, "fecha_extraccion": "DATE"}
 
 
@@ -395,12 +395,12 @@ def test_un_proveedor_repetido_queda_una_vez(formatos):
 def test_una_modalidad_sin_definir_sigue_saliendo_en_el_mart(build_sintetico):
     """En el staging queda nula; el mart, que Power BI ya lee, la sigue llamando «No Definido»."""
     assert _consultar(
-        build_sintetico,
+        build_sintetico.warehouse,
         "SELECT modalidad_de_contratacion FROM main.stg_secop__contratos "
         "WHERE id_contrato = 'CO1.PCCNTR.1000003'",
     ) == [(None,)]
     assert _consultar(
-        build_sintetico,
+        build_sintetico.warehouse,
         "SELECT contratos FROM main.mart_contratos_mensual "
         "WHERE modalidad_de_contratacion = 'No Definido'",
     ) == [(1,)]

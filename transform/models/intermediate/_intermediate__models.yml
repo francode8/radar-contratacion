@@ -1,0 +1,21 @@
+version: 2
+
+# Intermedios: cruces y marcas que usan varios marts. Se guardan como vistas y no se publican.
+models:
+  - name: int_contratos__proceso
+    description: >-
+      Grano: una fila por contrato, con el proceso del que salió. El contrato y el proceso comparten
+      el portafolio; si el portafolio tiene varios procesos, decide el aviso de la URL.
+    columns:
+      - name: id_contrato
+        description: Contrato.
+        data_tests: [unique, not_null]
+      - name: id_del_proceso
+        description: Proceso del que salió, o nulo si no se pudo saber.
+        data_tests:
+          - not_null: {name: contratos_con_proceso, config: {severity: warn}}
+      - name: cruce
+        description: >-
+          Cómo se encontró: «por aviso», «por proceso único», «ambiguo» (varios candidatos) o «sin
+          proceso» (el portafolio no está en procesos).
+        data_tests: [not_null]

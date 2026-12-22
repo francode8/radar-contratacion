@@ -4,6 +4,9 @@ version: 2
 # tipos y nombres claros. No quita filas (salvo los proveedores repetidos) ni junta tablas. Aquí se
 # describen las columnas que cambian o necesitan una aclaración; las demás significan lo mismo que
 # en docs/diccionario_datos.md. En todas, el relleno de la fuente («No Definido») queda nulo.
+#
+# Una prueba detiene el build si el dato no se puede usar: una clave repetida, una adición sin su
+# contrato. Con `severity: warn` solo avisa: el dato es raro, pero está contado y no estorba.
 models:
   - name: stg_secop__contratos
     description: >-
@@ -30,10 +33,30 @@ models:
         description: Sector de la entidad, siempre con mayúscula inicial.
       - name: estado_contrato
         description: Estado del contrato, siempre con mayúscula inicial. La fuente mezcla las dos formas.
+        data_tests:
+          - accepted_values:
+              name: contratos_estado_conocido
+              arguments:
+                values:
+                  - En ejecución
+                  - Cerrado
+                  - Modificado
+                  - Terminado
+                  - Aprobado
+                  - Enviado Proveedor
+                  - Cedido
+                  - En aprobación
+                  - Suspendido
+              config: {severity: warn}
       - name: modalidad_de_contratacion
         description: >-
           Modalidad de contratación, tal como la escribe la fuente; nula si dice «No Definido». El
           seed mapa_modalidades le da su grupo.
+        data_tests:
+          - relationships:
+              name: contratos_modalidad_conocida
+              arguments: {to: ref('mapa_modalidades'), field: modalidad}
+              config: {severity: warn}
       - name: codigo_unspsc
         description: >-
           Código UNSPSC de lo que se contrata, de ocho dígitos, sin el prefijo «V1.». Nulo si la fuente
@@ -42,11 +65,33 @@ models:
         description: Clase UNSPSC, los seis primeros dígitos del código.
       - name: tipo_documento_proveedor
         description: Tipo de documento del proveedor; nulo si la fuente dice «No Definido».
+        data_tests:
+          - accepted_values:
+              name: contratos_tipo_de_documento_conocido
+              arguments:
+                values:
+                  - Cédula de Ciudadanía
+                  - NIT
+                  - Otro
+                  - Cédula de Extranjería
+                  - Permiso por Protección Temporal
+                  - Tarjeta de Identidad
+                  - Registro Civil
+                  - Pasaporte
+                  - Permiso especial de permanencia
+              config: {severity: warn}
       - name: documento_proveedor
         description: >-
           Documento del proveedor, sin puntos ni dígito de verificación. Nulo si no parece un
           documento: la fuente trae ahí algunos nombres y correos. Es un dato personal cuando el
           proveedor es una persona, y no sale del warehouse.
+      - name: codigo_proveedor
+        description: Código del proveedor. Une con proveedores, salvo los que no están en el registro.
+        data_tests:
+          - relationships:
+              name: contratos_proveedor_registrado
+              arguments: {to: ref('stg_secop__proveedores'), field: codigo_proveedor}
+              config: {severity: warn}
       - name: proveedor_adjudicado
         description: >-
           Nombre del proveedor. Es un dato personal cuando el proveedor es una persona, y no sale del
@@ -74,6 +119,7 @@ models:
     columns:
       - name: id_del_proceso
         description: Identificador del proceso en SECOP II.
+        data_tests: [unique, not_null]
       - name: id_contrato
         description: >-
           Contrato que salió del proceso. Casi siempre es nulo: para unir contratos y procesos no se
@@ -82,10 +128,22 @@ models:
         description: Aviso (noticeUID) que trae url_proceso.
       - name: departamento
         description: Departamento de la entidad (en la fuente, departamento_entidad).
+      - name: modalidad_de_contratacion
+        description: Modalidad del proceso; nula si dice «No Definido».
+        data_tests:
+          - relationships:
+              name: procesos_modalidad_conocida
+              arguments: {to: ref('mapa_modalidades'), field: modalidad}
+              config: {severity: warn}
       - name: fase
         description: >-
           Fase del proceso, en español y con una sola escritura (seed mapa_fases). Una fase que el
           mapa no conozca queda como la escribe la fuente.
+        data_tests:
+          - relationships:
+              name: procesos_fase_conocida
+              arguments: {to: ref('mapa_fases'), field: fase}
+              config: {severity: warn}
       - name: estado_resumen
         description: La fase, o «Adjudicado» si el proceso ya se adjudicó. Se escribe igual que fase.
       - name: adjudicado
@@ -104,12 +162,30 @@ models:
     columns:
       - name: identificador
         description: Identificador del evento.
+        data_tests: [unique, not_null]
       - name: id_contrato
         description: Contrato modificado.
+        data_tests:
+          - not_null
+          - relationships:
+              name: adiciones_con_contrato
+              arguments: {to: ref('stg_secop__contratos'), field: id_contrato}
       - name: tipo
         description: >-
           Qué cambió en el contrato, tal como lo escribe la fuente (casi siempre sin tildes). Nulo si
           dice «No definido».
+        data_tests:
+          - accepted_values:
+              name: adiciones_tipo_conocido
+              arguments:
+                values:
+                  - Modificacion General
+                  - Conclusion
+                  - Adicion en el valor
+                  - Cesion
+                  - Reactivación
+                  - Suspensión
+              config: {severity: warn}
       - name: fecha_registro
         description: Fecha y hora del registro, en hora de Colombia. La fuente la publica en UTC.
 
@@ -120,10 +196,34 @@ models:
     columns:
       - name: identificador_modificacion
         description: Identificador de la modificación. Es el identificador de adiciones.
+        data_tests: [unique, not_null]
       - name: identificador
         description: Identificador interno de la plataforma. No sirve para unir tablas.
+        data_tests: [unique, not_null]
       - name: id_contrato
         description: Contrato modificado.
+        data_tests:
+          - not_null
+          - relationships:
+              name: modificaciones_con_contrato
+              arguments: {to: ref('stg_secop__contratos'), field: id_contrato}
+      - name: estado_modificacion
+        description: Estado de la modificación; nulo si dice «No definido».
+        data_tests:
+          - accepted_values:
+              name: modificaciones_estado_conocido
+              arguments:
+                values:
+                  - Publicado
+                  - Cancelado
+                  - En Edición
+                  - En Proceso de Aprobación
+                  - Enviado al Proveedor
+                  - Rechazado
+                  - Rechazado por el Proveedor
+                  - Aprobado
+                  - Aceptado por el Proveedor
+              config: {severity: warn}
       - name: valor_modificacion
         description: >-
           Valor **total** del contrato en esta versión, no lo que se adiciona. La fuente trae tres
@@ -141,6 +241,7 @@ models:
     columns:
       - name: codigo_proveedor
         description: Código del proveedor en SECOP II. Une con contratos.
+        data_tests: [unique, not_null]
       - name: departamento
         description: Departamento de su sede principal, si es colombiano.
       - name: fecha_creacion

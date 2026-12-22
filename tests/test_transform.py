@@ -4,14 +4,18 @@ Los Parquet crudos se escriben en ``tmp_path`` con el extractor y la API falsa, 
 DuckDB cuando hace falta algo que el extractor no dejaría pasar (un ``id_contrato`` repetido).
 """
 
+import shutil
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
+from conftest import RAIZ
 from muestra_sintetica import (
+    MUESTRA,
     adicion,
     contrato,
     escribir_raw,
@@ -57,11 +61,15 @@ def _mart(warehouse: Path) -> list[tuple]:
         ).fetchall()
 
 
-def _fallidas(resultado) -> set[str]:
-    """Los nodos que fallaron o dieron error; si dbt ni siquiera corrió, su excepción."""
+def _con_estado(resultado, *estados: str) -> set[str]:
+    """Los nodos que terminaron así; si dbt ni siquiera corrió, su excepción."""
     if resultado.result is None:
         return {f"dbt no corrió: {resultado.exception}"}
-    return {r.node.name for r in resultado.result.results if str(r.status) in {"fail", "error"}}
+    return {r.node.name for r in resultado.result.results if str(r.status) in estados}
+
+
+def _fallidas(resultado) -> set[str]:
+    return _con_estado(resultado, "fail", "error")
 
 
 @pytest.mark.parametrize("variable", ["RADAR_RAW", "RADAR_WAREHOUSE"])
@@ -232,13 +240,196 @@ def test_una_fecha_mala_de_una_extraccion_vieja_no_detiene_el_build(
     assert resultado.success, _fallidas(resultado)
 
 
-def test_un_contrato_repetido_detiene_el_build(correr_dbt, filas_sinteticas, tmp_path):
+def test_una_clave_repetida_o_vacia_detiene_el_build(correr_dbt, tmp_path):
+    """Una clave repetida duplicaría cada suma que cruce esa tabla. En las cinco tablas."""
+    sin_clave = {"id_contrato": "No Definido"}
+    filas = {
+        "contratos": [contrato(1), contrato(1), contrato(2, **sin_clave)],
+        "procesos": [proceso(1), proceso(1), proceso(2, id_del_proceso="")],
+        "adiciones": [
+            adicion(1, del_contrato=1),
+            adicion(1, del_contrato=1),
+            adicion(2, del_contrato=1, identificador="", **sin_clave),
+        ],
+        "modificaciones": [
+            modificacion(1, del_contrato=1),
+            modificacion(1, del_contrato=1),
+            modificacion(2, 1, identificador="", identificador_modificacion="", **sin_clave),
+        ],
+        # Un proveedor repetido no detiene: el staging deja uno y la regla N03 cuenta el otro.
+        "proveedores": [proveedor(1), proveedor(1), proveedor(2, codigo="No Definido")],
+    }
     raw, warehouse = _carpetas(tmp_path)
-    primero = filas_sinteticas["contratos"][0]
-    escribir_raw(raw, {"contratos": [primero, primero]})
+    escribir_raw(raw, filas)
     resultado = correr_dbt(raw, warehouse)
     assert not resultado.success
-    assert "unique_stg_secop__contratos_id_contrato" in _fallidas(resultado)
+    unicas = {
+        "contratos_id_contrato",
+        "procesos_id_del_proceso",
+        "adiciones_identificador",
+        "modificaciones_identificador",
+        "modificaciones_identificador_modificacion",
+    }
+    escritas = {
+        *unicas,
+        "adiciones_id_contrato",
+        "modificaciones_id_contrato",
+        "proveedores_codigo_proveedor",
+    }
+    assert _fallidas(resultado) == {
+        *(f"unique_stg_secop__{columna}" for columna in unicas),
+        *(f"not_null_stg_secop__{columna}" for columna in escritas),
+    }
+
+
+def test_una_adicion_sin_contrato_detiene_el_build(correr_dbt, tmp_path):
+    """Se bajan a partir de los contratos: si uno falta, la descarga quedó incompleta."""
+    raw, warehouse = _carpetas(tmp_path)
+    escribir_raw(
+        raw,
+        {
+            "contratos": [contrato(1)],
+            "procesos": [proceso(1)],
+            "adiciones": [adicion(1, del_contrato=2)],
+            "modificaciones": [modificacion(1, del_contrato=2)],
+            "proveedores": [proveedor(1)],
+        },
+    )
+    resultado = correr_dbt(raw, warehouse)
+    assert not resultado.success
+    assert _fallidas(resultado) == {"adiciones_con_contrato", "modificaciones_con_contrato"}
+
+
+def test_fotos_de_distinta_fecha_detienen_el_build(correr_dbt, tmp_path):
+    """Con contratos de hoy y adiciones de ayer, los cruces no dirían la verdad."""
+    raw, warehouse = _carpetas(tmp_path)
+    filas = {
+        "contratos": [contrato(1)],
+        "procesos": [proceso(1)],
+        "adiciones": [adicion(1, del_contrato=1)],
+        "modificaciones": [modificacion(1, del_contrato=1)],
+        "proveedores": [proveedor(1)],
+    }
+    escribir_raw(raw, filas, "2026-12-20")
+    escribir_raw(raw, filas, "2026-12-21")
+    shutil.rmtree(raw / "adiciones" / "fecha_extraccion=2026-12-21")
+    resultado = correr_dbt(raw, warehouse)
+    assert not resultado.success
+    assert _fallidas(resultado) == {"foto_de_una_sola_fecha"}
+
+
+def test_una_modalidad_nueva_detiene_la_publicacion(correr_dbt, tmp_path):
+    """En el staging solo avisa. En el mart detiene: Power BI la mostraría sin que nadie la vea."""
+    contratos = [
+        contrato(1, modalidad_de_contratacion="Una modalidad nueva"),
+        contrato(2, departamento="Un departamento lejano"),
+        contrato(3, modalidad_de_contratacion="No Definido"),
+    ]
+    raw, warehouse = _carpetas(tmp_path)
+    escribir_raw(
+        raw,
+        {
+            "contratos": contratos,
+            "procesos": [proceso(numero) for numero in (1, 2, 3)],
+            "proveedores": [proveedor(1)],
+        },
+    )
+    resultado = correr_dbt(raw, warehouse)
+    assert not resultado.success
+    assert _fallidas(resultado) == {"mart_modalidad_conocida", "mart_departamento_de_la_region"}
+    assert _con_estado(resultado, "warn") == {"contratos_modalidad_conocida"}
+
+
+def test_la_guarda_del_mart_usa_los_departamentos_de_la_region(alcance):
+    archivo = RAIZ / "transform" / "models" / "marts" / "_marts__models.yml"
+    (mart,) = (
+        modelo
+        for modelo in yaml.safe_load(archivo.read_text(encoding="utf-8"))["models"]
+        if modelo["name"] == "mart_contratos_mensual"
+    )
+    (departamento,) = (c for c in mart["columns"] if c["name"] == "departamento")
+    (valores,) = (
+        prueba["accepted_values"]["arguments"]["values"]
+        for prueba in departamento["data_tests"]
+        if "accepted_values" in prueba
+    )
+    assert valores == list(alcance.region_caribe)
+
+
+def test_lo_que_avisa_no_detiene(build_sintetico):
+    """La muestra trae un caso de cada aviso, y aun así el build termina bien."""
+    avisos = {nodo for nodo, estado in build_sintetico.estados.items() if estado == "warn"}
+    assert avisos == {
+        "contratos_modalidad_conocida",
+        "contratos_estado_conocido",
+        "contratos_tipo_de_documento_conocido",
+        "contratos_proveedor_registrado",
+        "contratos_con_proceso",
+        "contratos_valor_positivo",
+        "contratos_fechas_en_rango",
+        "procesos_modalidad_conocida",
+        "procesos_fase_conocida",
+        "adiciones_tipo_conocido",
+        "modificaciones_estado_conocido",
+    }
+
+
+def test_cada_contrato_encuentra_su_proceso(build_sintetico):
+    """El portafolio puede tener varios procesos: el del contrato es el que comparte su aviso."""
+    with duckdb.connect(str(build_sintetico.warehouse), read_only=True) as con:
+        filas = con.execute(
+            "SELECT id_contrato, id_del_proceso, cruce FROM main.int_contratos__proceso "
+            "WHERE id_contrato BETWEEN 'CO1.PCCNTR.1000010' AND 'CO1.PCCNTR.1000013' ORDER BY 1"
+        ).fetchall()
+        contratos, unidos = con.execute(
+            "SELECT count(*), count(DISTINCT id_contrato) FROM main.int_contratos__proceso"
+        ).fetchone()
+    assert filas == [
+        ("CO1.PCCNTR.1000010", "CO1.REQ.3000010", "por aviso"),
+        ("CO1.PCCNTR.1000011", "CO1.REQ.3000011", "por proceso único"),
+        ("CO1.PCCNTR.1000012", None, "ambiguo"),
+        ("CO1.PCCNTR.1000013", None, "sin proceso"),
+    ]
+    assert contratos == unidos == len(MUESTRA["contratos"])
+
+
+def test_el_mart_separa_modalidades_y_cuenta_valores_iguales(build_sintetico):
+    """Dos contratos del mismo valor son dos contratos, y cada modalidad tiene su fila."""
+    junio = [fila[1:5] for fila in _mart(build_sintetico.warehouse) if fila[0] == date(2025, 6, 1)]
+    assert sorted(junio) == [
+        ("Atlántico", "Contratación directa", 2, Decimal("30000000.00")),
+        ("Atlántico", "Mínima cuantía", 1, Decimal("15000000.00")),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("dano", "fallan"),
+    [
+        (
+            "INSERT INTO main.mart_contratos_mensual FROM main.mart_contratos_mensual LIMIT 1",
+            {
+                "mart_contratos_mensual_grano_unico",
+                "mart_contratos_mensual_concilia_con_staging",
+            },
+        ),
+        (
+            "UPDATE main.mart_contratos_mensual SET valor_contratos = valor_contratos + 1 "
+            "WHERE mes = DATE '2025-06-01' AND contratos = 1",
+            {"mart_contratos_mensual_concilia_con_staging"},
+        ),
+    ],
+    ids=["fila repetida", "un peso de más"],
+)
+def test_las_pruebas_del_mart_detectan_el_dano(build_sintetico, correr_dbt, tmp_path, dano, fallan):
+    warehouse = tmp_path / build_sintetico.warehouse.name
+    shutil.copy2(build_sintetico.warehouse, warehouse)
+    with duckdb.connect(str(warehouse)) as con:
+        con.execute(dano)
+    resultado = correr_dbt(
+        build_sintetico.raw, warehouse, "test", "--select", "mart_contratos_mensual"
+    )
+    assert not resultado.success
+    assert fallan <= _fallidas(resultado)
 
 
 def test_un_valor_que_no_convierte_detiene_el_build(

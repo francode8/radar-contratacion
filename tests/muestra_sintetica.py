@@ -21,7 +21,7 @@ DIA = "2026-12-21"
 AVISO = "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID="
 
 
-def contrato(numero: int, **cambios: str) -> dict[str, str]:
+def contrato(numero: int, **cambios: str | None) -> dict[str, str]:
     """Un contrato corriente, sin problemas. Cada caso cambia solo lo que quiere mostrar."""
     return {
         "nombre_entidad": "ALCALDÍA FICTICIA DE PRUEBA",
@@ -143,6 +143,10 @@ def proveedor(numero: int, **cambios: str) -> dict[str, str]:
     }
 
 
+# Lo que un contrato no trae cuando todavía no se ha firmado.
+SIN_FIRMA = {"fecha_de_firma": None}
+FIRMADO_EN_JUNIO = {"fecha_de_firma": "2025-06-10T09:00:00.000"}
+
 MUESTRA: dict[str, list[dict[str, str]]] = {
     "contratos": [
         # Un contrato directo sin problemas.
@@ -163,22 +167,81 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
             codigo_proveedor="700000002",
             valor_del_contrato="850000000",
         ),
+        # Sin modalidad. Está firmado, así que sale en el mart como «No Definido».
+        contrato(3, modalidad_de_contratacion="No Definido"),
         # Duraciones que no dicen cuánto: solo la unidad, o nada. No son un error de conversión.
         contrato(4, duraci_n_del_contrato="Dia(s)"),
         contrato(5, duraci_n_del_contrato="No definido"),
-        # Q04: sin modalidad. Está firmado, así que sale en el mart como «No Definido».
-        contrato(3, modalidad_de_contratacion="No Definido"),
+        # El mismo mes, con dos modalidades, y dos contratos del mismo valor en una de ellas.
+        contrato(6, **FIRMADO_EN_JUNIO),
+        contrato(7, **FIRMADO_EN_JUNIO),
+        contrato(8, **FIRMADO_EN_JUNIO, modalidad_de_contratacion="Mínima cuantía"),
+        # Las cuatro formas en que un contrato encuentra, o no, su proceso: por el aviso, porque
+        # es el único de su portafolio, sin poder escoger entre dos, y sin ninguno.
+        contrato(10),
+        contrato(11, urlproceso="No Definido"),
+        contrato(12, urlproceso=f"{AVISO}CO1.NTC.999"),
+        contrato(13, proceso_de_compra="CO1.BDOS.2999999"),
+        # El proveedor no está en el registro.
+        contrato(14, codigo_proveedor="799999999"),
+        # Termina antes de empezar.
+        contrato(15, fecha_de_fin_del_contrato="2025-03-01T00:00:00.000"),
+        # Valor cero y valor extremo.
+        contrato(16, valor_del_contrato="0"),
+        contrato(17, valor_del_contrato="100000000000"),
+        # Un nombre en el campo del documento.
+        contrato(18, documento_proveedor="Persona Ficticia"),
+        # Sin firma: uno que espera al proveedor, con una modalidad que el mapa no conoce, y otro
+        # que ya debería tenerla.
+        contrato(
+            19,
+            **SIN_FIRMA,
+            estado_contrato="enviado Proveedor",
+            modalidad_de_contratacion="Una modalidad nueva",
+        ),
+        contrato(20, **SIN_FIRMA, estado_contrato="Modificado"),
+        # Una fecha imposible, y dos valores que las listas no conocen.
+        contrato(21, fecha_de_fin_del_contrato="2060-01-01T00:00:00.000"),
+        contrato(22, estado_contrato="Un estado nuevo", tipodocproveedor="Un documento nuevo"),
+        # Relleno en dos columnas que casi siempre vienen.
+        contrato(23, codigo_de_categoria_principal="UNSPECIFIED", ciudad="No Definido"),
     ],
     "procesos": [
         proceso(1),
         proceso(2, modalidad_de_contratacion="Licitación pública Obra Publica", adjudicado="Si"),
-        *(proceso(numero) for numero in (3, 4, 5)),
+        # Otro proceso en los portafolios de los contratos 10 y 12. El del 10 va primero en orden
+        # alfabético: solo el aviso dice que no es el suyo.
+        proceso(30, id_del_portafolio="CO1.BDOS.2000010", id_del_proceso="CO1.REQ.2999999"),
+        proceso(32, id_del_portafolio="CO1.BDOS.2000012"),
+        # La modalidad y la fase que los mapas no conocen.
+        proceso(19, modalidad_de_contratacion="Una modalidad nueva", fase="Una fase nueva"),
+        *(proceso(numero) for numero in (*range(3, 9), *range(10, 13), *range(14, 19))),
+        *(proceso(numero) for numero in range(20, 24)),
     ],
-    "adiciones": [adicion(1, del_contrato=2)],
-    "modificaciones": [modificacion(1, del_contrato=2)],
+    "adiciones": [
+        adicion(1, del_contrato=2),
+        adicion(2, del_contrato=2, tipo="Un tipo nuevo"),
+        # Sin tipo y sin su detalle en modificaciones.
+        adicion(3, del_contrato=2, tipo="No definido"),
+        adicion(4, del_contrato=2),
+        adicion(5, del_contrato=2),
+    ],
+    "modificaciones": [
+        modificacion(1, del_contrato=2),
+        modificacion(2, del_contrato=2, estado_modificacion="Un estado nuevo"),
+        # Cancelada, pero con fecha de aprobación.
+        modificacion(4, del_contrato=2, estado_modificacion="Cancelado"),
+        # Un valor imposible, que no cabe en DECIMAL(18,2).
+        modificacion(5, del_contrato=2, valor_modificacion="287977824202578611"),
+    ],
     "proveedores": [
         proveedor(1),
         proveedor(2, tipo_empresa="Sociedad por acciones simplificada", espyme="SI"),
+        # El mismo código dos veces.
+        proveedor(3, fecha_creacion="2024-05-01T00:00:00.000"),
+        proveedor(3, fecha_creacion="2020-01-01T00:00:00.000"),
+        # Sin departamento.
+        proveedor(4, departamento="No Provisto"),
     ],
 }
 

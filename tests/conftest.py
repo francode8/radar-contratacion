@@ -11,6 +11,7 @@ import re
 import socket
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 import duckdb
 import httpx
@@ -476,14 +477,22 @@ def correr_dbt(tmp_path_factory) -> Callable[..., object]:
     return _correr
 
 
+class BuildSintetico(NamedTuple):
+    """Lo que deja ``dbt build``: la base y cómo terminó cada nodo (``pass``, ``warn``…)."""
+
+    raw: Path
+    warehouse: Path
+    estados: dict[str, str]
+
+
 @pytest.fixture(scope="session")
-def build_sintetico(correr_dbt, tmp_path_factory) -> Path:
-    """La base que deja ``dbt build`` sobre la muestra sintética. Es una sola: no se modifica."""
+def build_sintetico(correr_dbt, tmp_path_factory) -> BuildSintetico:
+    """``dbt build`` sobre la muestra sintética. Corre una sola vez: la base no se modifica."""
     carpeta = tmp_path_factory.mktemp("sintetico")
     escribir_raw(carpeta / "raw", MUESTRA)
     warehouse = carpeta / "radar.duckdb"
     resultado = correr_dbt(carpeta / "raw", warehouse)
-    assert resultado.success, resultado.exception or [
-        r.node.name for r in resultado.result if str(r.status) in {"fail", "error"}
-    ]
-    return warehouse
+    assert resultado.result is not None, resultado.exception
+    estados = {r.node.name: str(r.status) for r in resultado.result}
+    assert resultado.success, {n: e for n, e in estados.items() if e in {"fail", "error"}}
+    return BuildSintetico(carpeta / "raw", warehouse, estados)
