@@ -7,7 +7,7 @@ Un ADR (*Architecture Decision Record*) deja por escrito una decisión de peso: 
 | [001](ADR-001-duckdb.md) | DuckDB como base analítica (y no PostgreSQL) | F0 | Aceptada |
 | [002](ADR-002-dbt.md) | dbt para la transformación | F0 | Aceptada |
 | [003](ADR-003-foto-completa-y-modificaciones.md) | Foto completa semanal, con adiciones y modificaciones por lotes de `id_contrato` | F1 | Aceptada |
-| [004](ADR-004-parquet-en-releases-para-power-bi.md) | Parquet en GitHub Releases como fuente de Power BI | F2 | Propuesta |
+| [004](ADR-004-parquet-en-releases-para-power-bi.md) | Parquet en GitHub Releases como fuente de Power BI | F2 | Aceptada |
 | 005 | Seudonimización de personas naturales | F5 | Pendiente |
 
 Estados posibles: *Propuesta*, *Aceptada*, *Reemplazada por ADR-NNN*, *Descartada*.
