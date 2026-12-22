@@ -368,3 +368,14 @@ En las cuatro tablas dependientes, `unidades` es el número de lotes.
 - **Por qué Parquet y no CSV** (Task 4).
 - **Por qué foto completa y no incremental, y cuándo cambiarías** (ADR-003).
 - **Pregunta de entrevista:** *¿Qué pasa si la API se cae a mitad de la descarga?* (Tasks 2 y 4).
+
+## Qué cambió al ejecutarlo
+
+El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
+
+- **También se reintenta el 202.** Socrata lo usa para decir «en proceso, repite la petición», y el cliente lo tomaba como un error definitivo.
+- **El avance sale cada 30 segundos,** no cada 50 lotes. Las 13 particiones de contratos tardaban minuto y medio sin decir nada.
+- **Una sola extracción a la vez por carpeta.** Lo pidió la revisión de Codex: dos corridas simultáneas podían mezclar sus tablas al publicar.
+- **La foto anterior espera fuera de la carpeta temporal** mientras se publica la nueva. Así no se pierde aunque también falle la vuelta atrás.
+- **Un año sin carpeta indicada va a `data/prueba/raw/`,** también si se llama a `python -m radar.extract` sin el Makefile.
+- **La primera foto se bajó a las 00:48** y no después de las 04:30: las dos corridas caben antes de las 03:40, cuando se actualizan contratos y procesos.

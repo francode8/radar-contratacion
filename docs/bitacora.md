@@ -14,6 +14,72 @@ Formato fijo:
 
 ---
 
+## 2026-12-22 · F3 Extracción robusta
+
+**Qué hice:**
+- `make extract` baja la foto completa de las cinco fuentes del Atlántico: 692.861 filas en 3.776 consultas y 38 minutos, sin un solo reintento. En Parquet pesa 42 MB. `make pipeline ANIO=2025` hace una prueba rápida con un solo año, en `data/prueba/`.
+- Ante una falla pasajera, el cliente hace hasta siete intentos, con esperas de 2 a 60 segundos. Con lo que no va a cambiar, falla de una vez.
+- Un contrato de esquema: los nombres y tipos de las 94 columnas están en `config/alcance.yml` y se comparan con la fuente antes de pedir datos.
+- Los contratos se piden por año, más una partición para los que no tienen fecha de firma. Lo demás, por lotes de 300 IDs. Cada consulta se compara con su propio `count(*)`, y cada fila con lo que se pidió.
+- Un Parquet y un `_manifiesto.json` por tabla. La foto nueva reemplaza a la anterior solo cuando las cinco tablas están completas.
+- En dbt, los contratos sin fecha de firma se quedan en el staging y no entran al mart, que agrupa por mes de firma.
+- Las comprobaciones con datos reales siguen en curso: una corrida de un año, un corte a propósito y una segunda foto el mismo día.
+- Codex revisó toda la rama por su cuenta: 2 hallazgos críticos, 8 importantes y 8 menores. Se corrigieron 12, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Los otros 6 quedan como están, con el motivo en el PR.
+
+**Qué aprendí:**
+- Un conteo que cuadra no basta. Si un CSV se corta después de la última coma, la última fila parece completa y el conteo da bien. Todo CSV de la API termina en salto de línea; si falta, la respuesta llegó cortada.
+- La fuente puede actualizarse a mitad de una descarga. Cada respuesta trae la fecha de sus datos en un encabezado, así que se puede detectar y parar antes de mezclar dos versiones.
+- Repetir un pedido solo sirve si la falla puede pasar. Un 503 se reintenta; un 403 no, y con token casi siempre significa que el token está mal.
+- El token no hace más rápida cada consulta (0,43 s contra 0,48 s de mediana): lo que da es más cuota.
+- dbt lee la fecha más reciente. Una prueba de un año en la misma carpeta habría dejado el mart con un solo año, sin ningún aviso.
+- Deshacer también puede salir mal. Si el Ctrl+C caía justo entre mover una carpeta y anotarlo, la vuelta atrás se saltaba ese paso y se perdía una tabla de la foto anterior. La solución fue anotar antes de mover. Y si también falla la vuelta atrás, la foto anterior no puede estar en una carpeta que se borra sola.
+- Leer un texto «como se pueda» cambia datos sin avisar. Ante un byte dañado, `httpx` pone � y sigue: un ID podía cambiar y todo cuadraba. Ahora se lee de forma estricta y, si no se puede, se repite la petición.
+- Dañar el código a propósito muestra qué no vigila ninguna prueba. De 58 cambios de una línea, 6 pasaban sin que nadie lo notara, entre ellos quitar el tiempo límite de las peticiones.
+
+**Qué decidí y por qué:**
+- La foto completa es el modo normal y la de un año es la prueba. Van en carpetas distintas, y el extractor se niega a escribir una prueba donde ya hay una foto completa.
+- Una columna nueva en la fuente no detiene la carga, porque no la pedimos. Que falte o cambie de tipo una de las nuestras, sí.
+- Reintentos propios, sin `tenacity`: son unas 30 líneas que puedo leer y explicar.
+- Si la fuente cambia durante la descarga, la extracción falla y se vuelve a correr. Es más barato que explicar una mezcla.
+- Las filas se ordenan antes de escribir el Parquet. Así, dos corridas con los mismos datos dan el mismo SHA-256, y comprobarlo es comparar un texto.
+- Los lotes siguen en serie. Pedirlos en paralelo se verá en la F10, con el Caribe.
+
+**Con mis palabras:**
+
+*¿Por qué se descarga por páginas y siempre en el mismo orden?*
+
+Porque el volumen de información que estamos manejando es demasiado grande para descargarlo en una sola petición. Dividirlo por páginas permite controlar el consumo de memoria y evitar sobrecargar la API. Mantener un orden estable y único permite que la extracción sea consistente y reduce el riesgo de saltarnos registros o descargarlos duplicados.
+
+*Si la API falla, ¿por qué se espera cada vez más antes de repetir? ¿Qué errores no vale la pena repetir?*
+
+Porque la falla puede deberse a una saturación temporal del servidor o a problemas de conexión. Si hacemos peticiones inmediatamente después de cada fallo, podríamos empeorar la situación. Aumentar progresivamente el tiempo de espera le da al servidor la oportunidad de recuperarse.
+
+Tiene sentido reintentar errores temporales, como los errores 429, 500, 502, 503 o 504. No vale la pena repetir errores relacionados con consultas incorrectas, credenciales inválidas o falta de permisos, como los 400, 401 y 403, porque requieren corregir su causa.
+
+*¿Qué significa que correr dos veces el mismo día dé lo mismo, y cómo se comprueba?*
+
+Significa que el proceso es idempotente: podemos ejecutarlo varias veces sin generar duplicados, acumular información innecesaria o afectar la integridad de los datos. Si la información de origen no ha cambiado, ambas ejecuciones deberían producir resultados equivalentes.
+
+Esto se puede comprobar comparando la cantidad de registros, los identificadores, el contenido y las huellas digitales o hashes de los datos obtenidos en ambas ejecuciones.
+
+*¿Por qué guardar en Parquet y no en CSV?*
+
+Porque Parquet es un formato más eficiente para almacenar y analizar grandes volúmenes de información. Permite comprimir los datos, conservar sus tipos originales y consultar únicamente las columnas que necesitamos, sin tener que leer todo el archivo.
+
+CSV es más sencillo y universal, pero para un proyecto que busca escalar y realizar análisis de datos de manera recurrente, Parquet ofrece mejores condiciones de almacenamiento y rendimiento.
+
+*¿Por qué bajar la foto completa cada semana y no solo lo nuevo? ¿Cuándo cambiaría?*
+
+Porque en SECOP no solamente aparecen nuevos contratos, sino que los contratos existentes también pueden sufrir modificaciones en sus valores, estados, fechas y demás características. Descargar una fotografía completa nos permite tener una visión actualizada de la información y detectar cambios que podrían pasar desapercibidos si solamente descargáramos los registros nuevos.
+
+Cambiaría a una extracción incremental cuando el volumen de datos, los tiempos de ejecución o los costos de procesamiento hagan poco eficiente la descarga completa, siempre que exista una forma confiable de identificar registros nuevos, modificados y eliminados. También mantendría comprobaciones completas periódicas para garantizar la consistencia de la información.
+
+*De entrevista: ¿qué pasa si la API se cae a mitad de la descarga?*
+
+El sistema debería realizar automáticamente los reintentos establecidos, aumentando progresivamente el tiempo de espera. Si después de agotar los intentos la API sigue sin responder, la ejecución debe detenerse de manera controlada, registrar el error y evitar publicar una fotografía incompleta.
+
+La información descargada durante esa ejecución debe mantenerse separada de la última versión válida, de manera que una falla no afecte los datos que ya tenemos disponibles. Así garantizamos que los análisis posteriores se realicen sobre información completa y consistente, aunque temporalmente no sea la más reciente.
+
 ## 2026-12-21 · F2 Corte vertical (borrador: se cierra con la prueba de Power BI)
 
 **Qué hice:**

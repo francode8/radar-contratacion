@@ -41,7 +41,7 @@ muestra: ## Descarga la muestra de la F1 (Atlántico, 2025) a data/exploracion/
 perfil: ## Corre sql/exploracion/ sobre la muestra (resultados en data/exploracion/resultados/)
 	uv run --locked python -m radar.exploracion.consultas sql/exploracion/*.sql
 
-extract: ## Baja la foto de las cinco fuentes a data/raw/ (casi una hora; con ANIO=2025, solo ese año)
+extract: ## Baja la foto de las cinco fuentes a data/raw/ (unos 40 minutos; con ANIO=2025, solo ese año)
 	$(CARPETAS) uv run --locked $(ENV_FILE) python -m radar.extract $(if $(ANIO),--anio $(ANIO))
 
 build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
