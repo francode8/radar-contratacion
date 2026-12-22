@@ -45,3 +45,34 @@ models:
       - name: fecha_extraccion
         description: Fecha de la extracción de la que salen los datos; la misma en todas las filas.
         data_tests: [not_null]
+
+  - name: dq_resultados
+    description: >-
+      Grano: una fila por regla de calidad, con los registros que toca en la foto más reciente. Son
+      conteos, sin ningún dato de un contrato. Todavía no se publica: `make calidad` la imprime.
+    columns:
+      - name: regla
+        description: Código de la regla (seed reglas_calidad).
+        data_tests: [unique, not_null]
+      - name: tabla
+        description: Tabla en la que se cuenta.
+        data_tests: [not_null]
+      - name: problema
+        description: Qué tiene de raro el registro.
+      - name: tratamiento
+        description: Qué se hace con él.
+      - name: registros
+        description: Registros que tienen el problema.
+        data_tests: [not_null]
+      - name: total
+        description: >-
+          Registros de la tabla. En N01 y N03 son los de la fuente, antes de corregir o de quitar
+          repetidos.
+        data_tests: [not_null]
+      - name: porcentaje
+        description: registros sobre total. Es 0 si la tabla está vacía.
+      - name: tope_porcentaje
+        description: Si el porcentaje lo pasa, el build se detiene (con 1.000 registros o más).
+      - name: fecha_extraccion
+        description: Fecha de la foto.
+        data_tests: [not_null]

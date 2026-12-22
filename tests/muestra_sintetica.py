@@ -186,9 +186,10 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(14, codigo_proveedor="799999999"),
         # Termina antes de empezar.
         contrato(15, fecha_de_fin_del_contrato="2025-03-01T00:00:00.000"),
-        # Valor cero y valor extremo.
+        # Valor cero y valor extremo. Los extremos son dos, para que ninguno pase el percentil.
         contrato(16, valor_del_contrato="0"),
         contrato(17, valor_del_contrato="100000000000"),
+        contrato(24, valor_del_contrato="100000000000"),
         # Un nombre en el campo del documento.
         contrato(18, documento_proveedor="Persona Ficticia"),
         # Sin firma: uno que espera al proveedor, con una modalidad que el mapa no conoce, y otro
@@ -216,7 +217,7 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         # La modalidad y la fase que los mapas no conocen.
         proceso(19, modalidad_de_contratacion="Una modalidad nueva", fase="Una fase nueva"),
         *(proceso(numero) for numero in (*range(3, 9), *range(10, 13), *range(14, 19))),
-        *(proceso(numero) for numero in range(20, 24)),
+        *(proceso(numero) for numero in range(20, 25)),
     ],
     "adiciones": [
         adicion(1, del_contrato=2),

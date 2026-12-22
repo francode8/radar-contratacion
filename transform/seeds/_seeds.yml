@@ -144,3 +144,42 @@ seeds:
       - name: fase
         description: Fase, con una sola escritura.
         data_tests: [not_null]
+
+  - name: reglas_calidad
+    description: >-
+      Reglas de calidad de los datos: qué problema busca cada una, en qué tabla y qué se hace con
+      los registros que lo tienen. dq_resultados los cuenta; docs/calidad_datos.md los explica. No
+      hay N05: era de una columna que ya no se baja.
+    config:
+      column_types:
+        regla: varchar
+        tabla: varchar
+        problema: varchar
+        tratamiento: varchar
+        tope_porcentaje: decimal(5, 2)
+    columns:
+      - name: regla
+        description: >-
+          Código de la regla. Q01 a Q06 son las del diseño técnico; E01, la exclusión del mart; las N
+          salieron de los datos.
+        data_tests: [unique, not_null]
+      - name: tabla
+        description: Tabla en la que se cuenta.
+        data_tests: [not_null]
+      - name: problema
+        description: Qué tiene de raro el registro.
+        data_tests: [not_null]
+      - name: tratamiento
+        description: >-
+          «Se marca»: queda, con una columna que lo dice. «Se cuenta»: queda igual. «Se normaliza»:
+          queda corregido. «Queda nulo»: el relleno de la fuente no es un dato. «Se excluye»: no
+          pasa al paso siguiente.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Se marca, Se cuenta, Se normaliza, Queda nulo, Se excluye]
+      - name: tope_porcentaje
+        description: >-
+          Si la regla afecta a un porcentaje mayor, el build se detiene. Vacío si la fuente viene así
+          casi siempre y no hay tope que diga algo.

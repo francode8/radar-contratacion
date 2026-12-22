@@ -1,0 +1,192 @@
+"""Reglas de calidad: cada problema se marca, se cuenta en ``dq_resultados`` y se explica.
+
+La muestra sintética trae al menos un caso de cada regla, así que los conteos se comprueban uno a
+uno. ``mil_contratos`` sirve para lo que una muestra pequeña no puede mostrar: el percentil y los
+topes.
+"""
+
+import csv
+import shutil
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from conftest import RAIZ, BuildSintetico
+from muestra_sintetica import contrato, escribir_raw, proceso, proveedor
+from radar import calidad
+
+# Regla → (registros, total) en la muestra. El total es el de las filas de su tabla; el de N03, el
+# de las filas de la fuente, porque esa regla cuenta las que el staging quita.
+CONTEOS_DE_LA_MUESTRA = {
+    "Q01": (1, 23),
+    "Q02": (1, 23),
+    "Q03": (1, 23),
+    "Q04": (1, 23),
+    "Q05": (2, 23),
+    "Q06": (1, 23),
+    "E01": (2, 23),
+    "N01": (1, 23),
+    "N02": (1, 23),
+    "N03": (1, 5),
+    "N04": (19, 24),
+    "N06": (2, 4),
+    "N07": (2, 23),
+    "N08": (1, 5),
+    "N09": (1, 4),
+    "N10": (1, 23),
+    "N11": (1, 23),
+    "N12": (1, 5),
+    "N13": (1, 4),
+}
+
+
+def _consultar(warehouse: Path, sql: str) -> list[tuple]:
+    with duckdb.connect(str(warehouse), read_only=True) as con:
+        return con.execute(sql).fetchall()
+
+
+def _estados(resultado) -> dict[str, str]:
+    assert resultado.result is not None, resultado.exception
+    return {r.node.name: str(r.status) for r in resultado.result}
+
+
+def _marcados(warehouse: Path, regla: str) -> set[str]:
+    filas = _consultar(
+        warehouse, f"SELECT id_contrato FROM main.int_contratos__calidad WHERE {regla}"
+    )
+    return {id_contrato.removeprefix("CO1.PCCNTR.") for (id_contrato,) in filas}
+
+
+@pytest.fixture(scope="module")
+def mil_contratos(correr_dbt, tmp_path_factory) -> BuildSintetico:
+    """Mil contratos con valores de 1 a 1.000 pesos; once, sin modalidad."""
+    carpeta = tmp_path_factory.mktemp("mil")
+    filas = {
+        "contratos": [
+            contrato(
+                numero,
+                valor_del_contrato=str(numero),
+                proceso_de_compra="CO1.BDOS.2000001",
+                urlproceso="",
+                **({"modalidad_de_contratacion": "No Definido"} if numero <= 11 else {}),
+            )
+            for numero in range(1, 1001)
+        ],
+        "procesos": [proceso(1)],
+        "proveedores": [proveedor(1)],
+    }
+    escribir_raw(carpeta / "raw", filas)
+    warehouse = carpeta / "radar.duckdb"
+    estados = _estados(correr_dbt(carpeta / "raw", warehouse))
+    return BuildSintetico(carpeta / "raw", warehouse, estados)
+
+
+def test_dq_resultados_cuenta_cada_problema_de_la_muestra(build_sintetico):
+    filas = _consultar(
+        build_sintetico.warehouse, "SELECT regla, registros, total FROM main.dq_resultados"
+    )
+    assert {regla: (registros, total) for regla, registros, total in filas} == CONTEOS_DE_LA_MUESTRA
+
+
+def test_dq_resultados_tiene_sus_columnas_y_tipos(build_sintetico):
+    columnas = _consultar(build_sintetico.warehouse, "DESCRIBE main.dq_resultados")
+    assert [(nombre, tipo) for nombre, tipo, *_ in columnas] == [
+        ("regla", "VARCHAR"),
+        ("tabla", "VARCHAR"),
+        ("problema", "VARCHAR"),
+        ("tratamiento", "VARCHAR"),
+        ("registros", "BIGINT"),
+        ("total", "BIGINT"),
+        ("porcentaje", "DECIMAL(5,2)"),
+        ("tope_porcentaje", "DECIMAL(5,2)"),
+        ("fecha_extraccion", "DATE"),
+    ]
+
+
+def test_cada_regla_tiene_su_resultado(build_sintetico):
+    """Una regla sin conteo, o un conteo sin regla que lo explique, no sirve."""
+    with (RAIZ / "transform" / "seeds" / "reglas_calidad.csv").open(encoding="utf-8") as archivo:
+        reglas = {fila["regla"] for fila in csv.DictReader(archivo)}
+    resultados = _consultar(build_sintetico.warehouse, "SELECT regla FROM main.dq_resultados")
+    assert sorted(regla for (regla,) in resultados) == sorted(reglas)
+
+
+def test_q03_solo_mira_estados_que_deberian_tener_firma(build_sintetico):
+    """Los dos salen del mart. Pero solo uno es raro: el otro todavía espera la firma."""
+    sin_firma = _consultar(
+        build_sintetico.warehouse,
+        "SELECT estado_contrato, q03 FROM main.stg_secop__contratos "
+        "JOIN main.int_contratos__calidad USING (id_contrato) "
+        "WHERE fecha_de_firma IS NULL ORDER BY estado_contrato",
+    )
+    assert sin_firma == [("Enviado Proveedor", False), ("Modificado", True)]
+
+
+def test_q05_usa_el_percentil_y_el_monto_fijo(build_sintetico, mil_contratos):
+    # De 1 a 1.000 pesos, el percentil 99,9 es 999: solo lo pasa el de mil pesos.
+    assert _marcados(mil_contratos.warehouse, "q05") == {"1001000"}
+    # Aquí los dos más grandes valen lo mismo y ninguno pasa el percentil: los marca el monto.
+    assert _marcados(build_sintetico.warehouse, "q05") == {"1000017", "1000024"}
+
+
+def test_una_regla_sobre_su_tope_detiene_el_build(build_sintetico, mil_contratos):
+    """Once de mil sin modalidad son el 1,1 %, y el tope de Q04 es 1 %: algo cambió en la fuente."""
+    fallidas = {n for n, estado in mil_contratos.estados.items() if estado in {"fail", "error"}}
+    assert fallidas == {"dq_resultados_bajo_su_tope"}
+    # En la muestra es el 4 %, pero con tan pocos contratos un porcentaje no dice nada.
+    assert build_sintetico.estados["dq_resultados_bajo_su_tope"] == "pass"
+
+
+@pytest.mark.parametrize(
+    "dano",
+    [
+        "DELETE FROM main.mart_contratos_mensual WHERE mes = DATE '2025-12-01'",
+        "UPDATE main.dq_resultados SET registros = 0 WHERE regla = 'N03'",
+        "DELETE FROM main.dq_resultados WHERE regla = 'E01'",
+    ],
+    ids=["falta un contrato en el mart", "una repetición sin contar", "falta la regla E01"],
+)
+def test_una_exclusion_sin_contar_detiene_el_build(build_sintetico, correr_dbt, tmp_path, dano):
+    warehouse = tmp_path / build_sintetico.warehouse.name
+    shutil.copy2(build_sintetico.warehouse, warehouse)
+    with duckdb.connect(str(warehouse)) as con:
+        con.execute(dano)
+    resultado = correr_dbt(
+        build_sintetico.raw, warehouse, "test", "--select", "exclusiones_contadas"
+    )
+    assert _estados(resultado) == {"exclusiones_contadas": "fail"}
+
+
+def test_una_tabla_vacia_no_rompe_la_calidad(correr_dbt, tmp_path):
+    """Un alcance pequeño puede no tener adiciones: 0 de 0 es 0 %, no un error."""
+    escribir_raw(tmp_path / "raw", {"contratos": [contrato(1)]})
+    warehouse = tmp_path / "radar.duckdb"
+    resultado = correr_dbt(tmp_path / "raw", warehouse)
+    assert resultado.success, _estados(resultado)
+    filas = _consultar(
+        warehouse,
+        "SELECT regla, registros, total, porcentaje FROM main.dq_resultados "
+        "WHERE tabla <> 'contratos' ORDER BY regla",
+    )
+    assert filas == [
+        (regla, 0, 0, 0) for regla in ("N03", "N04", "N06", "N08", "N09", "N12", "N13")
+    ]
+
+
+def test_make_calidad_imprime_la_tabla_en_markdown(build_sintetico, capsys):
+    assert calidad.main(["--base", str(build_sintetico.warehouse)]) == 0
+    salida = capsys.readouterr().out
+    assert "Foto del 2026-12-21" in salida
+    lineas = [linea for linea in salida.splitlines() if linea.startswith("| ")]
+    assert lineas[0] == "| Regla | Tabla | Problema | Tratamiento | Registros | De | % | Tope |"
+    assert len(lineas) == 1 + len(CONTEOS_DE_LA_MUESTRA)
+    (q01,) = (linea for linea in lineas if linea.startswith("| Q01 "))
+    assert q01.endswith("| Se marca | 1 | 23 | 4,35 | 1 % |")
+    (n01,) = (linea for linea in lineas if linea.startswith("| N01 "))
+    assert n01.endswith("| — |")
+
+
+def test_make_calidad_sin_base_dice_que_hacer(tmp_path, capsys):
+    assert calidad.main(["--base", str(tmp_path / "no_existe.duckdb")]) == 1
+    assert "corre make build" in capsys.readouterr().err

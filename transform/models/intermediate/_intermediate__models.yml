@@ -1,6 +1,7 @@
 version: 2
 
-# Intermedios: cruces y marcas que usan varios marts. Se guardan como vistas y no se publican.
+# Intermedios: cruces y marcas que usan varios marts. Son tablas, para calcularlos una sola vez, y
+# no se publican.
 models:
   - name: int_contratos__proceso
     description: >-
@@ -18,4 +19,32 @@ models:
         description: >-
           Cómo se encontró: «por aviso», «por proceso único», «ambiguo» (varios candidatos) o «sin
           proceso» (el portafolio no está en procesos).
+        data_tests: [not_null]
+
+  - name: int_contratos__calidad
+    description: >-
+      Grano: una fila por contrato, con las reglas Q01 a Q06. Verdadero quiere decir que el contrato
+      tiene el problema. Marca un dato por revisar antes de usarlo; no dice nada de la entidad ni
+      del proveedor.
+    columns:
+      - name: id_contrato
+        description: Contrato.
+        data_tests: [unique, not_null]
+      - name: q01
+        description: Termina antes de empezar.
+        data_tests: [not_null]
+      - name: q02
+        description: Valor cero o negativo.
+        data_tests: [not_null]
+      - name: q03
+        description: Sin fecha de firma en un estado que debería tenerla.
+        data_tests: [not_null]
+      - name: q04
+        description: Sin departamento o sin modalidad.
+        data_tests: [not_null]
+      - name: q05
+        description: Valor extremo, de $100 mil millones o más o sobre el percentil 99,9 de la foto.
+        data_tests: [not_null]
+      - name: q06
+        description: Proveedor sin un documento válido.
         data_tests: [not_null]

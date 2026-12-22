@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil extract build export pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil extract build calidad export pipeline clean
 
 # Si existe .env, uv lo carga (ahí va SOCRATA_APP_TOKEN); si no, se trabaja sin token.
 ENV_FILE := $(if $(wildcard .env),--env-file .env)
@@ -47,6 +47,9 @@ extract: ## Baja la foto de las cinco fuentes a data/raw/ (unos 40 minutos; con 
 build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
 	@mkdir -p $(DATOS)/warehouse
 	$(CARPETAS) uv run --locked dbt build --project-dir transform --profiles-dir transform
+
+calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
+	@$(CARPETAS) uv run --locked python -m radar.calidad
 
 export: ## Exporta los marts publicables a data/export/ (Parquet)
 	$(CARPETAS) uv run --locked python -m radar.export.parquet

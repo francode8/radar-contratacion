@@ -1,0 +1,88 @@
+-- Ningún registro se pierde sin que una regla lo cuente. Lo que trae la fuente es lo que queda en
+-- el staging más lo que una regla excluye, tabla por tabla; y los contratos del staging son los del
+-- mart más los que excluye E01, que no tienen mes de firma. Devuelve lo que no cuadra.
+{% set tablas = ['contratos', 'procesos', 'adiciones', 'modificaciones', 'proveedores'] %}
+
+with fotos as (
+    {% for tabla in tablas %}
+        select
+            '{{ tabla }}' as tabla,
+            fecha_extraccion,
+            count(*) as filas
+        from {{ source('secop', tabla) }}
+        group by fecha_extraccion
+        {% if not loop.last %}union all{% endif %}
+    {% endfor %}
+),
+
+-- Las filas de la foto más reciente de cada tabla.
+fuente as (
+    select
+        tabla,
+        arg_max(filas, fecha_extraccion) as filas
+    from fotos
+    group by tabla
+),
+
+staging as (
+    {% for tabla in tablas %}
+        select
+            '{{ tabla }}' as tabla,
+            count(*) as filas
+        from {{ ref('stg_secop__' ~ tabla) }}
+        {% if not loop.last %}union all{% endif %}
+    {% endfor %}
+),
+
+excluidas as (
+    select
+        tabla,
+        sum(registros) as filas
+    from {{ ref('dq_resultados') }}
+    where
+        tratamiento = 'Se excluye'
+        and regla <> 'E01'
+    group by tabla
+),
+
+mart as (
+    select coalesce(sum(contratos), 0) as filas
+    from {{ ref('mart_contratos_mensual') }}
+),
+
+sin_mes_de_firma as (
+    select sum(registros) as filas
+    from {{ ref('dq_resultados') }}
+    where regla = 'E01'
+),
+
+pasos as (
+    select
+        'fuente a staging, ' || staging.tabla as paso,
+        coalesce(fuente.filas, 0) as entran,
+        staging.filas as quedan,
+        coalesce(excluidas.filas, 0) as excluidas
+    from staging
+    left join fuente
+        on staging.tabla = fuente.tabla
+    left join excluidas
+        on staging.tabla = excluidas.tabla
+    union all
+    select
+        'staging a mart_contratos_mensual' as paso,
+        staging.filas as entran,
+        mart.filas as quedan,
+        sin_mes_de_firma.filas as excluidas
+    from staging
+    cross join mart
+    cross join sin_mes_de_firma
+    where staging.tabla = 'contratos'
+)
+
+select
+    paso,
+    entran,
+    quedan,
+    excluidas
+from pasos
+where entran is distinct from quedan + excluidas
