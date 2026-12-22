@@ -1,4 +1,4 @@
--- Reglas de calidad Q01 a Q06 (diseño técnico §10): una fila por contrato y una columna por regla,
+-- Reglas de calidad Q01 a Q06 (diseño técnico §9): una fila por contrato y una columna por regla,
 -- verdadera si el contrato tiene ese problema. Marcar no es borrar ni acusar: cada indicador
 -- decide después si usa el contrato, y dq_resultados los cuenta.
 with contratos as (

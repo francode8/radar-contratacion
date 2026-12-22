@@ -89,9 +89,10 @@ models:
               config: {severity: warn}
       - name: documento_proveedor
         description: >-
-          Documento del proveedor, sin puntos ni dígito de verificación. Nulo si no parece un
-          documento: la fuente trae ahí algunos nombres y correos. Es un dato personal cuando el
-          proveedor es una persona, y no sale del warehouse.
+          Documento del proveedor, sin signos ni dígito de verificación. Nulo si no parece un
+          documento: la fuente trae ahí algunos nombres, correos y fechas. Solo lleva letras si el
+          tipo no es cédula de ciudadanía ni NIT. Es un dato personal cuando el proveedor es una
+          persona, y no sale del warehouse.
       - name: codigo_proveedor
         description: Código del proveedor. Une con proveedores, salvo los que no están en el registro.
         data_tests:

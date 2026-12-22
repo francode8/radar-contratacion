@@ -75,41 +75,56 @@
     end
 {%- endmacro %}
 
-{#- Dígito de verificación de un NIT, como texto: cada uno de sus nueve dígitos por su peso,
-    módulo 11. Los residuos 0 y 1 dan 0 y 1; los demás, 11 menos el residuo. -#}
-{% macro digito_de_verificacion(nit) -%}
+{#- Dígito de verificación de un número de nueve o diez dígitos, como texto: cada dígito por su
+    peso (3 el último, 7 el penúltimo…), módulo 11. Los residuos 0 y 1 dan 0 y 1; los demás, 11
+    menos el residuo. -#}
+{% macro digito_de_verificacion(numero, digitos=9) -%}
+    {%- set pesos = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43] -%}
     {%- set suma = [] -%}
-    {%- for peso in [41, 37, 29, 23, 19, 17, 13, 7, 3] -%}
-        {%- set digito = "try_cast(substr(" ~ nit ~ ", " ~ loop.index ~ ", 1) as integer)" -%}
-        {%- do suma.append(peso ~ " * " ~ digito) -%}
+    {%- for posicion in range(1, digitos + 1) -%}
+        {%- set digito = "try_cast(substr(" ~ numero ~ ", " ~ posicion ~ ", 1) as integer)" -%}
+        {%- do suma.append(pesos[digitos - posicion] ~ " * " ~ digito) -%}
     {%- endfor -%}
     substr('01987654321', 1 + ({{ suma | join(' + ') }}) % 11, 1)
 {%- endmacro %}
 
-{#- Solo los dígitos de un NIT o una cédula, sin puntos ni dígito de verificación, para que la
-    misma empresa sea la misma con él y sin él. Se quita si va después de un guion. Pegado, solo
-    si son diez dígitos, empiezan por 8 o 9 y el último es de verdad el de verificación: las
-    cédulas de diez dígitos empiezan por 1 y no se tocan. -#}
+{#- Solo los dígitos de un NIT o una cédula, para que la misma empresa o persona quede escrita de
+    una sola forma. Se quitan los puntos, un signo suelto al final, el dígito de verificación que
+    va después de un guion, y las comas y los espacios entre grupos de hasta tres dígitos
+    («10,000,001»). Dos números más largos separados por una coma son dos documentos: no se pegan
+    y queda nulo. Ninguno pasa de 15 dígitos.
+    Un dígito de verificación pegado se quita si el último dígito de verdad lo es y el número no
+    puede ser otra cosa: un NIT de diez dígitos que empieza por 8 o 9, o una cédula de once que
+    empieza por 1. Las cédulas de diez empiezan por 1 y no se tocan. -#}
 {% macro nit(x) -%}
-    {%- set numero = "regexp_replace(replace(trim(" ~ x ~ "), '.', ''), '-[0-9]?$', '')" -%}
+    {%- set escrito = "regexp_replace(replace(" ~ sin_espacios_de_mas(x)
+        ~ ", '.', ''), '( ?- ?[0-9])?[^0-9A-Za-z]*$', '')" -%}
+    {%- set numero = "if(regexp_full_match(" ~ escrito
+        ~ ", '[0-9]{1,3}([, ]+[0-9]{1,3})+'), regexp_replace(" ~ escrito
+        ~ ", '[, ]+', '', 'g'), " ~ escrito ~ ")" -%}
     case
         when
             regexp_full_match({{ numero }}, '[89][0-9]{9}')
-            and substr({{ numero }}, 10) = {{ digito_de_verificacion(numero) }}
+            and substr({{ numero }}, 10) = {{ digito_de_verificacion(numero, 9) }}
             then substr({{ numero }}, 1, 9)
-        when regexp_full_match({{ numero }}, '[0-9]+') then {{ numero }}
+        when
+            regexp_full_match({{ numero }}, '1[0-9]{10}')
+            and substr({{ numero }}, 11) = {{ digito_de_verificacion(numero, 10) }}
+            then substr({{ numero }}, 1, 10)
+        when regexp_full_match({{ numero }}, '[0-9]{1,15}') then {{ numero }}
     end
 {%- endmacro %}
 
-{#- El documento del proveedor, o nulo si no lo parece: la fuente trae ahí nombres y correos. Vale
-    si solo tiene dígitos, puntos y guiones y su tipo no es «No Definido». Un pasaporte también
-    puede llevar letras. -#}
+{#- El documento del proveedor, o nulo si no lo parece: la fuente trae ahí nombres, correos y
+    fechas. Vale un número (macro nit) o, si el tipo no es cédula de ciudadanía ni NIT, letras y
+    números juntos con al menos cinco dígitos, como un pasaporte. -#}
 {% macro documento(tipo, x) -%}
     case
         when lower(trim({{ tipo }})) = 'no definido' then null
         when
-            lower(trim({{ tipo }})) = 'pasaporte'
-            and regexp_full_match(trim({{ x }}), '[A-Za-z0-9]*[0-9][A-Za-z0-9]*')
+            lower(trim({{ tipo }})) not in ('nit', 'cédula de ciudadanía')
+            and regexp_full_match(trim({{ x }}), '[0-9]*[A-Za-z][A-Za-z0-9]*')
+            and length(regexp_replace({{ x }}, '[^0-9]', '', 'g')) >= 5
             then upper(trim({{ x }}))
         else {{ nit(x) }}
     end

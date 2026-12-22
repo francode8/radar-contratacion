@@ -141,6 +141,30 @@ DOCUMENTOS = {
     ("Cédula de Ciudadanía", "persona1@ejemplo.test"): None,
     ("NIT", "No Definido"): None,
     ("No Definido", "900000001"): None,
+    # Con signos de más, el número se lee igual.
+    ("Cédula de Ciudadanía", "10,000,001"): "10000001",
+    ("Cédula de Ciudadanía", "10000001,"): "10000001",
+    ("Cédula de Ciudadanía", "10000001/"): "10000001",
+    ("Cédula de Ciudadanía", "1 0 0 0 0 0 0 1"): "10000001",
+    ("Otro", "900.000.001 - 2"): "900000001",
+    # Pero dos documentos en el mismo campo no se pegan, y una fecha no es un documento.
+    ("Cédula de Ciudadanía", "1000001, 1000002"): None,
+    ("Cédula de Ciudadanía", "1000001 1000002"): None,
+    ("NIT", "900.000.001-900.000.003"): None,
+    ("Cédula de Ciudadanía", "10,000,001 10,000,002"): None,
+    ("Cédula de Ciudadanía", "01/02/2024"): None,
+    ("Cédula de Ciudadanía", "1|0000001"): None,
+    # Una cédula tiene máximo diez dígitos. Con once, sobra el último solo si es el suyo.
+    ("Cédula de Ciudadanía", "10000000019"): "1000000001",
+    ("Cédula de Ciudadanía", "10000000018"): "10000000018",
+    ("Tarjeta de Identidad", "90000000016"): "90000000016",
+    # Un documento extranjero puede llevar letras. Una cédula y un NIT, no.
+    ("Otro", "abc123456x01"): "ABC123456X01",
+    ("Cédula de Extranjería", "E123456"): "E123456",
+    ("Otro", "AB1234"): None,
+    ("Cédula de Ciudadanía", "A1234567"): None,
+    ("NIT", "A90000001"): None,
+    ("NIT", "ABC 123456-1-123456 D.V. 12"): None,
 }
 
 
@@ -311,7 +335,7 @@ def test_nit_sin_digito_de_verificacion(formatos):
     """El mismo NIT, con y sin su dígito, es el mismo proveedor."""
     documentos = _documentos(formatos)
     con_y_sin_digito = [llave for llave, limpio in DOCUMENTOS.items() if limpio == "900000001"]
-    assert len(con_y_sin_digito) == 4
+    assert len(con_y_sin_digito) == 5
     assert {documentos[llave] for llave in con_y_sin_digito} == {"900000001"}
     assert documentos["Cédula de Ciudadanía", "10000001-4"] == "10000001"
     # Su último dígito no es el de verificación: no se toca.
@@ -332,7 +356,7 @@ def test_un_documento_que_no_lo_es_queda_nulo(formatos):
     """La fuente trae nombres y correos en ese campo: no deben pasar a las capas siguientes."""
     documentos = _documentos(formatos)
     assert documentos == DOCUMENTOS
-    assert sum(documento is None for documento in documentos.values()) == 5
+    assert sum(documento is None for documento in documentos.values()) == 15
 
 
 def test_el_estado_empieza_con_mayuscula(formatos):
