@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from muestra_sintetica import contrato, escribir_raw, proveedor
+from muestra_sintetica import adicion, contrato, escribir_raw, modificacion, proceso, proveedor
 
 SAS = "Sociedad por acciones simplificada"
 JURIDICA, NATURAL = "Persona jurídica", "Persona natural"
@@ -338,4 +338,197 @@ def test_una_modalidad_nueva_queda_sin_clasificar(build_sintetico):
         ("Régimen especial", 2),
         ("Sin clasificar", 1),
         ("Sin información", 1),
+    ]
+
+
+def _version(numero: int, del_contrato: int, aprobada: str, **cambios: str) -> dict[str, str]:
+    """Una modificación publicada. Las fechas van en UTC, como en la fuente."""
+    return modificacion(
+        numero, del_contrato, fecha_de_aprobacion=f"{aprobada}T15:00:00.000", **cambios
+    )
+
+
+@pytest.fixture(scope="module")
+def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
+    """Contratos que cambiaron, o no, después de firmarse. Devuelve una función que consulta."""
+    # El plazo de contrato() va del 5 de marzo al 4 de septiembre de 2025: 183 días.
+    prorrogado = {"fecha_de_fin_del_contrato": "2025-12-03T00:00:00.000"}
+    contratos = [
+        # El valor inicial, por cada método.
+        contrato(1),
+        contrato(2, valor_del_contrato="130"),
+        contrato(3, valor_del_contrato="80"),
+        # Dos contratos del mismo proceso, uno con cambios. Y sin precio, y sin proceso.
+        contrato(4),
+        contrato(5, proceso_de_compra="CO1.BDOS.2000004", urlproceso=""),
+        contrato(6),
+        contrato(7),
+        # Adiciones sin su detalle: una de valor, una que solo cierra el contrato y una sin tipo.
+        contrato(8, valor_del_contrato="150"),
+        contrato(9),
+        contrato(10, proceso_de_compra="CO1.BDOS.2999999"),
+        # Sin versiones, pero la fuente dice que le agregaron días.
+        contrato(11, dias_adicionados="15"),
+        # Dos prórrogas, de 30 y 60 días. La fuente dice 60, o 0.
+        contrato(20, **prorrogado, dias_adicionados="60"),
+        contrato(21, **prorrogado, dias_adicionados="0"),
+        # Terminó diez días antes.
+        contrato(22, fecha_de_fin_del_contrato="2025-08-25T00:00:00.000"),
+        # Plazos que no se pueden evaluar: sin inicio, de cero días y al revés.
+        contrato(23, fecha_de_inicio_del_contrato=None),
+        contrato(24, fecha_de_fin_del_contrato="2025-03-05T00:00:00.000"),
+        contrato(25, fecha_de_fin_del_contrato="2025-03-01T00:00:00.000"),
+        # El orden de las versiones, y un valor imposible en medio.
+        contrato(30),
+        contrato(31, valor_del_contrato="150"),
+    ]
+    sin_precio = {"precio_base": "0", "valor_total_adjudicacion": "0"}
+    procesos = [
+        proceso(1),
+        proceso(2, valor_total_adjudicacion="100", precio_base="90"),
+        proceso(3, precio_base="100"),
+        proceso(4),
+        proceso(6, **sin_precio),
+        proceso(8, precio_base="100"),
+        proceso(31, precio_base="90"),
+        *(proceso(numero) for numero in (9, 11, 20, 21, 22, 23, 24, 25, 30)),
+    ]
+    adiciones = [
+        adicion(80, del_contrato=8, tipo="Adicion en el valor"),
+        adicion(90, del_contrato=9, tipo="Conclusion"),
+        adicion(100, del_contrato=10, tipo="No definido"),
+        adicion(311, del_contrato=31, tipo="Adicion en el valor"),
+        # El identificador coincide, pero es de otro contrato.
+        adicion(313, del_contrato=30, tipo="Cesion"),
+    ]
+    fin = "fecha_fin_contrato"
+    modificaciones = [
+        *(_version(10 * numero, numero, "2025-04-01") for numero in (2, 3, 4, 6, 7, 22)),
+        *(
+            _version(10 * numero + orden, numero, f"2025-0{5 + orden}-01", **cambio)
+            for numero in (20, 21)
+            for orden, cambio in enumerate(
+                (
+                    {"dias_extendidos": "30", fin: "2025-10-04T05:00:00.000"},
+                    {"dias_extendidos": "60", fin: "2025-12-03T05:00:00.000"},
+                )
+            )
+        ),
+        # Los identificadores van al revés de la aprobación, y la cancelada no cuenta.
+        _version(302, 30, "2025-06-10", numero_version="2"),
+        _version(301, 30, "2025-07-10", numero_version="3"),
+        _version(300, 30, "2025-05-10", estado_modificacion="Cancelado"),
+        _version(311, 31, "2025-05-01", valor_modificacion="100"),
+        _version(312, 31, "2025-06-01", valor_modificacion="287977824202578611"),
+        _version(313, 31, "2025-07-01", valor_modificacion="150"),
+    ]
+    carpeta = tmp_path_factory.mktemp("modificados")
+    warehouse = carpeta / "radar.duckdb"
+    escribir_raw(
+        carpeta / "raw",
+        {
+            "contratos": contratos,
+            "procesos": procesos,
+            "adiciones": adiciones,
+            "modificaciones": modificaciones,
+        },
+    )
+    seleccion = ("--select", "+fct_modificaciones", "--indirect-selection", "cautious")
+    resultado = correr_dbt(carpeta / "raw", warehouse, "build", *seleccion)
+    assert resultado.success, resultado.exception
+    return lambda sql: _consultar(warehouse, sql)
+
+
+def _inicial(modificados: Callable, columnas: str, *numeros: int) -> dict[int, tuple]:
+    """Las ``columnas`` de ``int_contratos__inicial`` en esos contratos."""
+    filas = modificados(
+        f"SELECT right(id_contrato, 3)::int AS numero, {columnas} FROM main.int_contratos__inicial "
+        f"WHERE numero IN {(*numeros, 0)} ORDER BY numero"
+    )
+    return {numero: tuple(resto) for numero, *resto in filas}
+
+
+def test_valor_inicial(modificados):
+    columnas = "valor_inicial_estimado, metodo_valor_inicial, valor_adicionado"
+    assert _inicial(modificados, columnas, 1, 2, 3, 4, 5, 6, 7) == {
+        1: (15_000_000, "sin cambios", 0),
+        2: (100, "adjudicado", 30),
+        3: (100, "precio base", -20),
+        # Los otros dos contratos de su proceso también salieron de ese precio.
+        4: (None, None, None),
+        5: (15_000_000, "sin cambios", 0),
+        6: (None, None, None),
+        7: (None, None, None),
+    }
+
+
+def test_una_adicion_pendiente_no_se_da_por_inicial(modificados):
+    """El valor del contrato ya suele traer el cambio, aunque falte su detalle (N08)."""
+    columnas = "valor_inicial_estimado, metodo_valor_inicial, metodo_plazo_inicial"
+    assert _inicial(modificados, columnas, 8, 9, 10, 11) == {
+        8: (100, "precio base", None),
+        # Una conclusión solo cierra el contrato.
+        9: (15_000_000, "sin cambios", "sin cambios"),
+        10: (None, None, None),
+        11: (15_000_000, "precio base", None),
+    }
+
+
+def test_los_dias_adicionados_suman_todas_las_prorrogas(modificados):
+    """La fuente solo trae los de la última modificación, o ninguno."""
+    columnas = "plazo_inicial_dias, metodo_plazo_inicial, dias_adicionados, n_modificaciones"
+    assert _inicial(modificados, columnas, 1, 20, 21, 22) == {
+        1: (183, "sin cambios", 0, 0),
+        20: (183, "primera versión", 90, 2),
+        21: (183, "primera versión", 90, 2),
+        22: (183, "primera versión", -10, 1),
+    }
+
+
+def test_plazo_inicial_no_evaluable(modificados):
+    """Sin inicio, o con cero días o menos, no hay con qué comparar una prórroga."""
+    columnas = "plazo_inicial_dias, metodo_plazo_inicial, dias_adicionados"
+    assert _inicial(modificados, columnas, 8, 23, 24, 25) == {
+        # Aquí tampoco se sabe cuándo terminaba.
+        8: (None, None, None),
+        23: (None, None, 0),
+        24: (None, None, 0),
+        25: (None, None, 0),
+    }
+
+
+def test_solo_entran_las_publicadas_y_en_orden_de_aprobacion(modificados):
+    assert modificados(
+        "SELECT right(identificador_modificacion, 3), orden, fecha_aprobacion_key, "
+        "fecha_aprobacion FROM main.fct_modificaciones WHERE id_contrato LIKE '%030' ORDER BY orden"
+    ) == [("302", 1, 20250610, date(2025, 6, 10)), ("301", 2, 20250710, date(2025, 7, 10))]
+
+
+def test_un_valor_imposible_queda_nulo_y_marcado(modificados):
+    """La versión siguiente se compara con la última que sí trae un valor."""
+    assert modificados(
+        "SELECT orden, tipo, valor_anterior, valor_version, cambio_valor, valor_imposible "
+        "FROM main.fct_modificaciones WHERE id_contrato LIKE '%031' ORDER BY orden"
+    ) == [
+        (1, "Adicion en el valor", 90, 100, 10, False),
+        (2, None, 100, None, None, True),
+        (3, None, 100, 150, 50, False),
+    ]
+
+
+def test_fct_modificaciones_tiene_sus_columnas_y_tipos(build_sintetico):
+    columnas = _consultar(build_sintetico.warehouse, "DESCRIBE main.fct_modificaciones")
+    assert [(nombre, tipo) for nombre, tipo, *_ in columnas] == [
+        ("identificador_modificacion", "VARCHAR"),
+        ("id_contrato", "VARCHAR"),
+        ("fecha_aprobacion_key", "INTEGER"),
+        ("fecha_aprobacion", "DATE"),
+        ("orden", "INTEGER"),
+        ("tipo", "VARCHAR"),
+        ("valor_version", "DECIMAL(18,2)"),
+        ("valor_anterior", "DECIMAL(18,2)"),
+        ("cambio_valor", "DECIMAL(18,2)"),
+        ("valor_imposible", "BOOLEAN"),
+        ("dias_extendidos", "INTEGER"),
+        ("fecha_fin_version", "DATE"),
     ]

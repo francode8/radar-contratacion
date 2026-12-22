@@ -67,7 +67,7 @@ procesos as (
 modificaciones as (
     select
         estado_modificacion is distinct from 'Publicado' and fecha_de_aprobacion is not null as n06,
-        valor_modificacion >= 10000000000000000 as n09
+        {{ valor_imposible('valor_modificacion') }} as n09
     from {{ ref('stg_secop__modificaciones') }}
 ),
 

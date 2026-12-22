@@ -155,3 +155,47 @@ models:
       - name: protegido
         description: Verdadero si su nombre no se muestra.
         data_tests: [not_null]
+
+  - name: fct_modificaciones
+    description: >-
+      Grano: una fila por modificación publicada de un contrato. Las canceladas, las rechazadas y las
+      que están en trámite no entran: las cuenta la regla E02.
+    columns:
+      - name: identificador_modificacion
+        description: Modificación, en SECOP II.
+        data_tests: [unique, not_null]
+      - name: id_contrato
+        description: Contrato modificado.
+        data_tests: [not_null]
+      - name: fecha_aprobacion_key
+        description: Día en que se aprobó, en dim_fecha.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_aprobacion
+        description: Día en que se aprobó, en hora de Colombia.
+        data_tests: [not_null]
+      - name: orden
+        description: 1 en la primera que se aprobó, 2 en la siguiente…
+        data_tests: [not_null]
+      - name: tipo
+        description: >-
+          Qué cambió, según la fuente: una suspensión, una cesión, una adición en el valor… Nulo si no
+          lo dice.
+      - name: valor_version
+        description: Valor total del contrato en esta versión, en pesos corrientes.
+      - name: valor_anterior
+        description: >-
+          El de la última versión con valor. En la primera, el valor inicial estimado; nulo si no se
+          pudo estimar.
+      - name: cambio_valor
+        description: valor_version menos valor_anterior.
+      - name: valor_imposible
+        description: >-
+          Verdadero si la fuente trae 10.000 billones de pesos o más (N09). Su valor queda nulo.
+        data_tests: [not_null]
+      - name: dias_extendidos
+        description: Días que esta modificación agregó al plazo.
+      - name: fecha_fin_version
+        description: Cuándo termina el contrato según esta versión.

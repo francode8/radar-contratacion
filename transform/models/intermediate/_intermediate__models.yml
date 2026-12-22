@@ -45,6 +45,66 @@ models:
       - name: nombre
         description: Nombre del proveedor, como en el staging. Es un dato personal.
 
+  - name: int_modificaciones__publicadas
+    description: >-
+      Grano: una fila por modificación publicada de un contrato, numeradas por fecha de aprobación.
+    columns:
+      - name: identificador_modificacion
+        description: Modificación.
+        data_tests: [unique, not_null]
+      - name: id_contrato
+        description: Contrato modificado.
+        data_tests: [not_null]
+      - name: orden
+        description: 1 en la primera que se aprobó, 2 en la siguiente…
+        data_tests: [not_null]
+      - name: fecha_de_aprobacion
+        description: Cuándo se aprobó, en hora de Colombia. Es la que pone el orden.
+        data_tests: [not_null]
+      - name: valor_imposible
+        description: Verdadero si la fuente trae un valor de 10.000 billones de pesos o más (N09).
+      - name: valor_version
+        description: Valor total del contrato en esta versión; nulo si es imposible.
+
+  - name: int_contratos__inicial
+    description: >-
+      Grano: una fila por contrato, con el valor y el plazo que tenía al firmarse y lo que cambiaron
+      después. Son estimaciones: cada una dice con qué método se obtuvo, y si no se puede queda nula.
+    columns:
+      - name: id_contrato
+        description: Contrato.
+        data_tests: [unique, not_null]
+      - name: valor_inicial_estimado
+        description: Valor al firmarse, en pesos corrientes.
+      - name: metodo_valor_inicial
+        description: >-
+          «sin cambios»: no hay versiones, días adicionados ni adiciones pendientes, y es el valor
+          actual. «adjudicado» o «precio base»: el del proceso, si solo tiene este contrato. Nulo si no
+          se puede estimar.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [sin cambios, adjudicado, precio base]
+      - name: valor_adicionado
+        description: Valor actual menos el inicial. Negativo si el contrato bajó.
+      - name: plazo_inicial_dias
+        description: Días entre el inicio y el fin que tenía al firmarse. Nulo si da cero o menos.
+      - name: metodo_plazo_inicial
+        description: >-
+          «sin cambios», como en el valor. «primera versión»: el fin de la primera modificación menos
+          los días que ella agregó. Nulo si no hay plazo.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [sin cambios, primera versión]
+      - name: dias_adicionados
+        description: >-
+          Fin actual menos fin inicial, en días. No es el de la fuente, que solo trae los de la última
+          modificación. Nulo si no se sabe cuándo terminaba al firmarse.
+      - name: n_modificaciones
+        description: Modificaciones publicadas.
+        data_tests: [not_null]
+
   - name: int_contratos__calidad
     description: >-
       Grano: una fila por contrato, con las reglas Q01 a Q06. Verdadero quiere decir que el contrato
