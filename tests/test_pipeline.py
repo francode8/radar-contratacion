@@ -146,8 +146,28 @@ def test_build_sintetico_no_lee_env(tmp_path):
 
 
 @necesita_make
+def test_make_docs_arma_la_pagina_y_la_revisa(tmp_path):
+    """Los dos pasos leen la sal de ``.env``: uno para abrir la base y el otro para buscarla."""
+    shutil.copy2(RAIZ / "Makefile", tmp_path)
+    (tmp_path / ".env").touch()
+    # El repositorio tiene una carpeta docs/: make no debe creer que ya está hecho.
+    (tmp_path / "docs").mkdir()
+    plan = _plan_de_make("docs", "ANIO=2024", carpeta=tmp_path)
+    armar, revisar = (linea for linea in plan if "uv run --locked --env-file .env " in linea)
+    assert "RADAR_WAREHOUSE=data/prueba/warehouse/radar.duckdb" in armar
+    assert "dbt docs generate --static --project-dir transform " in armar
+    assert "python -m radar.documentacion" in revisar
+    assert revisar.endswith("--destino data/prueba/docs/index.html")
+
+
+@necesita_make
 @pytest.mark.parametrize("rechazado", [False, True], ids=["sin build", "último build fallido"])
-def test_make_export_exige_el_ultimo_build_aprobado(tmp_path, rechazado):
+@pytest.mark.parametrize(
+    ("publica", "publicado"),
+    [("export", "export/mart_contratos_mensual.parquet"), ("docs", "docs/index.html")],
+    ids=["export", "docs"],
+)
+def test_no_se_publica_sin_el_ultimo_build_aprobado(tmp_path, publica, publicado, rechazado):
     shutil.copy2(RAIZ / "Makefile", tmp_path)
     uv = tmp_path / "uv"
     uv.write_text('#!/bin/sh\necho "$@" >> llamadas\nexit "$CODIGO"\n', encoding="utf-8")
@@ -172,11 +192,11 @@ def test_make_export_exige_el_ultimo_build_aprobado(tmp_path, rechazado):
         assert correr("build", codigo=1).returncode != 0
         assert "dbt build" in llamadas.read_text(encoding="utf-8").splitlines()[-1]
 
-    anterior = tmp_path / "data" / "export" / "mart_contratos_mensual.parquet"
+    anterior = tmp_path / "data" / publicado
     anterior.parent.mkdir(parents=True, exist_ok=True)
     anterior.write_bytes(b"anterior")
     antes = llamadas.read_bytes()
-    resultado = correr("export")
+    resultado = correr(publica)
     assert resultado.returncode != 0
     assert "el último make build no terminó bien o no se ha corrido" in resultado.stderr.lower()
     assert llamadas.read_bytes() == antes

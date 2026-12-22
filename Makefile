@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad export pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad export docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -11,9 +11,15 @@ ENV_FILE := $(if $(wildcard .env),--env-file .env)
 # lee la fecha más reciente, y una prueba en la misma carpeta taparía la foto completa.
 ANIO ?=
 DATOS := $(if $(ANIO),data/prueba,data)
-# make build deja esta marca solo si dbt termina bien, y make export la exige: así no se publica un
-# mart que las pruebas rechazaron.
+# make build deja esta marca solo si dbt termina bien, y make export y make docs la exigen: así no
+# se publica nada que las pruebas rechazaron.
 APROBADO := $(DATOS)/warehouse/build_aprobado
+define EXIGE_BUILD
+@test -f $(APROBADO) || { \
+	echo "Error: el último make build no terminó bien o no se ha corrido." >&2; \
+	exit 1; \
+}
+endef
 CARPETAS := $(if $(ANIO),RADAR_RAW=$(DATOS)/raw RADAR_WAREHOUSE=$(DATOS)/warehouse/radar.duckdb RADAR_EXPORT=$(DATOS)/export)
 
 help: ## Muestra esta ayuda
@@ -75,11 +81,13 @@ calidad: ## Muestra cuántos registros toca cada regla de calidad (después de b
 	@$(CARPETAS) uv run --locked python -m radar.calidad
 
 export: ## Exporta los marts publicables a data/export/ (Parquet)
-	@test -f $(APROBADO) || { \
-		echo "Error: el último make build no terminó bien o no se ha corrido." >&2; \
-		exit 1; \
-	}
+	$(EXIGE_BUILD)
 	$(CARPETAS) uv run --locked python -m radar.export.parquet
+
+docs: ## Arma la documentación de dbt en data/docs/index.html (después de build)
+	$(EXIGE_BUILD)
+	$(CARPETAS) uv run --locked $(ENV_FILE) dbt docs generate --static --project-dir transform --profiles-dir transform
+	uv run --locked $(ENV_FILE) python -m radar.documentacion --destino $(DATOS)/docs/index.html
 
 # La sal se mira primero: si falta, se sabe antes de los 40 minutos de descarga.
 # Un paso por línea: si uno falla, make no corre los siguientes (también con make -j).

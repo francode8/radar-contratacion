@@ -7,6 +7,7 @@ no lleven datos personales y corran sin internet.
 import copy
 import csv
 import io
+import os
 import re
 import socket
 from collections.abc import Callable, Iterable
@@ -456,7 +457,8 @@ def correr_dbt(tmp_path_factory) -> Callable[..., object]:
     ):
         if warehouse:
             Path(warehouse).parent.mkdir(parents=True, exist_ok=True)
-        proyecto = str(RAIZ / "transform")
+        # Relativa, como en el Makefile: la completa quedaría escrita en la documentación.
+        proyecto = os.path.relpath(RAIZ / "transform")
         with pytest.MonkeyPatch.context() as entorno:
             _cortar_internet(entorno)
             entorno.setenv("RADAR_RAW", str(raw))
