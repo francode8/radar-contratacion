@@ -118,7 +118,7 @@ git switch main && git pull
 | F2 | Corte vertical: un hilo de punta a punta hasta Power BI | `feat/f2-corte-vertical` | v0.1.0 | 2 |
 | F3 | Extracción robusta de las 5 fuentes | `feat/f3-extraccion` | — | 3 |
 | F4 | Staging y calidad de datos | `feat/f4-staging-y-calidad` | v0.2.0 | 4 |
-| F5 | Modelo en estrella | `feat/f5-dimensiones` · `feat/f5-hechos` | v0.3.0 | 5 |
+| F5 | Modelo en estrella | `feat/f5-modelo-en-estrella` | v0.3.0 | 5 |
 | F6 | Actualización semanal automática | `ci/f6-actualizacion-semanal` | v0.4.0 | 5–6 |
 | F7 | Indicadores | `feat/f7-indicadores` | — | 6 |
 | F8 | Reglas, puntaje y validación de alertas | `feat/f8-reglas` · `docs/f8-validacion` | v0.5.0 | 7 |
@@ -240,9 +240,10 @@ Dos decisiones de orden que vale la pena entender:
 
 - [ ] Escribir el grano de cada tabla en su `.yml` **antes** del SQL.
 - [ ] Dimensiones: `dim_entidad`, `dim_proveedor` (seudonimizada), `dim_fecha` (festivos, día hábil, cierre de vigencia, Ley de Garantías), `dim_modalidad`, `dim_categoria`.
-- [ ] Intermedios: `int_modificaciones_por_contrato` (adiciones en valor, días, suspensiones, cesiones) e `int_procesos_por_contrato` (oferentes, fechas).
+- [ ] Intermedios: `int_contratos__proveedor` (quién es y si muestra su nombre), `int_modificaciones__publicadas` (qué versiones valen y en qué orden) e `int_contratos__inicial` (cuánto valía y duraba al firmarse).
 - [ ] Hechos: `fct_contratos` y `fct_modificaciones`.
 - [ ] Claves sustitutas, miembro desconocido (-1) e integridad referencial probada.
+- [ ] La sal de los seudónimos, fuera de todo archivo que se publique → ADR-005.
 - [ ] Conciliación de totales staging ↔ marts.
 - [ ] Descripciones en dbt y sitio de documentación.
 
@@ -258,13 +259,13 @@ Dos decisiones de orden que vale la pena entender:
 **Objetivo:** el sistema se actualiza solo y avisa si algo falla.
 
 - [ ] Workflow `actualizacion_semanal.yml`: lunes 11:00 UTC y ejecución manual.
-- [ ] *Secrets* en GitHub y caché de dependencias.
+- [ ] *Secrets* en GitHub (el token y la sal, la misma del `.env`) y caché de dependencias.
 - [ ] Puerta de calidad: si falla una prueba que detiene, no se publica nada.
 - [ ] Exportar marts a Parquet y publicar un release fechado marcado como *latest*.
 - [ ] Novedades de la semana: comparar con el release anterior (contratos nuevos, adiciones nuevas, cambios de estado).
 - [ ] Resumen en la página del job e insignia de estado en el README.
 - [ ] Mecanismo *keepalive* contra la regla de 60 días sin actividad.
-- [ ] Workflow `docs.yml`: documentación de dbt en GitHub Pages.
+- [ ] Workflow `docs.yml`: la página de `make docs` en GitHub Pages.
 
 **Entregables:** dos corridas automáticas exitosas seguidas.
 **Terminado cuando:** sin tocar nada, el lunes aparece un release nuevo con datos frescos.

@@ -177,7 +177,9 @@ radar-contratacion/
 ├── src/radar/
 │   ├── extract/                 # cliente Socrata, extracción por dataset, manifiesto
 │   ├── semillas/                # genera el seed de nombres UNSPSC
+│   ├── sal.py                   # la sal de los seudónimos, para dbt
 │   ├── calidad.py               # imprime dq_resultados
+│   ├── documentacion.py         # revisa la página de dbt antes de publicarla
 │   └── export/                  # marts → Parquet, resultados de calidad
 ├── transform/                   # proyecto dbt
 │   ├── models/
@@ -199,7 +201,7 @@ radar-contratacion/
     ├── pull_request_template.md
     └── ISSUE_TEMPLATE/
 
-data/  ← ignorado por Git: raw/ · warehouse/radar.duckdb · export/
+data/  ← ignorado por Git: raw/ · warehouse/radar.duckdb · export/ · docs/
 ```
 
 ---
@@ -245,43 +247,46 @@ Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar
 | Capa | Prefijo | Qué hace | Se materializa como |
 |---|---|---|---|
 | staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, relleno (`"No Definido"`, `"No Provisto"`, `"Sin Descripción"`) → NULL, espacios, NIT normalizado. Solo quita los proveedores repetidos, y los cuenta | vista |
-| intermediate | `int_*` | Une cada contrato con su proceso, marca sus problemas de calidad (Q01–Q06) y, desde la F5, resume sus modificaciones | tabla |
+| intermediate | `int_*` | Resuelve una pregunta sobre cada contrato: de qué proceso salió, qué problemas de calidad trae, quién es su proveedor y si puede mostrar su nombre, qué modificaciones valen, y cuánto valía y duraba al firmarse. No se publica | tabla |
 | marts | `dim_*`, `fct_*`, `ind_*`, `mart_*`, `dq_resultados` | Estrella, indicadores, alertas y conteos de calidad, listos para BI | tabla |
 
-Convenciones: nombres en `snake_case` y en español; claves sustitutas `*_key`; fechas `fecha_*`; montos `valor_*` en pesos corrientes y `valor_*_constante` en pesos de un año base.
+Convenciones: nombres en `snake_case` y en español; claves `*_key`; fechas `fecha_*`; montos `valor_*` en pesos corrientes y `valor_*_constante` en pesos de un año base.
 
 ### El grano de cada tabla
 
 Es la decisión más importante del modelo: dice qué representa una fila.
 
-| Tabla | Una fila es… | Clave |
-|---|---|---|
-| `fct_contratos` | un contrato | `id_contrato` |
-| `fct_modificaciones` | una modificación publicada de un contrato | `identificador_modificacion` |
-| `fct_alertas` | una regla activada en un contrato | contrato + regla |
-| `dim_entidad` | una entidad compradora | `nit_entidad` + `codigo_entidad` |
-| `dim_proveedor` | un proveedor (tipo y número de documento normalizados) | documento normalizado, seudonimizado si es persona natural |
-| `dim_fecha` | un día del calendario (2015–2027) | fecha |
-| `dim_modalidad` | una modalidad tal como aparece en la fuente, con su grupo | modalidad |
-| `dim_categoria` | una clase UNSPSC, con su familia y su grupo | código de clase |
-| `dim_regla` | una versión de una regla de alerta | regla + versión |
+| Tabla | Una fila es… | Clave | Filas |
+|---|---|---|---:|
+| `fct_contratos` | un contrato, también si no se ha firmado | `id_contrato` | 193.681 |
+| `fct_modificaciones` | una modificación publicada de un contrato | `identificador_modificacion` | 136.305 |
+| `dim_entidad` | una entidad compradora: su NIT y su código | `entidad_key` | 149 |
+| `dim_proveedor` | un proveedor: su documento o, si no trae uno válido, su código | `proveedor_key` | 51.455 |
+| `dim_fecha` | un día del calendario, de 2015 a 2027 | `fecha_key` | 4.750 |
+| `dim_modalidad` | una modalidad tal como aparece en la fuente, con su grupo | `modalidad_key` | 14 |
+| `dim_categoria` | una clase UNSPSC, con su familia y su grupo | `categoria_key` | 1.092 |
+| `fct_alertas` (F8) | una regla activada en un contrato | contrato + regla | |
+| `dim_regla` (F8) | una versión de una regla de alerta | regla + versión | |
+
+Son las filas de la foto del 22-dic-2026. Las de cada dimensión incluyen la de «Sin información», y las de `dim_fecha`, dos que no son un día.
 
 ### Diagrama
 
 ```mermaid
 erDiagram
     dim_entidad ||--o{ fct_contratos : "contrata"
-    dim_proveedor ||--o{ fct_contratos : "es adjudicatario"
+    dim_proveedor ||--o{ fct_contratos : "es contratista"
     dim_modalidad ||--o{ fct_contratos : "clasifica"
     dim_categoria ||--o{ fct_contratos : "clasifica"
     dim_fecha ||--o{ fct_contratos : "firma (activa), inicio y fin (inactivas)"
     fct_contratos ||--o{ fct_modificaciones : "tiene"
-    fct_contratos ||--o{ fct_alertas : "activa"
-    dim_regla ||--o{ fct_alertas : "define"
+    dim_fecha ||--o{ fct_modificaciones : "aprobación (inactiva)"
+    fct_contratos ||--o{ fct_alertas : "activa (F8)"
+    dim_regla ||--o{ fct_alertas : "define (F8)"
 
     fct_contratos {
-        string contrato_key PK
-        string id_contrato
+        string id_contrato PK
+        string url_proceso
         string entidad_key FK
         string proveedor_key FK
         string modalidad_key FK
@@ -289,28 +294,120 @@ erDiagram
         int fecha_firma_key FK
         int fecha_inicio_key FK
         int fecha_fin_key FK
+        string estado_contrato
+        string tipo_de_contrato
+        bool es_prestacion_servicios
         decimal valor_contrato
         decimal valor_inicial_estimado
+        string metodo_valor_inicial
         decimal valor_adicionado
-        int dias_adicionados
         decimal valor_pagado
+        int plazo_inicial_dias
+        string metodo_plazo_inicial
+        int dias_adicionados
+        int n_modificaciones
         int n_oferentes
-        bool es_prestacion_servicios
-        int puntaje_alerta
-        string prioridad
+    }
+    fct_modificaciones {
+        string identificador_modificacion PK
+        string id_contrato FK
+        int fecha_aprobacion_key FK
+        int orden
+        string tipo
+        decimal valor_version
+        decimal valor_anterior
+        decimal cambio_valor
+        int dias_extendidos
+        date fecha_fin_version
+    }
+    dim_entidad {
+        string entidad_key PK
+        string nit_entidad
+        string codigo_entidad
+        string nombre_entidad
+        string departamento
+        string orden
+    }
+    dim_proveedor {
+        string proveedor_key PK
+        string proveedor_nombre_publico
+        string tipo_proveedor
+        bool protegido
+    }
+    dim_modalidad {
+        string modalidad_key PK
+        string modalidad
+        string grupo_modalidad
+    }
+    dim_categoria {
+        string categoria_key PK
+        string clase
+        string nombre_clase
+        string nombre_familia
+        string nombre_grupo
+    }
+    dim_fecha {
+        int fecha_key PK
+        date fecha
+        bool es_festivo
+        bool es_dia_habil
+        bool es_cierre_vigencia
+        bool ley_garantias_directa
     }
 ```
 
+Los hechos también traen sus fechas como fecha, y no solo como clave. La lista completa de columnas, con su descripción, está en [`_core__models.yml`](../transform/models/marts/core/_core__models.yml) y en la página que arma `make docs`.
+
+### Cómo rastrear un número hasta la fuente
+
+El mart mensual dice que en marzo de 2025 se firmaron 8 contratos de «Licitación pública Obra Publica» por $330.297.462.877,32. Para ver de dónde sale, abre `data/warehouse/radar.duckdb` con cualquier cliente de DuckDB, desde la carpeta del proyecto:
+
+```sql
+-- 1. Los contratos que suma ese número, en la estrella.
+select id_contrato, valor_contrato, url_proceso
+from fct_contratos
+inner join dim_modalidad using (modalidad_key)
+inner join dim_fecha on fecha_firma_key = fecha_key
+where anio = 2025 and mes = 3 and modalidad = 'Licitación pública Obra Publica';
+
+-- 2. Uno de ellos, tal como lo respondió la API. Allí todo es texto.
+select id_contrato, fecha_de_firma, valor_del_contrato, ultima_actualizacion
+from read_parquet('data/raw/contratos/fecha_extraccion=2026-12-22/contratos.parquet')
+where id_contrato = 'CO1.PCCNTR.…';
+```
+
+El `_manifiesto.json` de esa misma carpeta dice de qué versión de la fuente salió el archivo y con cuántas filas. `url_proceso` abre el proceso en SECOP II.
+
+No hace falta revisar uno por uno. En cada corrida, estas pruebas detienen el build si algo no vuelve a la fuente:
+
+- `fct_contratos_vuelve_a_la_fuente` y `fct_modificaciones_vuelve_a_la_fuente`: cada fila de la estrella dice lo mismo que el staging, y no falta ni sobra ninguna.
+- `mart_contratos_mensual_concilia_con_staging` y `mart_contratos_mensual_sale_de_la_estrella`: el mart mensual da lo mismo por los dos caminos, grupo por grupo.
+- `exclusiones_contadas`: el staging tiene las filas de la fuente, menos las que cuenta una regla.
+
+Un paso antes, `make extract` compara cada consulta con el conteo de la API.
+
 ### Decisiones de modelado
 
-- **Fechas con rol.** Un contrato tiene fecha de firma, de inicio y de fin. En Power BI la relación activa es la de firma; inicio y fin quedan inactivas y se usan con `USERELATIONSHIP`.
-- **Historial.** Dimensiones tipo 1 (se sobrescriben). El historial de cambios de los contratos no se guarda con SCD tipo 2: cada semana se compara con el release anterior y se generan las **novedades de la semana** (contratos nuevos, adiciones nuevas, cambios de estado, alertas nuevas).
-- **Miembro desconocido.** Las claves faltantes apuntan a una fila `-1 / "Sin información"` en cada dimensión, para no perder hechos al relacionar.
-- **Valor inicial.** `valor_del_contrato` ya incluye las adiciones, y `valor_modificacion` es el valor total del contrato en cada versión ([perfilamiento](perfilamiento.md) §5). Por eso `valor_adicionado = valor_del_contrato − valor_inicial_estimado`, y no la suma de las modificaciones. Cómo estimar el valor inicial se decide en la F5. Los candidatos que midió la F1 son el valor adjudicado (solo lo traen los procesos competitivos adjudicados) y el precio base (igual al valor del contrato en 13.792 de 32.475 pares). En la validación con SECOP II, el precio base fue el valor inicial en los procesos de un solo contrato, y la suma de los lotes en los de varios ([perfilamiento](perfilamiento.md) §5).
-- **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones y modificaciones que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se convierten hasta verificar su zona horaria.
+- **Claves.** Cada dimensión lleva una clave sustituta: un hash de su clave natural o, en `dim_fecha`, el día como número (`20261222`). No cambia de un build a otro, y así se puede comparar una semana con la anterior. Los hechos no la necesitan: `id_contrato` e `identificador_modificacion` ya son únicos, estables y públicos.
+- **Miembro desconocido.** Lo que falta apunta a la fila `-1`, «Sin información», para no perder hechos al relacionar. `dim_fecha` tiene además la `-2`, «Fuera del calendario»: hoy van ahí 289 contratos que terminan después de 2027 y uno que empieza en 2007 ([calidad](calidad_datos.md), N15). El contrato conserva su fecha real. El calendario no se amplía más allá de los festivos que se conocen; si N15 pasa del 1 %, el build se detiene.
+- **Fechas con rol.** Un contrato tiene fecha de firma, de inicio y de fin. En Power BI la relación activa es la de firma; las demás quedan inactivas y se usan con `USERELATIONSHIP` ([guía](../powerbi/README.md)).
+- **Historial.** Dimensiones tipo 1 (se sobrescriben): si un proveedor cambia de nombre, queda el de su contrato firmado más reciente. Cuando lo que cambia es una entidad, `entidades_sin_cambios` avisa. El historial de los contratos no se guarda con SCD tipo 2: cada semana se compara con el release anterior y se generan las **novedades de la semana** (contratos nuevos, adiciones nuevas, cambios de estado, alertas nuevas).
+- **Proveedores.** El mismo proveedor aparece con nombres escritos distinto, y a veces con cédula y con NIT. Lo identifica su documento normalizado, sin el tipo. Quién muestra su nombre lo decide el [ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md).
+- **Valor inicial.** La fuente no lo trae: `valor_del_contrato` ya incluye las adiciones, y `valor_modificacion` es el valor total en cada versión ([perfilamiento](perfilamiento.md) §5). `int_contratos__inicial` lo estima y dice cómo:
+
+  | `metodo_valor_inicial` | Cuándo | Contratos |
+  |---|---|---:|
+  | `sin cambios` | No tiene modificaciones publicadas, días adicionados ni adiciones pendientes: es el valor actual | 100.603 |
+  | `adjudicado` | Su proceso tiene un solo contrato y trae el valor adjudicado | 7.062 |
+  | `precio base` | Su proceso tiene un solo contrato y solo trae el precio base | 53.087 |
+  | nulo | No se puede estimar; casi siempre, porque el proceso tiene varios contratos (N16) | 32.929 |
+
+  En los contratos sin cambios, donde el valor inicial se conoce, el adjudicado acierta en el 99 % y el precio base en el 98 %. `valor_adicionado` es `valor_contrato` menos `valor_inicial_estimado`, nunca la suma de las modificaciones.
+- **Plazo inicial.** Va del inicio al fin que tenía el contrato al firmarse: el de su primera versión publicada, menos los días que esa versión agregó. Se conoce en 185.992 contratos (96 %); el resto queda nulo (N17). `dias_adicionados` es el fin actual menos el inicial. No es la columna de la fuente que se llama igual: esa solo trae los días de la última modificación, y en 10.126 contratos dice cero aunque el fin se corrió.
+- **Modificaciones válidas.** `fct_modificaciones` trae solo las publicadas. Las otras 22.117 están canceladas, rechazadas o en trámite, y las cuenta la regla E02 ([calidad](calidad_datos.md)). La fecha de aprobación no sirve para separarlas: 18.605 de ellas la traen (N06).
+- **Oferentes.** `n_oferentes` queda nulo cuando la fuente dice cero en una modalidad sin competencia: ahí el cero no significa que nadie se presentó.
 - **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si ninguno lo comparte y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la foto completa de la F4, 41 de 193.681 contratos quedan sin proceso y ninguno queda ambiguo ([calidad](calidad_datos.md), N07).
-- **Modificaciones válidas.** `fct_modificaciones` usa solo las publicadas: 18.605 modificaciones canceladas, rechazadas o en trámite también traen fecha de aprobación ([calidad](calidad_datos.md), N06).
-- **Proveedores.** El mismo proveedor aparece con nombres escritos distinto. La identidad se basa en el documento normalizado (por ejemplo, el NIT con y sin dígito de verificación es el mismo proveedor), no en el nombre.
+- **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones y modificaciones que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se convierten hasta verificar su zona horaria.
 
 ---
 
@@ -326,8 +423,8 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 | I04 | Competencia | Promedio de oferentes y % de procesos con un solo oferente | entidad × año × modalidad | Solo modalidades competitivas |
 | I05 | Concentración top-k | Participación del mayor proveedor y de los 5 mayores en el valor | entidad × año | Con pocos contratos la concentración es alta por construcción: exigir un mínimo de contratos |
 | I06 | HHI | Σ (participación de cada proveedor, en %)², de 0 a 10.000 | entidad × año | Calcular con y sin prestación de servicios. Guía de lectura, no norma: < 1.500 baja, 1.500–2.500 moderada, > 2.500 alta |
-| I07 | Adiciones en valor | % de contratos con adición; Σ adiciones ÷ Σ valor inicial | entidad × año | Depende de la validación del valor inicial (§7) |
-| I08 | Extensiones de plazo | % de contratos con días adicionados; días adicionados ÷ duración inicial | entidad × año | 13,6% de los contratos del Atlántico tienen días adicionados † |
+| I07 | Adiciones en valor | % de contratos con adición; Σ adiciones ÷ Σ valor inicial | entidad × año | El valor inicial es una estimación y falta en el 17% de los contratos (§7): decir siempre sobre cuántos se calcula |
+| I08 | Extensiones de plazo | % de contratos con días adicionados; días adicionados ÷ plazo inicial | entidad × año | Usar los días de `fct_contratos`, no los de la fuente (§7): el plazo creció en 34.801 contratos (18%), y la fuente solo lo dice en 26.348 |
 | I09 | Ventana de ofertas | Días entre publicación y cierre de recepción de ofertas | proceso | Comparar solo dentro de la misma modalidad |
 | I10 | Estacionalidad | % del valor firmado en diciembre y en el mes previo a la Ley de Garantías | entidad × año | Contratar al cierre de la vigencia es frecuente por ejecución presupuestal |
 | I11 | Ejecución financiera | Valor pagado ÷ valor facturado | entidad × año | Medir primero qué tan completos están los campos de pago |
@@ -349,8 +446,8 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 
 | ID | Regla | Lógica | Umbral inicial | Peso | Falsos positivos conocidos |
 |---|---|---|---|---|---|
-| R01 | Adición en valor cercana al tope | Aumento acumulado ÷ valor inicial, ambos en SMMLV. El aumento acumulado suma las subidas entre versiones publicadas de `modificaciones`, en orden de aprobación: una reducción posterior no lo borra (en la F1, 89 contratos tienen aumentos y reducciones). `valor_modificacion` es un total y no se suma. Cómo estimar el valor inicial se decide en la F5 | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 3 | Régimen especial (no le aplica la Ley 80) y excepciones legales |
-| R02 | Plazo muy extendido | Días adicionados ÷ plazo inicial. La duración declarada no lo da con una regla única: en la F1, de 5.426 contratos con días adicionados, en 3.121 el lapso de inicio a fin se parece a la duración y en 1.179 a la duración más los días. Cómo estimar el plazo inicial se decide en la F5. Si no se puede estimar, o da 0 o menos, el contrato queda «no evaluable». Una duración en horas tampoco se evalúa | ≥ 50% | 2 | Obras con suspensiones justificadas |
+| R01 | Adición en valor cercana al tope | Aumento acumulado ÷ valor inicial, ambos en SMMLV. El aumento acumulado suma las subidas de `cambio_valor` en `fct_modificaciones`: una reducción posterior no lo borra (en la F1, 89 contratos tienen aumentos y reducciones). Si `valor_inicial_estimado` es nulo (§7), el contrato queda «no evaluable» | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 3 | Régimen especial (no le aplica la Ley 80) y excepciones legales |
+| R02 | Plazo muy extendido | `dias_adicionados` ÷ `plazo_inicial_dias`, los dos de `fct_contratos` (§7). La duración declarada no sirve, porque no hay una regla única: en la F1, unas veces incluía las prórrogas y otras no. Si alguno de los dos es nulo, el contrato queda «no evaluable» | ≥ 50% | 2 | Obras con suspensiones justificadas |
 | R03 | Oferente único en proceso competitivo | Una sola respuesta (`respuestas_al_procedimiento`, que cuenta las ofertas: F1) en licitación, selección abreviada, concurso o mínima cuantía | = 1 | 3 | Mercados pequeños o muy especializados |
 | R04 | Ventana de ofertas corta | Días entre publicación y cierre | < percentil 10 de su modalidad | 2 | Procesos reabiertos; fechas mal diligenciadas |
 | R05 | Contratación directa de alto valor | Valor de contratos directos que no son prestación de servicios | > percentil 95 del mismo tipo de contrato y año | 2 | Convenios interadministrativos y otras causales legales de contratación directa |
@@ -393,11 +490,17 @@ Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Gar
 | Staging | La clave de cada tabla es única y no nula; cada adición y cada modificación tiene su contrato | Detiene | dbt `unique`, `not_null`, `relationships` |
 | Staging | Modalidad, estado, tipo de documento, fase y clase UNSPSC dentro de lo conocido | Avisa: un valor nuevo obliga a revisar el mapeo | dbt `accepted_values`, `relationships` |
 | Staging | Valor > 0; fechas entre 2015 y la foto + 10 años | Avisa | pruebas singulares |
+| Seudónimos | Hay una sal de 32 caracteres o más. Si falta, no se construye nada | Detiene, antes de empezar | Python (`radar.sal`) |
 | Fuente a mart | Cada fila de la fuente está en el mart, o una regla la cuenta como excluida | Detiene | prueba singular `exclusiones_contadas` |
 | Reglas | Ningún problema conocido pasa su tope | Detiene: algo cambió en la fuente | prueba singular `dq_resultados_bajo_su_tope` |
 | Mart publicable | Departamento de la región y modalidad con grupo | Detiene, antes de exportar | dbt `accepted_values`, `relationships` |
-| Marts | Integridad referencial hechos → dimensiones | Detiene | dbt `relationships` |
-| Marts | Σ valor en `fct_contratos` = Σ valor en staging, menos exclusiones documentadas | Detiene | prueba singular |
+| Estrella | Cada clave de un hecho está en su dimensión | Detiene | dbt `relationships` |
+| Estrella | Cada contrato y cada modificación dicen lo mismo que el staging, sin que falte ni sobre ninguno | Detiene | pruebas singulares `fct_*_vuelve_a_la_fuente` |
+| Estrella | El mart mensual sale igual desde el staging y desde la estrella | Detiene | pruebas singulares `mart_contratos_mensual_*` |
+| Estrella | Ninguna entidad cambia de NIT, nombre, departamento, ciudad, orden, sector ni rama | Avisa | prueba singular `entidades_sin_cambios` |
+| Exportación | Cada Parquet trae solo sus columnas, con su tipo, y es idéntico a su tabla | Detiene: no se publica ninguno | Python (`make export`) |
+| Exportación | Ninguna celda de texto es el nombre o el documento de una persona protegida | Detiene: no se publica ninguno | Python (`make export`) |
+| Documentación | La página no trae la sal ni rutas del equipo | Detiene | Python (`make docs`) |
 | Alertas | El número de alertas Altas no varía más de 30% semana a semana | Avisa | prueba singular |
 | Frescura | La fecha más reciente de cada tabla tiene menos de 10 días | Avisa | dbt `source freshness` (`make frescura`) |
 
@@ -411,7 +514,11 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 - De contratos: `nombre_del_banco`, `tipo_de_cuenta`, `n_mero_de_cuenta`, todas las de representante legal, supervisor, ordenador del gasto y ordenador de pago.
 - De proveedores: teléfono, correo, dirección y representante legal.
 
-**Seudonimización de personas naturales.** `proveedor_key = sha256(sal + tipo_doc + documento)`, con la sal guardada como *secret*. En lo público, una persona natural aparece como "Persona natural · PN-3F9A1C". La sal es obligatoria: una cédula sin sal se recupera por fuerza bruta en minutos. Un NIT no basta para mostrar un nombre: una persona natural también puede tener NIT (en la F1, 17 códigos con NIT figuran como «Persona Natural colombiana», en 24 contratos). La clasificación usa `tipo_empresa` del registro de proveedores, y el nombre solo se muestra cuando el registro dice que no es persona natural. Si hay duda, una contradicción o el contrato no cruza con el registro (756 contratos en la F1), se protege como persona natural.
+**Seudónimos para las personas** ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)). El nombre de un proveedor sale solo si es una empresa sin ninguna duda, en todos sus contratos: su tipo está en la lista permitida, su documento es un NIT de empresa y no es un consorcio ni una unión temporal. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D». Si hay una duda o una contradicción, se protege.
+
+`proveedor_key` son los primeros 32 caracteres de `sha256(sal + documento)`. La sal es obligatoria: sin ella, cualquiera calcula la clave de todas las cédulas en minutos y sabe de quién es cada una. No se escribe en el SQL, los registros, la base ni la documentación.
+
+**Un seudónimo no es anónimo.** Con `id_contrato`, cualquiera abre SECOP II y ve el nombre, que es público. Lo que se evita es que nuestros archivos sirvan para buscar a una persona.
 
 **Glosario obligatorio.**
 
@@ -433,7 +540,7 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 | `actualizacion_semanal.yml` | Lunes 11:00 UTC (06:00 en Bogotá) y a mano | Extrae → `dbt build` → si alguna prueba que detiene falla, **no publica** → exporta Parquet → compara con la semana anterior → publica un release fechado como *latest* → escribe un resumen en la página del job |
 | `docs.yml` | Al fusionar a `main` | Publica la documentación de dbt en GitHub Pages |
 
-- *Secrets:* `SOCRATA_APP_TOKEN`, `SAL_SEUDONIMOS`.
+- *Secrets:* `SOCRATA_APP_TOKEN` y `SAL_SEUDONIMOS`. La sal es la misma del `.env`: con otra cambiarían todas las claves de los proveedores.
 - GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad. Hace falta un mecanismo *keepalive* (se define en la Fase 6).
 - GitHub avisa por correo cuando un workflow falla. La insignia de estado va en el README.
 - Power BI: con Service, refresco programado el martes contra las URLs del release *latest*; sin Service, refresco manual en Desktop.
@@ -452,7 +559,7 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 | 4 | Cambios después de la firma | P4 | % con adición, distribución del % adicionado, días adicionados, entidades con más modificaciones |
 | 5 | Radar de alertas | P6 | Lista priorizada (contrato, entidad, proveedor, valor, puntaje, reglas, explicación, enlace a SECOP); matriz regla × entidad |
 | 6 | Ficha de entidad (drill-through) | P1–P6 | Todos los indicadores de una entidad frente a sus pares |
-| 7 | Ficha de proveedor (drill-through) | P3, P6 | Solo personas jurídicas: entidades clientes, valor, alertas |
+| 7 | Ficha de proveedor (drill-through) | P3, P6 | Solo proveedores que muestran su nombre: entidades clientes, valor, alertas |
 | 8 | Calidad y metodología | — | Cobertura, % de registros con cada problema, fecha de actualización, reglas y versiones, aviso |
 
 ### Medidas DAX que vas a dominar
@@ -499,9 +606,9 @@ RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contrato
 
 ### Buenas prácticas del modelo semántico
 
-- Relaciones uno a muchos con filtro en una sola dirección. `dim_fecha` marcada como tabla de fechas.
+- Relaciones uno a muchos con filtro en una sola dirección. `dim_fecha` marcada como tabla de fechas, sin las dos filas que no son un día. La lista de relaciones está en [`powerbi/README.md`](../powerbi/README.md), §5.
 - Claves ocultas, medidas en una tabla de medidas con carpetas y descripciones.
-- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`. Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Desde GitHub hay que cargar antes el archivo en memoria con `Binary.Buffer`; sin eso aparece el error «Parquet.Document cannot be used with streamed binary values». La F2 lo probó con `mart_contratos_mensual.parquet` ([`powerbi/README.md`](../powerbi/README.md)). Este ejemplo usa `fct_contratos.parquet`, que llega en la F5:
+- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`. Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Desde GitHub hay que cargar antes el archivo en memoria con `Binary.Buffer`; sin eso aparece el error «Parquet.Document cannot be used with streamed binary values». La F2 lo probó con `mart_contratos_mensual.parquet` ([`powerbi/README.md`](../powerbi/README.md)). Este ejemplo lee `fct_contratos.parquet`; la guía trae una función que sirve para las ocho tablas:
 
 ```m
 let

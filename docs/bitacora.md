@@ -14,6 +14,36 @@ Formato fijo:
 
 ---
 
+## 2026-12-22 · F5 Modelo en estrella
+
+**Qué hice:**
+- Los datos limpios quedan en una estrella. En el centro, dos tablas de hechos: `fct_contratos` (193.681 filas) y `fct_modificaciones` (136.305). Alrededor, cinco dimensiones: entidad, proveedor, fecha, modalidad y categoría. El grano de cada una está escrito en su `.yml`.
+- Las personas aparecen con un seudónimo, como «Persona natural · 3F9A1C2B7D». Solo muestran su nombre 4.110 empresas sin ninguna duda. La regla está en el [ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md).
+- Cada contrato dice cuánto valía y cuánto duraba al firmarse, y cómo se supo. Donde no se puede estimar queda nulo y contado: el valor en el 17 % de los contratos y el plazo en el 4 %.
+- Cinco reglas de calidad nuevas. Ya son 24.
+- Cualquier cifra se puede seguir hasta la respuesta de la API. Los pasos están en el [diseño técnico](diseno_tecnico.md#cómo-rastrear-un-número-hasta-la-fuente), y en cada corrida las pruebas lo comprueban fila por fila.
+- `make export` saca ocho Parquet, todos o ninguno. Antes busca en cada celda el nombre o el documento de una persona protegida. El mart mensual quedó idéntico al de la v0.2.0.
+- `make docs` arma la documentación de dbt en una sola página, y antes revisa que no traiga la sal ni rutas de mi equipo.
+- Lo comprobé con la foto completa. La estrella suma lo mismo que la fuente, $32,88 billones, y las estimaciones coinciden con un cálculo hecho aparte, contrato por contrato.
+
+**Qué aprendí:**
+- Un hash solo no protege. Hay tan pocas cédulas posibles que un portátil las prueba todas en minutos. Hace falta una sal: un dato secreto que se mezcla con el documento.
+- Un secreto puede quedar escrito donde uno no mira. Si un modelo lee la sal con `env_var()`, dbt la deja en `target/`, en el mismo archivo que publicará la documentación. Ahora llega por una variable de la sesión de DuckDB, que se borra al terminar.
+- Un error dentro del SQL puede no detener nada. DuckDB lo quitó al simplificar la consulta, y dbt terminó «bien» sin sal y con todas las claves vacías. Por eso la sal se exige antes de empezar.
+- El registro de proveedores no dice quién es una persona. En 23.382 contratos llama de otra forma a alguien que se identificó con cédula o con otro documento que no es un NIT.
+- Una columna puede no ser lo que dice su nombre. `dias_adicionados` solo trae los días de la última modificación: en 10.126 contratos dice cero aunque el plazo creció. Lo había entendido mal en la F1, y corregí el diccionario.
+- Un dato que falta no es lo mismo que uno que no cabe. Por eso el calendario tiene dos filas aparte: «Sin información» y «Fuera del calendario».
+- Los datos reales encuentran lo que una muestra inventada no. La guarda detuvo la primera exportación porque 52 proveedores se llaman, según la fuente, «Persona natural», igual que nuestra etiqueta.
+
+**Qué decidí y por qué:**
+- Ante la duda, proteger. Hay 1.099 proveedores con NIT de empresa que quedan sin nombre, y suman el 35 % del valor. Conservan su clave, así que la concentración se calcula igual. Mostrar un nombre después es fácil; retirarlo, imposible.
+- No inventar el valor inicial. Cada contrato dice con qué método se obtuvo, y se puede escoger en cuáles confiar.
+- Dimensiones tipo 1: si una empresa cambia de nombre, queda el último. El historial saldrá de comparar una semana con otra, en la F6.
+- El calendario llega hasta 2027, los años con festivos conocidos. Los 290 contratos con una fecha por fuera conservan su fecha y se cuentan aparte.
+- Un solo PR, y no uno para las dimensiones y otro para los hechos: la integridad se prueba con las dos partes juntas.
+
+---
+
 ## 2026-12-22 · F4 Staging y calidad de datos
 
 **Qué hice:**

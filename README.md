@@ -6,7 +6,9 @@
 
 Cuando esté completo, el radar extraerá con Python los contratos de la API de datos abiertos de SECOP II (Colombia Compra Eficiente) y los organizará en un modelo en estrella con SQL, DuckDB y dbt. Calculará indicadores sobre el peso de la contratación directa, la concentración de proveedores, las adiciones y los plazos. Asignará a cada contrato un puntaje con reglas explicables y generará alertas para revisión. Un tablero de Power BI con DAX mostrará los resultados y se actualizará cada semana.
 
-**Hoy** (F4) la cadena funciona de punta a punta con las cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` las baja completas, comparando cada consulta con el conteo de la API. Con dbt las limpia, les da tipos y mide su calidad: 19 reglas marcan y cuentan cada problema, y una prueba exige que ningún registro se pierda sin contarlo ([calidad de los datos](docs/calidad_datos.md)). Después exporta un mart mensual a Parquet, y Power BI lo lee desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)): el de la [v0.1.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.1.0) trae los contratos firmados en 2025, y desde la v0.2.0 trae todos los años. Si algo no cuadra, se detiene antes de exportar. El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
+**Hoy** (F5) la cadena funciona de punta a punta con las cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` las baja completas, comparando cada consulta con el conteo de la API. Con dbt las limpia y mide su calidad: 24 reglas marcan y cuentan cada problema, y ningún registro se pierde sin contarlo ([calidad de los datos](docs/calidad_datos.md)). Luego las organiza en un modelo en estrella, con los contratos y sus modificaciones en el centro, y cualquier cifra se puede [seguir hasta la fuente](docs/diseno_tecnico.md#cómo-rastrear-un-número-hasta-la-fuente). Las personas aparecen con un seudónimo, nunca con su nombre ni su documento ([ADR-005](docs/decisiones/ADR-005-seudonimos-para-las-personas.md)).
+
+Al final exporta ocho tablas a Parquet, y Power BI las lee desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La [v0.1.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.1.0) trae un mart mensual con los contratos de 2025; desde la v0.2.0 trae todos los años, y la v0.3.0 agrega las siete tablas de la estrella. Si algo no cuadra, se detiene antes de exportar. El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
 
 ## Uso responsable
 
@@ -23,7 +25,7 @@ Este proyecto habla de **alertas para revisión**, nunca de corrupción: un dato
 | F2 | Corte vertical: un hilo de punta a punta hasta Power BI | [v0.1.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.1.0) | Hecha |
 | F3 | Extracción robusta de las cinco fuentes | — | Hecha |
 | F4 | Staging y calidad de datos | [v0.2.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.2.0) | Hecha |
-| F5 | Modelo en estrella | v0.3.0 | Pendiente |
+| F5 | Modelo en estrella | [v0.3.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.3.0) | Hecha |
 | F6 | Actualización semanal automática | v0.4.0 | Pendiente |
 | F7 | Indicadores | — | Pendiente |
 | F8 | Reglas, puntaje y validación de alertas | v0.5.0 | Pendiente |
@@ -38,11 +40,11 @@ Requisitos: macOS o Linux, con [uv](https://docs.astral.sh/uv/), git y make. En 
 git clone https://github.com/francode8/radar-contratacion.git
 cd radar-contratacion
 make setup              # instala las dependencias exactas y activa los hooks de git
-cp .env.example .env    # y completa SOCRATA_APP_TOKEN (token de datos.gov.co)
+cp .env.example .env    # y completa SAL_SEUDONIMOS y SOCRATA_APP_TOKEN: ahí dice cómo
 make check              # hooks, pruebas y dbt sobre datos inventados: lo mismo que corre el CI
 ```
 
-`make` sin argumentos lista todos los atajos.
+`make` sin argumentos lista todos los atajos. La sal es obligatoria para los datos reales: protege las claves de los proveedores, y sin ella `make build` no empieza. `make check` no la necesita, porque usa una inventada.
 
 Para correr la cadena completa, extract → frescura → build → export:
 
@@ -54,9 +56,9 @@ make pipeline             # la foto completa del Atlántico, unos 40 minutos
 1. `make extract` baja las cinco fuentes a `data/raw/`, con un manifiesto por tabla que dice qué se bajó y de qué versión de la fuente. Si algo falla, queda lo que había: basta con volver a correrlo.
 2. `make frescura` avisa si alguna tabla de la fuente lleva más de diez días sin datos nuevos. No detiene nada.
 3. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`. Si una prueba que detiene falla, la cadena para ahí.
-4. `make export` deja `data/export/mart_contratos_mensual.parquet`, solo si el último `make build` terminó bien y el mart cumple su contrato de exportación.
+4. `make export` deja en `data/export/` el mart mensual y las siete tablas de la estrella: todos o ninguno. Exige que el último `make build` haya terminado bien, que cada tabla traiga solo las columnas previstas y que ninguna celda sea el nombre o el documento de una persona protegida.
 
-Después, `make calidad` muestra cuántos registros toca cada regla de calidad. Sin bajar nada, `make build-sintetico` corre dbt sobre la muestra inventada, como en el CI.
+Después, `make calidad` muestra cuántos registros toca cada regla de calidad, y `make docs` arma en `data/docs/index.html` la documentación de cada modelo, con su SQL y de dónde sale. Sin bajar nada, `make build-sintetico` corre dbt sobre la muestra inventada, como en el CI.
 
 Con `ANIO` no se mira la frescura y todo se trabaja aparte, en `data/prueba/`, para que una prueba no tape la foto completa. No hace falta el token, pero sin él la API aplica una cuota menor. Si el computador entra en reposo, la descarga se detiene; en un Mac lo evita `caffeinate -i make pipeline`.
 
@@ -76,8 +78,8 @@ Sin token la muestra baja igual, con menos cuota: son unas 700 peticiones y unos
 ```
 radar-contratacion/
 ├── config/alcance.yml   # departamentos, años y datasets que procesa el radar
-├── src/radar/           # paquete Python: alcance, extracción, exportación, calidad y exploración
-├── transform/           # proyecto dbt: seeds, staging, reglas de calidad, marts y pruebas
+├── src/radar/           # paquete Python: alcance, extracción, exportación, calidad, documentación y exploración
+├── transform/           # proyecto dbt: seeds, staging, reglas de calidad, estrella, marts y pruebas
 ├── powerbi/             # guía para leer los Parquet en Power BI (el PBIP llega en la F9)
 ├── sql/exploracion/     # consultas SQL del perfilamiento de la F1
 ├── tests/               # pruebas con pytest
