@@ -229,10 +229,16 @@ class ClienteSocrata:
             raise ErrorDeSocrata(
                 f"La API respondió {estado} al consultar {dataset_id}. {self._pista(estado)}"
             )
-        # Todo CSV de la API termina en salto de línea. Si se corta tras una coma, la última fila
-        # parece completa, con su última columna vacía, y el conteo de filas cuadra.
-        if ruta.endswith(".csv") and respuesta.text and not respuesta.text.endswith("\n"):
-            raise _FallaPasajera("el CSV llegó cortado", "Inténtalo más tarde.")
+        if ruta.endswith(".csv"):
+            # respuesta.text sustituye los bytes ilegibles y podría cambiar un ID.
+            try:
+                texto = respuesta.content.decode(respuesta.encoding or "utf-8")
+            except UnicodeDecodeError:
+                raise _FallaPasajera("el CSV llegó dañado", "Inténtalo más tarde.") from None
+            # Todo CSV de la API termina en salto de línea. Si se corta tras una coma, la última
+            # fila parece completa, con su última columna vacía, y el conteo de filas cuadra.
+            if not texto.endswith("\n"):
+                raise _FallaPasajera("el CSV llegó cortado", "Inténtalo más tarde.")
         return respuesta
 
     def _pista(self, estado: int) -> str:

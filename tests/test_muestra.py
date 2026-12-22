@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import logging
 import re
 import tempfile
 import traceback
@@ -166,28 +167,26 @@ def test_lote_rechaza_clave_ajena(alcance, crear_api, filas_sinteticas, tmp_path
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
-@pytest.mark.parametrize("esperadas", [0, 2])
-def test_lote_sin_cuerpo_se_concilia_con_el_conteo(alcance, crear_api, tmp_path, esperadas):
-    cliente, api = crear_api(filas={"adiciones": []} if not esperadas else {})
-    api.alterar_csv[alcance.datasets["adiciones"].id] = lambda _: ""
+@pytest.mark.parametrize("tabla", ["contratos", "adiciones"])
+@pytest.mark.parametrize("sin_filas", [True, False])
+def test_csv_sin_cuerpo_falla_tras_los_reintentos(alcance, crear_api, tmp_path, tabla, sin_filas):
+    cliente, api = crear_api(filas={tabla: []} if sin_filas else {})
+    api.alterar_csv[alcance.datasets[tabla].id] = lambda _: ""
     base = tmp_path / "muestra.duckdb"
-    if esperadas:
-        with pytest.raises(ErrorDeMuestra, match="adiciones, lote 1"):
-            descargar_muestra(cliente, alcance, base)
-    else:
+    with pytest.raises(ErrorDeSocrata, match="7 intentos: el CSV llegó cortado"):
         descargar_muestra(cliente, alcance, base)
-        assert _conteos(base)["adiciones"] == 0
+    assert cliente.reintentos == 6
+    assert not base.exists()
 
 
-def test_lote_completo_admite_pagina_final_sin_cuerpo(alcance, crear_api, monkeypatch, tmp_path):
+def test_lote_completo_rechaza_pagina_final_sin_cuerpo(alcance, crear_api, monkeypatch, tmp_path):
     cliente, api = crear_api()
     monkeypatch.setattr(cliente, "paginas_csv", partial(cliente.paginas_csv, tam_pagina=2))
     api.alterar_csv[alcance.datasets["adiciones"].id] = lambda texto: (
         texto if len(texto.splitlines()) > 1 else ""
     )
-    resumen = descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
-    adiciones = next(tabla for tabla in resumen if tabla.tabla == "adiciones")
-    assert (adiciones.filas, adiciones.peticiones) == (2, 3)
+    with pytest.raises(ErrorDeSocrata, match="7 intentos: el CSV llegó cortado"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
 @pytest.mark.parametrize("caso", ["sin_clave", "sobrante", "repetida"])
@@ -217,19 +216,6 @@ def test_encabezado_incorrecto_incluso_sin_filas(alcance, crear_api, tmp_path):
     api.alterar_csv[alcance.datasets["adiciones"].id] = lambda _: '"otra"\n'
     with pytest.raises(ErrorDeMuestra, match=r"encabezado.*adiciones"):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
-
-
-@pytest.mark.parametrize("sin_filas", [True, False])
-def test_respuesta_vacia_solo_si_cuadra_el_conteo(alcance, crear_api, tmp_path, sin_filas):
-    cliente, api = crear_api(filas={"contratos": []} if sin_filas else {})
-    api.alterar_csv[alcance.datasets["contratos"].id] = lambda _: ""
-    base = tmp_path / "muestra.duckdb"
-    if sin_filas:
-        descargar_muestra(cliente, alcance, base)
-        assert _conteos(base)["contratos"] == 0
-    else:
-        with pytest.raises(ErrorDeMuestra, match="contratos"):
-            descargar_muestra(cliente, alcance, base)
 
 
 def test_conciliacion_falla_si_faltan_contratos(alcance, crear_api, tmp_path):
@@ -453,12 +439,15 @@ def test_main_sin_token_avisa_antes_de_descargar_aunque_falle(
 
 
 def test_main_registra_el_avance_de_la_descarga(crear_api, monkeypatch, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.INFO, logger="httpx")
     cliente, _ = crear_api()
     _usar_cliente(monkeypatch, cliente)
     assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 0
     # main deja en INFO todo lo que cuelga del logger "radar", y el avance sale por ahí.
     avance = [r.getMessage() for r in caplog.records if r.name.startswith("radar.")]
     assert any("contratos: 3 filas" in mensaje for mensaje in avance)
+    assert "httpx" not in {registro.name for registro in caplog.records}
 
 
 def test_csv_temporal_permanece_en_directorio_de_exploracion(

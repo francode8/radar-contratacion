@@ -110,6 +110,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     # Solo el avance del radar: httpx registraría cada petición (con sus 300 IDs) en INFO.
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("radar").setLevel(logging.INFO)
 
     alcance = cargar_alcance()

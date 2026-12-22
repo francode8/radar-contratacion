@@ -108,13 +108,15 @@ def descargar_contratos(
     log.info("contratos: %s", _cuantas(len(unidades), "partición", "particiones"))
     todos = en_lista(dataset.filtro_departamento, alcance.departamentos) if completa else None
     resumen = _descargar(con, cliente, dataset, unidades, temporal, "particiones", todos)
-    # dbt recorta los espacios de los IDs: aquí se comparan igual.
+    # Los lotes y dbt deben ver el mismo ID. En RE2, [:space:] solo cubre los blancos ASCII.
     distintos = con.execute(
-        "SELECT count(DISTINCT trim(id_contrato)) FROM contratos_raw "
-        r"WHERE regexp_matches(id_contrato, '\S')"
+        "SELECT count(DISTINCT id_contrato) FROM contratos_raw "
+        r"WHERE regexp_full_match(id_contrato, '[^[:space:]\p{Z}\x85]+')"
     ).fetchone()[0]
     if distintos != resumen.filas:
-        raise ErrorDeCarga("La tabla contratos tiene id_contrato nulo, vacío o repetido.")
+        raise ErrorDeCarga(
+            "La tabla contratos tiene id_contrato nulo, vacío, con espacios o repetido."
+        )
     return resumen
 
 
@@ -241,9 +243,6 @@ def _cargar_pagina(
     con: duckdb.DuckDBPyConnection, dataset: Dataset, texto: str, archivo: Path, unidad: Unidad
 ) -> int:
     """Valida e inserta una página, sin registrar el contenido de las filas."""
-    if not texto:
-        # Solo se admite si al terminar ya se alcanzó el conteo de la API.
-        return 0
     donde = f"{dataset.clave}, {unidad.nombre}"
     _validar_encabezado(texto, dataset, donde)
     leidas = contar_filas_csv(texto)

@@ -87,6 +87,22 @@ def test_ids_que_solo_difieren_en_espacios_son_repetidos(
         bajar_contratos(cliente)
 
 
+@pytest.mark.parametrize(
+    "clave", [" ab", "ab ", "a b", "a\tb", "\u00a0", "a\u00a0b", "a\u2003b", "a\u0085b"]
+)
+def test_id_contrato_con_espacios_falla_aunque_sea_unico(
+    crear_api, filas_sinteticas, bajar_contratos, clave
+):
+    filas_sinteticas["contratos"][0]["id_contrato"] = clave
+    cliente, _ = crear_api()
+    with pytest.raises(ErrorDeCarga) as error:
+        bajar_contratos(cliente)
+    assert (
+        str(error.value)
+        == "La tabla contratos tiene id_contrato nulo, vacío, con espacios o repetido."
+    )
+
+
 def test_dependiente_toma_los_ids_de_los_contratos(
     alcance, crear_api, bajar_contratos, con, tmp_path
 ):

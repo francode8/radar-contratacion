@@ -329,6 +329,7 @@ def test_contar_filas_csv_con_saltos_de_linea():
         httpx.RemoteProtocolError,
         httpx.DecodingError,
         pytest.param('"a"\n"1', id="csv_cortado"),
+        pytest.param("", id="csv_sin_cuerpo"),
     ],
 )
 def test_reintenta_lo_pasajero(falla):
@@ -383,6 +384,28 @@ def test_csv_cortado_tras_la_ultima_coma_no_se_acepta():
     cliente, _ = _cliente(lambda r: httpx.Response(200, text='"a","b"\n"1",'))
     with pytest.raises(ErrorDeSocrata, match=r"jbjy-vk9h.*7 intentos.*cortado"):
         cliente.csv("jbjy-vk9h", {"$select": "a,b"})
+
+
+def test_csv_danado_se_reintenta_sin_mostrar_el_cuerpo(caplog):
+    cuerpo = b'"a"\n"SECRETO\xff"\n'
+    cliente, _ = _cliente(lambda r: httpx.Response(200, content=cuerpo))
+    with pytest.raises(ErrorDeSocrata, match="7 intentos: el CSV llegó dañado") as error:
+        cliente.csv("jbjy-vk9h", {"$select": "a"})
+    assert (cliente.peticiones, cliente.reintentos) == (7, 6)
+    traza = "".join(traceback.format_exception(error.value))
+    assert "UnicodeDecodeError" not in traza
+    assert "SECRETO" not in traza + caplog.text
+
+
+def test_csv_usa_la_codificacion_de_cada_respuesta():
+    cuerpo = b'"a"\n"a\xf1o"\n'
+    respuestas = [
+        httpx.Response(200, content=cuerpo, headers={"Content-Type": f"text/csv; charset={codigo}"})
+        for codigo in ("utf-8", "iso-8859-1")
+    ]
+    cliente, registro = _cliente(lambda r: respuestas.pop(0))
+    assert cliente.csv("jbjy-vk9h", {"$select": "a"}) == '"a"\n"año"\n'
+    assert registro.esperas == [2]
 
 
 def test_el_reintento_queda_en_el_log(caplog):
