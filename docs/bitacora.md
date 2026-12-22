@@ -44,7 +44,35 @@ Formato fijo:
 
 **Con mis palabras:**
 
-<!-- respuestas -->
+Entiendo que la F4 tiene como objetivo transformar los datos originales que obtuvimos en la F3 en información limpia, estandarizada y confiable para las siguientes etapas del proyecto.
+
+En esta fase normalizamos los formatos, validamos la calidad de los registros e identificamos inconsistencias que podrían afectar los análisis. Por ejemplo, si un mismo proveedor aparece con su número de identificación escrito de diferentes maneras, podríamos terminar contabilizándolo como varios proveedores y obtener resultados incorrectos sobre la concentración de la contratación.
+
+También incorporamos tablas de referencia, como el salario mínimo, el IPC, los festivos y los períodos de la Ley de Garantías, que nos permitirán contextualizar la información y construir indicadores más precisos.
+
+Considero importante conservar los datos originales y mantener la trazabilidad de las transformaciones, de manera que podamos identificar qué se modificó, por qué se modificó y evitar perder información relevante.
+
+En resumen, mientras que la F3 garantiza una extracción confiable de los datos, la F4 busca garantizar que esos datos sean adecuados y confiables para su análisis y para la futura generación de alertas.
+
+*¿Qué diferencia hay entre una prueba que detiene y una que avisa?*
+
+Una prueba que detiene identifica un error crítico que puede comprometer la integridad de los datos y que debe solucionarse antes de continuar. Una que avisa identifica una inconsistencia que merece revisión, pero que no necesariamente impide seguir procesando la información.
+
+*¿Por qué marcar los datos malos en lugar de borrarlos?*
+
+Porque necesitamos conservar la información original y garantizar su trazabilidad. Además, una inconsistencia puede ser un hallazgo relevante para nuestro proyecto, teniendo en cuenta que precisamente buscamos identificar comportamientos atípicos en la contratación pública. Marcarlos nos permite identificarlos, analizarlos y decidir posteriormente cómo tratarlos sin perder información.
+
+*¿Qué es un seed?*
+
+Es un archivo CSV que dbt carga como una tabla de referencia y que contiene información relativamente estable, como catálogos, clasificaciones o equivalencias que podemos utilizar para estandarizar y transformar los datos.
+
+*¿Qué hace ref() y qué es el grafo de dependencias?*
+
+La función ref() permite referenciar otros modelos o seeds dentro de dbt. También permite establecer las dependencias entre ellos, de manera que dbt pueda determinar en qué orden debe ejecutarlos. El grafo de dependencias representa visualmente esas relaciones y permite identificar qué otros modelos podrían verse afectados si modificamos alguno.
+
+*De entrevista: ¿cómo sabes que tus números son correctos?*
+
+Mediante pruebas automatizadas, cálculos independientes y comparaciones con los datos originales y los resultados de fases anteriores. En este caso, la sesión principal verificó de manera independiente las 19 reglas de calidad y comprobó que los resultados coincidieran. También se confirmó que la tabla de Power BI mantiene las 904 filas y los 191.548 contratos de la F3. Esto aumenta la confianza en que las transformaciones no han alterado indebidamente los resultados.
 
 ---
 
