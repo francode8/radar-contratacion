@@ -160,6 +160,19 @@ def test_una_fecha_de_firma_que_no_convierte_detiene_el_build(
     assert _fallidas(resultado) == {"stg_secop__contratos_fecha_de_firma_convierte"}
 
 
+def test_una_fecha_mala_de_una_extraccion_vieja_no_detiene_el_build(
+    correr_dbt, filas_sinteticas, tmp_path
+):
+    """La fuente la corrigió: solo cuenta lo que trae la extracción más reciente."""
+    columnas = list(filas_sinteticas["contratos"][0])
+    contrato, *otros = filas_sinteticas["contratos"]
+    raw, warehouse = _carpetas(tmp_path)
+    _escribir_raw(raw, "2026-12-20", [{**contrato, "fecha_de_firma": "31/12/2025"}], columnas)
+    _escribir_raw(raw, "2026-12-21", [{**contrato, "fecha_de_firma": None}, *otros], columnas)
+    resultado = correr_dbt(raw, warehouse)
+    assert resultado.success, _fallidas(resultado)
+
+
 def test_un_contrato_repetido_detiene_el_build(alcance, correr_dbt, filas_sinteticas, tmp_path):
     raw, warehouse = _carpetas(tmp_path)
     primero = filas_sinteticas["contratos"][0]
