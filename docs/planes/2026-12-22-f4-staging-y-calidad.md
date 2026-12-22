@@ -340,7 +340,9 @@ El tope solo se revisa con 1.000 registros o más: en una muestra pequeña un po
 
 El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
 
-- **Un pasaporte puede llevar letras.** La F1 solo aceptaba dígitos. Q06 baja de 248 a 245 contratos.
+- **Se leen más documentos (precisa la decisión 7).** La F1 solo aceptaba dígitos, puntos y guiones. Ahora valen las letras si el tipo no es cédula ni NIT, como en un pasaporte, y se quitan comas, espacios y un signo suelto al final. Q06 baja de 248 a 238 contratos.
+- **El dígito de verificación también se quita de una cédula de once dígitos,** si el último de verdad lo es. Son 8 documentos; 3 de ellos aparecían dos veces, con él y sin él.
+- **El staging no es 1 a 1 en proveedores (cambia el diseño §7).** El diseño dejaba los repetidos para los modelos intermedios; se quitan en `stg_secop__proveedores`, para que ninguna unión los multiplique, y los cuenta N03.
 - **`convierte` cubre también los Sí/No, la duración y el NIT de la entidad,** no solo fechas y números: un «S» en vez de «Si» quedaría nulo igual.
 - **Los nombres y textos pierden los espacios de más,** también los de adentro y los espacios duros. No cambia ninguna modalidad, departamento ni ID.
 - **También avisan una fase y una modalidad de proceso desconocidas,** y no solo las de los contratos.

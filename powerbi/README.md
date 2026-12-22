@@ -39,6 +39,8 @@ Instálalo desde Microsoft Store (busca «Power BI Desktop») o desde la página
 3. Si pregunta cómo conectarse a `https://github.com/`, elige **Anónimo**: el release es público.
 4. Revisa los tipos como en el paso anterior y cambia el nombre de la consulta a `mart_contratos_mensual (release)`. Luego **Cerrar y aplicar.**
 
+**Qué trae cada release.** La v0.1.0 trae el Atlántico de 2025: 119 filas y 31.793 contratos. Desde la v0.2.0 el archivo trae todos los años, de noviembre de 2016 a diciembre de 2026: 904 filas y 191.548 contratos. Con `"latest"`, el informe pasa solo de la una a la otra. Entonces cambian el total de la tarjeta y el título del visual, que hablan de 2025.
+
 **Por qué lleva `Binary.Buffer`.** Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Un archivo pequeño de otra fuente, como GitHub, se lee si antes se carga completo en memoria con `Binary.Buffer`. Sin eso aparece el error *«Parquet.Document cannot be used with streamed binary values»*.
 
 **Por qué `RelativePath`.** Con la URL partida en una base fija (`https://github.com`) y una ruta relativa, el servicio de Power BI puede validar el origen y programar el refresco en la nube. Este proyecto no lo usa todavía: el servicio pide una cuenta de trabajo o de estudio.

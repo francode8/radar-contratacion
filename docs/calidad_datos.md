@@ -29,7 +29,7 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 | Q03 | contratos | Sin fecha de firma en un estado que debería tenerla | Se marca | 0 | 193.681 | 0,00 | 1 % |
 | Q04 | contratos | Sin departamento o sin modalidad | Se marca | 23 | 193.681 | 0,01 | 1 % |
 | Q05 | contratos | Valor extremo: $100 mil millones o más, o sobre el percentil 99,9 | Se marca | 191 | 193.681 | 0,10 | 1 % |
-| Q06 | contratos | Proveedor sin un documento válido | Se marca | 245 | 193.681 | 0,13 | 1 % |
+| Q06 | contratos | Proveedor sin un documento válido | Se marca | 238 | 193.681 | 0,12 | 1 % |
 
 **Tratamientos.**
 
@@ -59,7 +59,7 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **Q03 · Sin firma en un estado que debería tenerla.** Mira los estados a los que solo se llega firmado: En ejecución, Modificado, Cerrado, Terminado, Cedido y Suspendido. Hoy da cero.
 - **Q04 · Sin departamento o sin modalidad.** Hoy a los 23 les falta la modalidad. En el mart salen como «No Definido».
 - **Q05 · Valor extremo.** Vale $100 mil millones o más (31 contratos), o más que el 99,9 % de los contratos: hoy, más de $20.000 millones. Puede ser correcto, como una obra grande. Se marca porque un solo contrato así mueve cualquier promedio.
-- **Q06 · Proveedor sin un documento válido.** El tipo dice «No Definido» (146 contratos), o el campo trae un nombre, un correo o un código. El documento queda nulo, para que ese texto no pase a las capas siguientes.
+- **Q06 · Proveedor sin un documento válido.** El tipo o el número dicen «No Definido» (222 contratos), o el campo trae un nombre, un correo, una fecha o un código que no se puede leer (16). El documento queda nulo, para que ese texto no pase a las capas siguientes. Un número con signos de más, como «10,000,001», sí se lee. Las letras solo valen si el tipo no es cédula de ciudadanía ni NIT, como en un pasaporte.
 - **E01 · Sin fecha de firma, en cualquier estado.** Ver «Qué se excluye».
 - **N01 · Estado escrito con minúscula inicial.** La fuente mezcla «terminado» y «Suspendido» en la misma columna. En el staging todos van con mayúscula.
 - **N02 · Su proveedor no está en el registro.** El código del proveedor no aparece en Proveedores Registrados. Los contratos quedan, sin los datos de ese registro.
@@ -139,4 +139,6 @@ Los enlaces a cada norma están en los propios CSV y en [`_seeds.yml`](../transf
 - **No se compara con los documentos.** El radar lee los datos abiertos, no el expediente. Para sacar una conclusión sobre un contrato hay que abrirlo en SECOP II.
 - **El mart mensual suma todo**, también los valores extremos y los ceros. Qué contratos entran en cada indicador se decide en la F7.
 - **Dos fechas no tienen zona horaria verificada:** `fecha_de_carga` en modificaciones y `fecha_creacion` en proveedores. Pueden correrse unas horas.
+- **Once documentos de once dígitos quedan como vienen** (17 contratos). Una cédula tiene máximo diez, así que sobra uno, pero no se sabe cuál. En otros 8 sí se supo: el último era su dígito de verificación, y se quitó. También quedan como vienen los 6 que empiezan por cero (12 contratos).
+- **Dos seeds dependen de una decisión judicial.** Hay un proceso de nulidad contra el decreto del salario mínimo de 2026 ([Consejo de Estado, 2026-00004](https://normograma.mintic.gov.co/mintic/compilacion/docs/decreto_0159_2026.htm)). Y la ley que creó el festivo del 9 de julio está [demandada ante la Corte Constitucional](https://www.lasillavacia.com/en-vivo/demanda-pide-a-la-corte-constitucional-tumbar-el-festivo-del-9-de-julio/) desde junio de 2026, según la prensa. Al 22 de diciembre de 2026 no encontré un fallo en ninguno de los dos. Si uno cae, se corrige la fila de 2026 de `smmlv` o se quita la de 2027 de `festivos`.
 - **El percentil de Q05 depende de la foto.** Si llegan contratos más grandes, un contrato marcado hoy puede no estarlo mañana.

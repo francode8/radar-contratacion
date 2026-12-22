@@ -25,7 +25,11 @@ seeds:
         description: Pesos al mes.
         data_tests: [not_null]
       - name: norma
-        description: Decreto que lo fija.
+        description: >-
+          Decreto que lo fija. El de 2026 estuvo suspendido unos meses: el Consejo de Estado lo
+          suspendió el 12 de febrero y el Decreto 0159 de 2026 fijó, de forma transitoria, el mismo
+          valor (https://normograma.mintic.gov.co/mintic/compilacion/docs/decreto_0159_2026.htm).
+          Al levantarse la suspensión volvió a regir el Decreto 1469 de 2025.
       - name: fuente_url
         description: Página oficial donde se leyó el valor.
         data_tests: [not_null]
