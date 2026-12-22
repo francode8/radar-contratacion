@@ -84,6 +84,26 @@ Para el alcance del MVP, que es el Atlántico, la diferencia de tiempo entre A y
 - **El retraso de modificaciones.** Cada foto trae solo lo que la fuente ya publicó. El reporte de calidad cuenta las adiciones que todavía no tienen detalle.
 - **Deuda:** pedir los lotes en paralelo y medir otra vez con token, que la API atiende con más cuota.
 
+## Seguimiento (F3)
+
+La primera foto completa del Atlántico se bajó el 22-dic-2026, con token y los lotes en serie:
+
+| Tabla | Filas | Partes | Consultas | Tiempo | Parquet |
+|---|---|---|---|---|---|
+| Contratos | 193.681 | 13 particiones | 27 | 1 min 32 s | 18,9 MB |
+| Procesos | 126.088 | 407 lotes | 814 | 3 min 33 s | 7,8 MB |
+| Adiciones | 164.319 | 646 lotes | 1.292 | 10 min 28 s | 3,8 MB |
+| Modificaciones | 158.422 | 646 lotes | 1.292 | 20 min 55 s | 10,8 MB |
+| Proveedores | 50.351 | 173 lotes | 346 | 1 min 27 s | 0,7 MB |
+| **Total** | **692.861** | | **3.771** | **38 min** | **42 MB** |
+
+Al total se suman 5 consultas del contrato de esquema. No hizo falta ningún reintento.
+
+- **La decisión no cambia.** La foto entera tardó 38 minutos, contra los 55 estimados. No fue por el token, que casi no acelera cada consulta (0,43 s de mediana contra 0,48 s sin él): lo que da es más cuota. La API respondió más rápido que en la F1 (0,60 s por consulta contra 0,77), y no se midió por qué.
+- **Ya están** los reintentos con espera y la partición de los contratos sin fecha de firma. Cada lote y cada partición se concilian con su `count(*)`.
+- **La fuente puede actualizarse a mitad de una foto.** Entonces la extracción falla, no publica nada y se vuelve a correr. Las últimas actualizaciones fueron de madrugada, hora de Colombia: proveedores a las 00:47, adiciones a la 01:08, procesos a las 03:37 y contratos a las 03:41. Conviene correrla de día.
+- **Caribe:** en proporción al número de contratos (3,6 veces los del Atlántico), unas 2,3 horas en serie. Sigue pasando de una hora, así que los lotes en paralelo se evalúan en la F10.
+
 ## Cuándo se reconsideraría
 
 - **Con el Caribe (F10).** A tardaría unas 2,4 horas en adiciones y modificaciones, y B unos 15 minutos. Si con token y lotes en paralelo la foto del Caribe sigue pasando de una hora, esas dos tablas se cambian a B. Para que eso funcione, hay que cortar la descarga cuando se estanque y repetir la tabla entera.

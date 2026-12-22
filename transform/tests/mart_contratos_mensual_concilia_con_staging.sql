@@ -1,4 +1,5 @@
--- El mart suma lo mismo que el staging: ni contratos ni pesos de más o de menos.
+-- El mart suma lo mismo que los contratos firmados del staging: ni contratos ni pesos de más o
+-- de menos.
 -- Devuelve una fila si algo no cuadra. Con cero contratos, los dos lados dan 0 y nulo.
 with mart as (
     select
@@ -12,6 +13,7 @@ staging as (
         count(*) as contratos,
         sum(valor_del_contrato) as valor
     from {{ ref('stg_secop__contratos') }}
+    where fecha_de_firma is not null
 )
 
 select

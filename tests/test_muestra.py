@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import logging
 import re
 import tempfile
 import traceback
@@ -166,28 +167,26 @@ def test_lote_rechaza_clave_ajena(alcance, crear_api, filas_sinteticas, tmp_path
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
-@pytest.mark.parametrize("esperadas", [0, 2])
-def test_lote_sin_cuerpo_se_concilia_con_el_conteo(alcance, crear_api, tmp_path, esperadas):
-    cliente, api = crear_api(filas={"adiciones": []} if not esperadas else {})
-    api.alterar_csv[alcance.datasets["adiciones"].id] = lambda _: ""
+@pytest.mark.parametrize("tabla", ["contratos", "adiciones"])
+@pytest.mark.parametrize("sin_filas", [True, False])
+def test_csv_sin_cuerpo_falla_tras_los_reintentos(alcance, crear_api, tmp_path, tabla, sin_filas):
+    cliente, api = crear_api(filas={tabla: []} if sin_filas else {})
+    api.alterar_csv[alcance.datasets[tabla].id] = lambda _: ""
     base = tmp_path / "muestra.duckdb"
-    if esperadas:
-        with pytest.raises(ErrorDeMuestra, match="adiciones, lote 1"):
-            descargar_muestra(cliente, alcance, base)
-    else:
+    with pytest.raises(ErrorDeSocrata, match="7 intentos: el CSV llegó cortado"):
         descargar_muestra(cliente, alcance, base)
-        assert _conteos(base)["adiciones"] == 0
+    assert cliente.reintentos == 6
+    assert not base.exists()
 
 
-def test_lote_completo_admite_pagina_final_sin_cuerpo(alcance, crear_api, monkeypatch, tmp_path):
+def test_lote_completo_rechaza_pagina_final_sin_cuerpo(alcance, crear_api, monkeypatch, tmp_path):
     cliente, api = crear_api()
     monkeypatch.setattr(cliente, "paginas_csv", partial(cliente.paginas_csv, tam_pagina=2))
     api.alterar_csv[alcance.datasets["adiciones"].id] = lambda texto: (
         texto if len(texto.splitlines()) > 1 else ""
     )
-    resumen = descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
-    adiciones = next(tabla for tabla in resumen if tabla.tabla == "adiciones")
-    assert (adiciones.filas, adiciones.peticiones) == (2, 3)
+    with pytest.raises(ErrorDeSocrata, match="7 intentos: el CSV llegó cortado"):
+        descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
 @pytest.mark.parametrize("caso", ["sin_clave", "sobrante", "repetida"])
@@ -219,22 +218,9 @@ def test_encabezado_incorrecto_incluso_sin_filas(alcance, crear_api, tmp_path):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
-@pytest.mark.parametrize("sin_filas", [True, False])
-def test_respuesta_vacia_solo_si_cuadra_el_conteo(alcance, crear_api, tmp_path, sin_filas):
-    cliente, api = crear_api(filas={"contratos": []} if sin_filas else {})
-    api.alterar_csv[alcance.datasets["contratos"].id] = lambda _: ""
-    base = tmp_path / "muestra.duckdb"
-    if sin_filas:
-        descargar_muestra(cliente, alcance, base)
-        assert _conteos(base)["contratos"] == 0
-    else:
-        with pytest.raises(ErrorDeMuestra, match="contratos"):
-            descargar_muestra(cliente, alcance, base)
-
-
 def test_conciliacion_falla_si_faltan_contratos(alcance, crear_api, tmp_path):
     cliente, _ = crear_api(conteos={"jbjy-vk9h": 4})
-    with pytest.raises(ErrorDeMuestra, match=r"cuenta 4 contratos.*descargaron 3"):
+    with pytest.raises(ErrorDeMuestra, match=r"contratos, Atlántico 2025.*cuenta 4.*descargaron 3"):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
@@ -317,7 +303,8 @@ def test_falla_si_duckdb_no_carga_las_filas_que_trae_el_csv(
     # Simula un texto libre que corre las filas: el conteo del CSV deja de cuadrar con DuckDB.
     monkeypatch.setattr(carga, "contar_filas_csv", lambda texto: contar_filas_csv(texto) + 1)
     cliente, _ = crear_api()
-    with pytest.raises(ErrorDeMuestra, match="contratos: el CSV trae 4 filas, pero DuckDB cargó 3"):
+    mensaje = "contratos, Atlántico 2025: el CSV trae 4 filas, pero DuckDB cargó 3"
+    with pytest.raises(ErrorDeMuestra, match=mensaje):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
     assert list(tmp_path.iterdir()) == []
 
@@ -349,6 +336,9 @@ def test_resumen_no_contiene_el_token(alcance, crear_api, tmp_path):
     assert datos["con_token"] is True
     assert (datos["anio"], datos["departamentos"], datos["tam_lote"]) == (2025, ["Atlántico"], 300)
     assert [t["tabla"] for t in datos["tablas"]] == TABLAS
+    assert {campo for t in datos["tablas"] for campo in t} == {
+        *("tabla", "dataset_id", "peticiones", "filas", "segundos")
+    }
     assert [t["filas"] for t in datos["tablas"]] == [3, 3, 2, 2, 2]
     assert [t["peticiones"] for t in datos["tablas"]] == [2, 2, 2, 2, 2]
     assert sum(t["peticiones"] for t in datos["tablas"]) == len(api.peticiones)
@@ -380,7 +370,11 @@ def test_error_csv_no_expone_datos_del_proveedor(
     else:
         # La fila rota debe quedar después de las que DuckDB usa para detectar el formato.
         filas_sinteticas["contratos"][:0] = [
-            {"departamento": fila["departamento"], "id_contrato": f"SINTETICO-{i}"}
+            {
+                "departamento": fila["departamento"],
+                "id_contrato": f"SINTETICO-{i}",
+                "fecha_de_firma": fila["fecha_de_firma"],
+            }
             for i in range(21_000)
         ]
 
@@ -408,9 +402,8 @@ def test_error_csv_no_expone_datos_del_proveedor(
         assert "campo_sobrante" not in texto
     assert error.value.__suppress_context__
     assert f"Error: {error.value}\n" in salida.err
-    pagina = 1 if lector == "duckdb" else 2
     clase = "InvalidInputException" if lector == "duckdb" else "Error"
-    assert str(error.value) == f"Error al cargar la tabla contratos, página {pagina}: {clase}"
+    assert str(error.value) == f"Error al cargar la tabla contratos, Atlántico 2025: {clase}"
     assert list(tmp_path.iterdir()) == []
 
 
@@ -446,12 +439,15 @@ def test_main_sin_token_avisa_antes_de_descargar_aunque_falle(
 
 
 def test_main_registra_el_avance_de_la_descarga(crear_api, monkeypatch, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.INFO, logger="httpx")
     cliente, _ = crear_api()
     _usar_cliente(monkeypatch, cliente)
     assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 0
     # main deja en INFO todo lo que cuelga del logger "radar", y el avance sale por ahí.
     avance = [r.getMessage() for r in caplog.records if r.name.startswith("radar.")]
-    assert any("contratos: la API cuenta 3" in mensaje for mensaje in avance)
+    assert any("contratos: 3 filas" in mensaje for mensaje in avance)
+    assert "httpx" not in {registro.name for registro in caplog.records}
 
 
 def test_csv_temporal_permanece_en_directorio_de_exploracion(
@@ -485,7 +481,7 @@ def test_main_con_error_de_la_api_sale_con_1_y_sin_traza(crear_api, monkeypatch,
     _usar_cliente(monkeypatch, cliente)
     assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 1
     error = capsys.readouterr().err
-    assert "Error: La API respondió 500 al consultar cb9c-h8sn" in error
+    assert "Error: No se pudo consultar cb9c-h8sn en datos.gov.co tras 7 intentos" in error
     assert "Traceback" not in error
     assert "sin SOCRATA_APP_TOKEN" not in error
     assert list(tmp_path.iterdir()) == []

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import duckdb
 
-from radar import __version__
+from radar import __version__, rutas
 
 _RAIZ = Path(__file__).resolve().parents[3]
 RUTA_WAREHOUSE = _RAIZ / "data" / "warehouse" / "radar.duckdb"
@@ -90,8 +90,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="python -m radar.export.parquet",
         description="Exporta los marts publicables a Parquet en data/export/ (F2).",
     )
-    parser.add_argument("--base", type=Path, default=RUTA_WAREHOUSE, help="base DuckDB de dbt")
-    parser.add_argument("--salida", type=Path, default=RUTA_EXPORT, help="carpeta de salida")
+    parser.add_argument(
+        "--base",
+        type=Path,
+        default=rutas.desde_entorno("RADAR_WAREHOUSE", RUTA_WAREHOUSE),
+        help="base DuckDB de dbt (por defecto, RADAR_WAREHOUSE o data/warehouse/radar.duckdb)",
+    )
+    parser.add_argument(
+        "--salida",
+        type=Path,
+        default=rutas.desde_entorno("RADAR_EXPORT", RUTA_EXPORT),
+        help="carpeta de salida (por defecto, RADAR_EXPORT o data/export/)",
+    )
     args = parser.parse_args(argv)
     try:
         resumen = exportar(args.base, args.salida)

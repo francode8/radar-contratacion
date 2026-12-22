@@ -1,4 +1,5 @@
 -- Grano: una fila por mes de firma × departamento × modalidad (ver _marts__models.yml).
+-- Un contrato sin fecha de firma no tiene mes: se queda en el staging.
 -- Los tipos son los del contrato de exportación (radar.export.parquet): en DuckDB, sum de un
 -- decimal(18, 2) da decimal(38, 2) y date_trunc da timestamp, así que se castean.
 with contratos as (
@@ -9,6 +10,7 @@ with contratos as (
         valor_del_contrato,
         fecha_extraccion
     from {{ ref('stg_secop__contratos') }}
+    where fecha_de_firma is not null
 )
 
 select

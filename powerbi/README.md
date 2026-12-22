@@ -2,7 +2,7 @@
 
 Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, el Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). El tablero completo, como proyecto PBIP, llega en la F9.
 
-El archivo es `mart_contratos_mensual.parquet`: los contratos del Atlántico firmados en 2025, agregados por mes de firma, departamento y modalidad. En la v0.1.0 trae 119 filas, sin datos personales. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
+El archivo es `mart_contratos_mensual.parquet`: contratos y valor por mes de firma, departamento y modalidad. El de la v0.1.0 trae los contratos del Atlántico firmados en 2025: 119 filas, sin datos personales. Desde la F3, `make pipeline` produce ese archivo con todos los años. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
 
 > En Windows no se hace ningún commit. El archivo `.pbix` se guarda fuera del repositorio: Git lo ignora y no se publica.
 

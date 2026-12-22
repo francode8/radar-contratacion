@@ -220,16 +220,19 @@ Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar
 
 ### Reglas del extractor
 
-- **Configuración, no código:** `config/alcance.yml` define departamentos, años y la lista blanca de columnas. Pasar del Atlántico al Caribe es cambiar una línea.
-- **Paginación estable:** páginas de 50.000 filas con `$limit` y `$offset`, siempre con `$order` por la clave (en la F1, `:id`, el identificador de fila de Socrata). Sin orden, las páginas pueden repetir o saltar filas.
+- **Configuración, no código:** `config/alcance.yml` define departamentos, años y la lista blanca de columnas, cada una con su tipo en la fuente. Pasar del Atlántico al Caribe es cambiar una línea.
+- **Paginación estable:** páginas de 50.000 filas con `$limit` y `$offset`, siempre con `$order=:id`, el identificador de fila de Socrata. Sin orden, las páginas pueden repetir o saltar filas.
 - **Lotes:** lo que cuelga del contrato se pide con `$where=<columna> in (...)` en lotes de 300 IDs. Con 1.000 la URL pasa el límite y la API responde 414 ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)).
 - **Foto completa:** cada semana se baja todo el alcance. La fuente no trae una marca confiable de lo que cambió ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)).
-- **Reintentos:** espera exponencial ante 429, errores 5xx y timeouts (`httpx` + `tenacity`).
+- **Reintentos:** solo ante lo que puede ser pasajero: 202 («en proceso»), 429, 500, 502, 503, 504, errores de red, tiempos agotados y respuestas cortadas o dañadas. Son hasta siete intentos, con esperas de 2, 4, 8, 16, 32 y 60 segundos, o más, hasta 120, si la API lo pide con `Retry-After`. Un 400, 401, 403, 404 o 414 falla de una vez, porque repetirlo da lo mismo. Son unas 30 líneas propias (`radar.extract.reintentos`), sin `tenacity`: se leen, se explican y evitan una dependencia.
 - **Token:** `X-App-Token` desde la variable de entorno `SOCRATA_APP_TOKEN` (`.env` en local, *secret* en GitHub). Nunca en el código.
-- **Contrato de esquema:** si la fuente agrega, quita o renombra columnas, la extracción falla con un mensaje claro en lugar de cargar basura.
+- **Contrato de esquema:** antes de pedir datos, los nombres y tipos de la lista blanca se comparan con los que publica cada dataset. Si falta una columna de las que pedimos, o cambió de nombre o de tipo, la extracción falla y dice cuál. Una columna nueva no la detiene: `$select` no la pide, así que no entra al radar.
+- **Una sola versión de la fuente por tabla:** cada respuesta dice de cuándo son los datos (`X-SODA2-Secondary-Last-Modified`). Si cambian mientras se baja una tabla, la extracción falla: mezclar páginas de dos versiones puede repetir o perder filas.
 - **Conciliación:** cada partición y cada lote se comparan con el `count(*)` de su mismo filtro en la API. Los contratos se parten por departamento y año, más una partición para los que no tienen `fecha_de_firma`, y la suma de las particiones se compara con el total del departamento. Si algo no cuadra, falla ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)).
-- **Salida inmutable:** `data/raw/<dataset>/fecha_extraccion=AAAA-MM-DD/*.parquet` más un `_manifiesto.json` con filas, columnas, duración, hash y versión del código.
-- **Idempotencia:** correr dos veces el mismo día reescribe solo esa partición y produce el mismo resultado.
+- **Salida:** `data/raw/<dataset>/fecha_extraccion=AAAA-MM-DD/<dataset>.parquet`, de solo texto, y a su lado un `_manifiesto.json`. El manifiesto dice qué se bajó (filas, columnas, tamaño y SHA-256), de qué versión de la fuente, cuánto costó (segundos, consultas y reintentos) y con qué versión del código.
+- **Todo o nada:** las cinco tablas se bajan y se comprueban en una carpeta temporal dentro de `raw/`. Solo cuando están completas, cada una reemplaza su partición del día. Si algo falla, también a mitad del reemplazo, vuelve la foto anterior. Un bloqueo de la carpeta impide dos extracciones a la vez, que podrían mezclar sus tablas.
+- **Idempotencia:** correr dos veces el mismo día reescribe solo la partición de ese día. Las filas se ordenan antes de escribirlas: con los mismos datos, el Parquet sale idéntico byte a byte.
+- **Dos modos:** `make pipeline` trabaja con la foto completa, en `data/`. `make pipeline ANIO=2025` es una prueba rápida con los contratos firmados ese año y lo que cuelga de ellos, aparte, en `data/prueba/`. dbt lee la fecha más reciente, así que una prueba en la misma carpeta taparía la foto completa. Como segundo seguro, el extractor se niega a hacerlo.
 
 ---
 

@@ -3,16 +3,18 @@ version: 2
 models:
   - name: stg_secop__contratos
     description: >-
-      Grano: una fila por contrato de la extracción más reciente. Solo las columnas que usa el
-      mart, con sus tipos; ninguna identifica personas. La fuente es de solo texto: un valor
-      vacío o que no convierte queda nulo, y las pruebas not_null detienen el build.
+      Grano: una fila por contrato de la extracción más reciente, también los que no tienen
+      fecha de firma. Solo las columnas que usa el mart, con sus tipos; ninguna identifica
+      personas. La fuente es de solo texto: un valor vacío o que no convierte queda nulo, y las
+      pruebas not_null detienen el build.
     columns:
       - name: id_contrato
         description: Identificador del contrato en SECOP II.
         data_tests: [unique, not_null]
       - name: fecha_de_firma
-        description: Fecha y hora de firma del contrato.
-        data_tests: [not_null]
+        description: >-
+          Fecha y hora de firma del contrato; nula si la fuente no la trae. Si viene escrita y no
+          convierte, falla la prueba stg_secop__contratos_fecha_de_firma_convierte.
       - name: departamento
         description: Departamento de la entidad, tal como lo escribe la fuente.
         data_tests: [not_null]
