@@ -23,12 +23,13 @@ Formato fijo:
 - Los contratos se piden por año, más una partición para los que no tienen fecha de firma. Lo demás, por lotes de 300 IDs. Cada consulta se compara con su propio `count(*)`, y cada fila con lo que se pidió.
 - Un Parquet y un `_manifiesto.json` por tabla. La foto nueva reemplaza a la anterior solo cuando las cinco tablas están completas.
 - En dbt, los contratos sin fecha de firma se quedan en el staging y no entran al mart, que agrupa por mes de firma.
-- Las comprobaciones con datos reales siguen en curso: una corrida de un año, un corte a propósito y una segunda foto el mismo día.
+- Lo comprobé con datos reales: dos fotos completas seguidas dieron los cinco Parquet idénticos byte a byte. Un corte a propósito al minuto dejó intacta la foto anterior. Una corrida de un año tampoco la tocó. Y una segunda extracción a la vez se detuvo sola.
 - Codex revisó toda la rama por su cuenta: 2 hallazgos críticos, 8 importantes y 8 menores. Se corrigieron 12, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Los otros 6 quedan como están, con el motivo en el PR.
 
 **Qué aprendí:**
 - Un conteo que cuadra no basta. Si un CSV se corta después de la última coma, la última fila parece completa y el conteo da bien. Todo CSV de la API termina en salto de línea; si falta, la respuesta llegó cortada.
 - La fuente puede actualizarse a mitad de una descarga. Cada respuesta trae la fecha de sus datos en un encabezado, así que se puede detectar y parar antes de mezclar dos versiones.
+- El manifiesto sirve para explicar diferencias. Entre dos fotos de la misma madrugada, `adiciones` pasó de 164.319 a 164.558 filas. No era un error: `fuente.version` muestra que SECOP II actualizó esa tabla a la 1:08, entre una y otra. Repetí la foto y salió idéntica.
 - Repetir un pedido solo sirve si la falla puede pasar. Un 503 se reintenta; un 403 no, y con token casi siempre significa que el token está mal.
 - El token no hace más rápida cada consulta (0,43 s contra 0,48 s de mediana): lo que da es más cuota.
 - dbt lee la fecha más reciente. Una prueba de un año en la misma carpeta habría dejado el mart con un solo año, sin ningún aviso.

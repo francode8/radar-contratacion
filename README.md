@@ -21,7 +21,7 @@ Este proyecto habla de **alertas para revisión**, nunca de corrupción: un dato
 | F0 | Cimientos: repositorio, entorno, convenciones y CI | — | Hecha |
 | F1 | Conocer la fuente: perfilamiento y diccionario de datos | — | Hecha |
 | F2 | Corte vertical: un hilo de punta a punta hasta Power BI | v0.1.0 | En curso |
-| F3 | Extracción robusta de las cinco fuentes | — | En curso |
+| F3 | Extracción robusta de las cinco fuentes | — | Hecha |
 | F4 | Staging y calidad de datos | v0.2.0 | Pendiente |
 | F5 | Modelo en estrella | v0.3.0 | Pendiente |
 | F6 | Actualización semanal automática | v0.4.0 | Pendiente |

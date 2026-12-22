@@ -101,7 +101,7 @@ Al total se suman 5 consultas del contrato de esquema. No hizo falta ningún rei
 
 - **La decisión no cambia.** La foto entera tardó 38 minutos, contra los 55 estimados. No fue por el token, que casi no acelera cada consulta (0,43 s de mediana contra 0,48 s sin él): lo que da es más cuota. La API respondió más rápido que en la F1 (0,60 s por consulta contra 0,77), y no se midió por qué.
 - **Ya están** los reintentos con espera y la partición de los contratos sin fecha de firma. Cada lote y cada partición se concilian con su `count(*)`.
-- **La fuente puede actualizarse a mitad de una foto.** Entonces la extracción falla, no publica nada y se vuelve a correr. Contratos y procesos se actualizaron el 21-dic hacia las 03:40, hora de Colombia: conviene correrla a otra hora.
+- **La fuente puede actualizarse a mitad de una foto.** Entonces la extracción falla, no publica nada y se vuelve a correr. Las últimas actualizaciones fueron de madrugada, hora de Colombia: proveedores a las 00:47, adiciones a la 01:08, procesos a las 03:37 y contratos a las 03:41. Conviene correrla de día.
 - **Caribe:** en proporción al número de contratos (3,6 veces los del Atlántico), unas 2,3 horas en serie. Sigue pasando de una hora, así que los lotes en paralelo se evalúan en la F10.
 
 ## Cuándo se reconsideraría

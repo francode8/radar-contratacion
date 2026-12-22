@@ -379,3 +379,4 @@ El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
 - **La foto anterior espera fuera de la carpeta temporal** mientras se publica la nueva. Así no se pierde aunque también falle la vuelta atrás.
 - **Un año sin carpeta indicada va a `data/prueba/raw/`,** también si se llama a `python -m radar.extract` sin el Makefile.
 - **La primera foto se bajó a las 00:48** y no después de las 04:30: las dos corridas caben antes de las 03:40, cuando se actualizan contratos y procesos.
+- **Hubo una tercera foto completa,** como preveía la Task 7: la fuente actualizó `adiciones` a la 01:08, entre las dos primeras. La segunda y la tercera sí se comparan con los mismos datos.
