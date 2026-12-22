@@ -47,7 +47,7 @@ make check              # hooks de calidad + pruebas: lo mismo que corre el CI
 Para correr la cadena completa, extract → build → export:
 
 ```bash
-make pipeline ANIO=2025   # una prueba de unos minutos: solo los contratos firmados en 2025
+make pipeline ANIO=2025   # una prueba de unos 6 minutos: solo los contratos firmados en 2025
 make pipeline             # la foto completa del Atlántico, unos 40 minutos
 ```
 
