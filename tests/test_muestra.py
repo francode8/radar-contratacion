@@ -485,7 +485,7 @@ def test_main_con_error_de_la_api_sale_con_1_y_sin_traza(crear_api, monkeypatch,
     _usar_cliente(monkeypatch, cliente)
     assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 1
     error = capsys.readouterr().err
-    assert "Error: La API respondió 500 al consultar cb9c-h8sn" in error
+    assert "Error: No se pudo consultar cb9c-h8sn en datos.gov.co tras 7 intentos" in error
     assert "Traceback" not in error
     assert "sin SOCRATA_APP_TOKEN" not in error
     assert list(tmp_path.iterdir()) == []

@@ -208,7 +208,7 @@ def test_main_con_error_de_la_api_sale_con_1_y_sin_traza(crear_api, monkeypatch,
     _usar_cliente(monkeypatch, cliente)
     assert contratos.main(["--raw", str(tmp_path / "raw")]) == 1
     error = capsys.readouterr().err
-    assert f"Error: La API respondió 500 al consultar {CONTRATOS}" in error
+    assert f"Error: No se pudo consultar {CONTRATOS} en datos.gov.co tras 7 intentos" in error
     assert "Traceback" not in error
 
 

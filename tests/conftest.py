@@ -8,6 +8,7 @@ import copy
 import csv
 import io
 import re
+import socket
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -249,6 +250,8 @@ _LITERAL = re.compile(r"'((?:[^']|'')*)'")
 
 # La ficha de un dataset trae valores reales de cada columna. El radar no los lee ni los guarda.
 VALOR_DE_EJEMPLO = "VALOR-DE-EJEMPLO-FICTICIO"
+# La fecha de los datos que la API pone en cada respuesta.
+VERSION_DE_LA_FUENTE = "Mon, 21 Dec 2026 08:41:11 GMT"
 
 
 def _csv(filas: Iterable[dict[str, str]], columnas: list[str]) -> str:
@@ -267,7 +270,12 @@ class ApiFalsa:
     Sirve ``/resource/<id>.csv`` con el ``$select`` pedido y respeta el primer ``in(...)``
     del ``$where``, ``$limit`` y ``$offset``. Sirve ``/resource/<id>.json`` para los conteos,
     que se pueden forzar, y ``/api/views/<id>.json`` con las columnas y los tipos de
-    ``esquemas``. Con ``fallar_en`` un dataset responde 500. Guarda cada petición.
+    ``esquemas``. Guarda cada petición y cada espera del cliente.
+
+    Por ID de dataset se puede simular que:
+    - ``fallar_en``: responde siempre 500;
+    - ``fallas``: las próximas peticiones de datos dan ese estado o ese error, y luego se recupera;
+    - ``versiones``: la fuente cambia; cada respuesta usa la siguiente y la última se repite.
     """
 
     def __init__(
@@ -281,7 +289,10 @@ class ApiFalsa:
         self.conteos = conteos or {}
         self.fallar_en = fallar_en
         self.esquemas: dict[str, dict[str, str]] = {}
+        self.fallas: dict[str, list[int | Exception]] = {}
+        self.versiones: dict[str, list[str]] = {}
         self.peticiones: list[httpx.Request] = []
+        self.esperas: list[float] = []
         self.alterar_csv: dict[str, Callable[[str], str]] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -295,17 +306,28 @@ class ApiFalsa:
         dataset_id, formato = ruta.groups()
         if dataset_id == self.fallar_en:
             return httpx.Response(500, json={"message": "falla simulada"})
+        if self.fallas.get(dataset_id):
+            falla = self.fallas[dataset_id].pop(0)
+            if isinstance(falla, Exception):
+                raise falla
+            return httpx.Response(falla, json={"message": "falla simulada"})
+        encabezados = {"X-SODA2-Secondary-Last-Modified": self._version(dataset_id)}
         parametros = request.url.params
         filas = self._filtrar(self.filas.get(dataset_id, []), parametros.get("$where", ""))
         if formato == "json":
             assert parametros["$select"] == "count(*) AS n"
-            return httpx.Response(200, json=[{"n": str(self.conteos.get(dataset_id, len(filas)))}])
+            conteo = self.conteos.get(dataset_id, len(filas))
+            return httpx.Response(200, json=[{"n": str(conteo)}], headers=encabezados)
         inicio = int(parametros.get("$offset", "0"))
         fin = inicio + int(parametros.get("$limit", "1000"))
         texto = _csv(filas[inicio:fin], parametros["$select"].split(","))
         if dataset_id in self.alterar_csv:
             texto = self.alterar_csv[dataset_id](texto)
-        return httpx.Response(200, text=texto)
+        return httpx.Response(200, text=texto, headers=encabezados)
+
+    def _version(self, dataset_id: str) -> str:
+        versiones = self.versiones.get(dataset_id, [VERSION_DE_LA_FUENTE])
+        return versiones.pop(0) if len(versiones) > 1 else versiones[0]
 
     def _metadatos(self, dataset_id: str) -> httpx.Response:
         """La ficha del dataset, con valores de ejemplo como los que trae la real."""
@@ -329,6 +351,32 @@ class ApiFalsa:
         columna, lista = en_lista.groups()
         valores = {valor.replace("''", "'") for valor in _LITERAL.findall(lista)}
         return [fila for fila in filas if fila.get(columna) in valores]
+
+
+@pytest.fixture(autouse=True)
+def sin_internet(monkeypatch) -> None:
+    """Ninguna prueba sale a internet: abrir una conexión o buscar un nombre la detiene.
+
+    Lanza ``RuntimeError`` y no un error de red, porque el cliente los reintenta y los convierte
+    en ``ErrorDeSocrata``: la prueba podría pasar igual. Los sockets locales entre procesos
+    (``AF_UNIX``) siguen funcionando.
+    """
+
+    def _bloquear(*_args, **_opciones):
+        raise RuntimeError("Las pruebas no usan internet (ver sin_internet en conftest.py).")
+
+    def _solo_local(conectar: Callable) -> Callable:
+        def _conectar(self, direccion):
+            if self.family in (socket.AF_INET, socket.AF_INET6):
+                _bloquear()
+            return conectar(self, direccion)
+
+        return _conectar
+
+    for metodo in ("connect", "connect_ex"):
+        monkeypatch.setattr(socket.socket, metodo, _solo_local(getattr(socket.socket, metodo)))
+    for busqueda in ("getaddrinfo", "gethostbyname"):
+        monkeypatch.setattr(socket, busqueda, _bloquear)
 
 
 @pytest.fixture
@@ -359,7 +407,8 @@ def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, 
         por_id = {alcance.datasets[clave].id: lista for clave, lista in por_clave.items()}
         api = ApiFalsa(por_id, conteos=conteos, fallar_en=fallar_en)
         api.esquemas = {dataset.id: dict(dataset.tipos) for dataset in alcance.datasets.values()}
-        return ClienteSocrata(token, transporte=httpx.MockTransport(api)), api
+        transporte = httpx.MockTransport(api)
+        return ClienteSocrata(token, transporte=transporte, dormir=api.esperas.append), api
 
     return _crear
 
