@@ -83,6 +83,12 @@ El «+ 1» es la fila `-1 / Sin información`. En `dim_fecha` hay otra más: `-2
 12. **La documentación de dbt** sale en una sola página, `data/docs/index.html`, que no se versiona. Se publica en la F6.
 13. **Ejecución:** la hago yo en esta sesión, con TDD, porque cada tarea usa las tablas de la anterior. Codex revisa toda la rama y después la sesión principal, antes de subirla.
 
+**Lo que cambió después de aprobar el plan.** Una segunda revisión propuso tres ajustes, y los comprobé con la foto completa. Las cifras de arriba son las del plan aprobado; estas son las que quedan:
+
+- **Nombres (2):** el nombre también cuenta. Se protege el que dice «consorcio» o «unión temporal», trae un correo o un número largo, parece el de una persona o lo lleva también alguien protegido. Muestran su nombre 4.097 proveedores, 13 menos.
+- **Valor inicial (7):** hay un método más, «primera versión», para los contratos cuya primera modificación no cambia el valor (24.780). Y un precio a diez veces o más de lo que valía el contrato no se usa. Sin estimar quedan 25.216 (13 %).
+- **Plazo inicial (8):** solo se restan los días de una modificación general, la única que mueve el fin. Cambian 345 contratos.
+
 ## Qué se publica (lo autorizas al aprobar)
 
 - **La rama y su PR** hacia `main`, con el milestone «F5 · Modelo en estrella». Con tu explicación y el CI en verde, se fusiona con *squash* y el correo noreply.

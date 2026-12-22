@@ -6,7 +6,7 @@ with versiones as (
         publicadas.id_contrato,
         cast(publicadas.fecha_de_aprobacion as date) as fecha_aprobacion,
         publicadas.orden,
-        adiciones.tipo,
+        publicadas.tipo,
         publicadas.valor_version,
         -- Si la anterior trae un valor imposible, la última que sí trae uno. Antes de la primera,
         -- el valor con el que se firmó.
@@ -24,10 +24,6 @@ with versiones as (
     from {{ ref('int_modificaciones__publicadas') }} as publicadas
     left join {{ ref('int_contratos__inicial') }} as iniciales
         on publicadas.id_contrato = iniciales.id_contrato
-    left join {{ ref('stg_secop__adiciones') }} as adiciones
-        on
-            publicadas.identificador_modificacion = adiciones.identificador
-            and publicadas.id_contrato = adiciones.id_contrato
 )
 
 select

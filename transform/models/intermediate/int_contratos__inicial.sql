@@ -11,15 +11,20 @@ with contratos as (
     from {{ ref('stg_secop__contratos') }}
 ),
 
-versiones as (
+-- La primera versión dice cómo quedó el contrato después de su primer cambio.
+primeras as (
     select
         id_contrato,
-        count(*) as cuantas,
-        -- La primera versión ya trae su propia prórroga: se le resta para llegar al fin inicial.
-        min(fecha_inicio) filter (orden = 1) as primer_inicio,
-        min(fecha_fin - dias_extendidos) filter (orden = 1) as primer_fin
+        count(*) over (partition by id_contrato) as cuantas,
+        valor_version,
+        -- Suspender, reactivar o concluir un contrato no cambia su valor.
+        tipo in ('Suspensión', 'Reactivación', 'Conclusion') as conserva_el_valor,
+        fecha_inicio,
+        -- El fin ya trae los días de ese cambio: se le restan. Solo una modificación general mueve
+        -- el fin; las demás a veces traen días, y no lo cambian.
+        fecha_fin - if(tipo = 'Modificacion General', dias_extendidos, 0) as fecha_fin
     from {{ ref('int_modificaciones__publicadas') }}
-    group by id_contrato
+    qualify orden = 1
 ),
 
 -- Adiciones que todavía no traen su detalle: algo cambió y no se sabe qué. Una conclusión solo
@@ -51,46 +56,69 @@ precios as (
     having count(*) = 1
 ),
 
-metodos as (
+juntos as (
     select
         contratos.id_contrato,
         contratos.valor_del_contrato,
+        contratos.inicio,
         contratos.fin,
-        coalesce(versiones.cuantas, 0) as n_modificaciones,
-        precios.adjudicado,
-        precios.precio_base,
-        versiones.cuantas is null
+        coalesce(primeras.cuantas, 0) as n_modificaciones,
+        primeras.valor_version,
+        primeras.conserva_el_valor,
+        primeras.fecha_inicio as inicio_version,
+        primeras.fecha_fin as fin_version,
+        -- Con dos cifras de sobra, para poder multiplicarlos por diez.
+        cast(precios.adjudicado as decimal(20, 2)) as adjudicado,
+        cast(precios.precio_base as decimal(20, 2)) as precio_base,
+        -- Lo que valía después del primer cambio o, si no hay versiones, lo que vale hoy.
+        cast(
+            coalesce(primeras.valor_version, contratos.valor_del_contrato) as decimal(20, 2)
+        ) as valor_conocido,
+        primeras.cuantas is null
         and pendientes.id_contrato is null
-        and not contratos.con_dias_en_la_fuente as sin_cambios,
-        if(versiones.cuantas is null, contratos.inicio, versiones.primer_inicio) as inicio_inicial,
-        versiones.primer_fin
+        and not contratos.con_dias_en_la_fuente as sin_cambios
     from contratos
-    left join versiones
-        on contratos.id_contrato = versiones.id_contrato
+    left join primeras
+        on contratos.id_contrato = primeras.id_contrato
     left join pendientes
         on contratos.id_contrato = pendientes.id_contrato
     left join precios
         on contratos.id_contrato = precios.id_contrato
 ),
 
+metodos as (
+    select
+        *,
+        case
+            when sin_cambios then 'sin cambios'
+            when conserva_el_valor and valor_version is not null then 'primera versión'
+            -- Un precio a diez veces o más de lo que valía, por encima o por debajo, no es creíble.
+            when adjudicado < 10 * valor_conocido and 10 * adjudicado > valor_conocido
+                then 'adjudicado'
+            when precio_base < 10 * valor_conocido and 10 * precio_base > valor_conocido
+                then 'precio base'
+        end as metodo_valor_inicial,
+        if(n_modificaciones = 0, inicio, inicio_version) as inicio_inicial,
+        if(sin_cambios, fin, fin_version) as fin_inicial
+    from juntos
+),
+
 estimados as (
     select
         id_contrato,
         valor_del_contrato,
-        fin,
+        metodo_valor_inicial,
+        cast(
+            case metodo_valor_inicial
+                when 'sin cambios' then valor_del_contrato
+                when 'primera versión' then valor_version
+                when 'adjudicado' then adjudicado
+                when 'precio base' then precio_base
+            end as decimal(18, 2)
+        ) as valor_inicial_estimado,
         n_modificaciones,
-        case
-            when sin_cambios then 'sin cambios'
-            when adjudicado > 0 then 'adjudicado'
-            when precio_base > 0 then 'precio base'
-        end as metodo_valor_inicial,
-        case
-            when sin_cambios then valor_del_contrato
-            when adjudicado > 0 then adjudicado
-            when precio_base > 0 then precio_base
-        end as valor_inicial_estimado,
-        if(sin_cambios, fin, primer_fin) as fin_inicial,
-        date_diff('day', inicio_inicial, if(sin_cambios, fin, primer_fin)) as plazo
+        date_diff('day', inicio_inicial, fin_inicial) as plazo,
+        date_diff('day', fin_inicial, fin) as dias_adicionados
     from metodos
 )
 
@@ -104,6 +132,6 @@ select
         when plazo > 0 and n_modificaciones > 0 then 'primera versión'
         when plazo > 0 then 'sin cambios'
     end as metodo_plazo_inicial,
-    cast(date_diff('day', fin_inicial, fin) as integer) as dias_adicionados,
+    cast(dias_adicionados as integer) as dias_adicionados,
     cast(n_modificaciones as integer) as n_modificaciones
 from estimados

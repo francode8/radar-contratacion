@@ -398,12 +398,13 @@ Un paso antes, `make extract` compara cada consulta con el conteo de la API.
   | `metodo_valor_inicial` | Cuándo | Contratos |
   |---|---|---:|
   | `sin cambios` | No tiene modificaciones publicadas, días adicionados ni adiciones pendientes: es el valor actual | 100.603 |
-  | `adjudicado` | Su proceso tiene un solo contrato y trae el valor adjudicado | 7.062 |
-  | `precio base` | Su proceso tiene un solo contrato y solo trae el precio base | 53.087 |
-  | nulo | No se puede estimar; casi siempre, porque el proceso tiene varios contratos (N16) | 32.929 |
+  | `primera versión` | Su primera modificación lo suspendió, lo reactivó o lo concluyó. Eso no cambia el valor: es el de esa versión | 24.780 |
+  | `adjudicado` | Su proceso tiene un solo contrato y trae el valor adjudicado | 6.470 |
+  | `precio base` | Su proceso tiene un solo contrato y solo sirve el precio base | 36.612 |
+  | nulo | No se puede estimar; casi siempre, porque el proceso tiene varios contratos (N16) | 25.216 |
 
-  En los contratos sin cambios, donde el valor inicial se conoce, el adjudicado acierta en el 99 % y el precio base en el 98 %. `valor_adicionado` es `valor_contrato` menos `valor_inicial_estimado`, nunca la suma de las modificaciones.
-- **Plazo inicial.** Va del inicio al fin que tenía el contrato al firmarse: el de su primera versión publicada, menos los días que esa versión agregó. Se conoce en 185.992 contratos (96 %); el resto queda nulo (N17). `dias_adicionados` es el fin actual menos el inicial. No es la columna de la fuente que se llama igual: esa solo trae los días de la última modificación, y en 10.126 contratos dice cero aunque el fin se corrió.
+  Donde el valor inicial se conoce (los dos primeros métodos), el adjudicado acierta en el 99 % y el precio base en el 98 %. Un precio a diez veces o más de lo que valía el contrato, hacia arriba o hacia abajo, no se usa. Eran 74, y con ellos aparecían 2,85 billones de pesos en reducciones que no son creíbles. `valor_adicionado` es `valor_contrato` menos `valor_inicial_estimado`, nunca la suma de las modificaciones.
+- **Plazo inicial.** Va del inicio al fin que tenía el contrato al firmarse: el de su primera versión publicada, menos sus días si es una modificación general. Las demás también traen días a veces, pero no mueven el fin: solo lo hicieron 3 de 1.555. El plazo se conoce en 186.058 contratos (96 %); el resto queda nulo (N17). `dias_adicionados` es el fin actual menos el inicial. No es la columna de la fuente que se llama igual: esa solo trae los días de la última modificación, y en 10.124 contratos dice cero aunque el fin se corrió.
 - **Modificaciones válidas.** `fct_modificaciones` trae solo las publicadas. Las otras 22.117 están canceladas, rechazadas o en trámite, y las cuenta la regla E02 ([calidad](calidad_datos.md)). La fecha de aprobación no sirve para separarlas: 18.605 de ellas la traen (N06).
 - **Oferentes.** `n_oferentes` queda nulo cuando la fuente dice cero en una modalidad sin competencia: ahí el cero no significa que nadie se presentó.
 - **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si ninguno lo comparte y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la foto completa de la F4, 41 de 193.681 contratos quedan sin proceso y ninguno queda ambiguo ([calidad](calidad_datos.md), N07).
@@ -424,7 +425,7 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 | I05 | Concentración top-k | Participación del mayor proveedor y de los 5 mayores en el valor | entidad × año | Con pocos contratos la concentración es alta por construcción: exigir un mínimo de contratos |
 | I06 | HHI | Σ (participación de cada proveedor, en %)², de 0 a 10.000 | entidad × año | Calcular con y sin prestación de servicios. Guía de lectura, no norma: < 1.500 baja, 1.500–2.500 moderada, > 2.500 alta |
 | I07 | Adiciones en valor | % de contratos con adición; Σ adiciones ÷ Σ valor inicial | entidad × año | El valor inicial es una estimación y falta en el 17% de los contratos (§7): decir siempre sobre cuántos se calcula |
-| I08 | Extensiones de plazo | % de contratos con días adicionados; días adicionados ÷ plazo inicial | entidad × año | Usar los días de `fct_contratos`, no los de la fuente (§7): el plazo creció en 34.801 contratos (18%), y la fuente solo lo dice en 26.348 |
+| I08 | Extensiones de plazo | % de contratos con días adicionados; días adicionados ÷ plazo inicial | entidad × año | Usar los días de `fct_contratos`, no los de la fuente (§7): el plazo creció en 34.694 contratos (18%), y la fuente solo lo dice en 26.348 |
 | I09 | Ventana de ofertas | Días entre publicación y cierre de recepción de ofertas | proceso | Comparar solo dentro de la misma modalidad |
 | I10 | Estacionalidad | % del valor firmado en diciembre y en el mes previo a la Ley de Garantías | entidad × año | Contratar al cierre de la vigencia es frecuente por ejecución presupuestal |
 | I11 | Ejecución financiera | Valor pagado ÷ valor facturado | entidad × año | Medir primero qué tan completos están los campos de pago |
@@ -514,7 +515,7 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 - De contratos: `nombre_del_banco`, `tipo_de_cuenta`, `n_mero_de_cuenta`, todas las de representante legal, supervisor, ordenador del gasto y ordenador de pago.
 - De proveedores: teléfono, correo, dirección y representante legal.
 
-**Seudónimos para las personas** ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)). El nombre de un proveedor sale solo si es una empresa sin ninguna duda, en todos sus contratos: su tipo está en la lista permitida, su documento es un NIT de empresa y no es un consorcio ni una unión temporal. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D». Si hay una duda o una contradicción, se protege.
+**Seudónimos para las personas** ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)). El nombre de un proveedor sale solo si es una empresa sin ninguna duda, en todos sus contratos: su tipo está en la lista permitida, su documento es un NIT de empresa, no es un consorcio ni una unión temporal, y su nombre no parece el de una persona ni lo lleva alguien protegido. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D». Si hay una duda o una contradicción, se protege.
 
 `proveedor_key` son los primeros 32 caracteres de `sha256(sal + documento)`. La sal es obligatoria: sin ella, cualquiera calcula la clave de todas las cédulas en minutos y sabe de quién es cada una. No se escribe en el SQL, los registros, la base ni la documentación.
 

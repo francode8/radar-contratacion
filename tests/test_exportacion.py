@@ -251,16 +251,29 @@ def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
     assert _contenido(salida) == previos
 
 
+def test_un_nombre_que_se_muestra_y_lleva_alguien_protegido_es_una_fuga(tmp_path):
+    """Aunque el nombre sea el de una empresa: si alguien protegido lo lleva, no puede salir."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        """
+        INSERT INTO main.int_contratos__proveedor VALUES ('PROVEEDOR FICTICIO S.A.S.', NULL, true);
+        UPDATE main.dim_proveedor SET proveedor_nombre_publico = 'Proveedor Ficticio S.A.S.';
+        """,
+    )
+    with pytest.raises(ErrorDeExportacion, match=r"dim_proveedor\.proveedor_nombre_publico"):
+        exportar(base, carpeta / "export")
+
+
 def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
-    """Hay entidades que también son proveedoras, dos proveedores pueden llamarse igual, y en la
-    fuente hay 52 personas con el nombre «Persona natural»."""
+    """Hay entidades que también son proveedoras, y en la fuente hay 52 personas con el nombre
+    «Persona natural»."""
     carpeta = _carpeta(tmp_path)
     base = _cambiar(
         _base(carpeta),
         """
         INSERT INTO main.int_contratos__proveedor VALUES
             ('Alcaldía Ficticia', '890000001', true),
-            ('PROVEEDOR FICTICIO S.A.S.', NULL, true),
             ('PERSONA NATURAL', '1000000002', true),
             ('Sin Información', '1000000003', true);
         UPDATE main.dim_entidad

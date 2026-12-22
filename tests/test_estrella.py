@@ -49,6 +49,25 @@ QUIEN_ES = {
     "documento nuevo": ("Otro", "Un documento nuevo", "10000015", "No", SIN_CLASIFICAR),
 }
 
+# nombre → tipo de proveedor esperado. Son empresas que cumplen todo lo demás: solo las que quedan
+# como persona jurídica muestran su nombre.
+NOMBRES = {
+    "Consorcio Vial Ficticio": CONSORCIO,
+    "UNIÓN  TEMPORAL Ficticia": CONSORCIO,
+    "U.T. Ficticia 2025": CONSORCIO,
+    "ventas@ficticia.example": SIN_CLASIFICAR,
+    "Ficticia 10.000.501 S.A.S.": SIN_CLASIFICAR,
+    # Todas sus palabras son de nombres de personas.
+    "Inventada Ficticia": SIN_CLASIFICAR,
+    # Se llama igual que una empresa protegida.
+    "EMPRESA DUDOSA S.A.S": SIN_CLASIFICAR,
+    # Ninguna de estas da una duda: «ut» dentro de una palabra, un nombre de persona con la sigla de
+    # la sociedad y una sola palabra.
+    "Autopartes Utopía S.A.S.": JURIDICA,
+    "Persona S.A.S.": JURIDICA,
+    "Nueve": JURIDICA,
+}
+
 
 def _consultar(warehouse: Path, sql: str) -> list[tuple]:
     with duckdb.connect(str(warehouse), read_only=True) as con:
@@ -94,6 +113,7 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
         _de(305, 305, "NIT", "No Definido", "Empresa Ficticia Cinco"),
         _de(306, 305, "No Definido", "No Definido", "Empresa Ficticia Cinco"),
         _de(307, 307, CEDULA, "700000305", "Persona Ficticia Siete"),
+        _de(309, 309, CEDULA, "10000309", "Persona Inventada Nueve"),
         # Ni documento ni código.
         contrato(
             308, tipodocproveedor=None, documento_proveedor=None, codigo_proveedor="No Definido"
@@ -106,10 +126,18 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
         _de(404, 401, "NIT", "900000401", "No Definido", fecha_de_firma="2025-07-08"),
         # Una empresa que nunca trae su nombre.
         _de(405, 405, "NIT", "900000405", "No Definido"),
+        *(
+            _de(numero, numero, "NIT", f"900000{numero}", nombre)
+            for numero, nombre in enumerate(NOMBRES, 501)
+        ),
+        # Una empresa con dos nombres: uno es el de una protegida, y el otro, el de una tercera.
+        _de(601, 601, "NIT", "900000601", "Empresa Dudosa S.A.S."),
+        _de(602, 601, "NIT", "900000601", "Razón Social Nueva"),
+        _de(603, 603, "NIT", "900000603", "RAZON SOCIAL NUEVA"),
     ]
-    empresas = (201, 303, 304, 305, 401, 405)
+    empresas = (201, 303, 304, 305, 401, 405, *range(501, 501 + len(NOMBRES)), 601, 603)
     registro += [proveedor(numero, tipo_empresa=SAS) for numero in empresas]
-    registro += [proveedor(numero) for numero in (301, 302, 307)]
+    registro += [proveedor(numero) for numero in (301, 302, 307, 309)]
 
     carpeta = tmp_path_factory.mktemp("proveedores")
     warehouse = carpeta / "radar.duckdb"
@@ -161,6 +189,22 @@ def test_una_duda_protege_todos_los_contratos_del_proveedor(proveedores):
     _, publico, tipo, protegido = limpio
     assert (tipo, protegido) == (CONSORCIO, True)
     assert "Dudosa" not in publico
+
+
+def test_el_nombre_tambien_cuenta(proveedores):
+    """Un consorcio, un correo, un número largo o el nombre de una persona no se muestran."""
+    filas = proveedores(501, 500 + len(NOMBRES)).values()
+    tipos = {nombre: tipo for nombre, (_, _, tipo, _) in zip(NOMBRES, filas, strict=True)}
+    assert tipos == NOMBRES
+    for nombre, (_, publico, tipo, protegido) in zip(NOMBRES, filas, strict=True):
+        assert protegido == (tipo != JURIDICA)
+        assert (publico == nombre) == (tipo == JURIDICA)
+
+
+def test_no_se_muestra_un_nombre_que_tambien_lleva_alguien_protegido(proveedores):
+    """Tampoco los demás nombres de esa empresa, aunque los lleve una tercera."""
+    protegidos = {numero: protegido for numero, (*_, protegido) in proveedores(601, 603).items()}
+    assert protegidos == {601: True, 602: True, 603: True}
 
 
 def test_un_tipo_de_empresa_nuevo_queda_protegido_y_avisa(proveedores, build_sintetico):
@@ -378,6 +422,16 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         contrato(10, proceso_de_compra="CO1.BDOS.2999999"),
         # Sin versiones, pero la fuente dice que le agregaron días.
         contrato(11, dias_adicionados="15"),
+        # La primera modificación no cambia el valor: suspende, concluye o reactiva. La del 14 trae
+        # un valor imposible, y la del 15 es una cesión, que sí puede cambiarlo.
+        contrato(12, valor_del_contrato="130"),
+        contrato(13, proceso_de_compra="CO1.BDOS.2999999"),
+        contrato(14, valor_del_contrato="100"),
+        contrato(15, proceso_de_compra="CO1.BDOS.2999999"),
+        # Precios que están a diez veces o más del valor, hacia arriba o hacia abajo.
+        *(contrato(numero, valor_del_contrato="100") for numero in (16, 17, 18, 19, 32)),
+        # Cinco mil billones de pesos: por diez ya no cabe en DECIMAL(18,2).
+        contrato(33, valor_del_contrato="5000000000000000", dias_adicionados="15"),
         # Dos prórrogas, de 30 y 60 días. La fuente dice 60, o 0.
         contrato(20, **prorrogado, dias_adicionados="60"),
         contrato(21, **prorrogado, dias_adicionados="0"),
@@ -387,6 +441,8 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         contrato(23, fecha_de_inicio_del_contrato=None),
         contrato(24, fecha_de_fin_del_contrato="2025-03-05T00:00:00.000"),
         contrato(25, fecha_de_fin_del_contrato="2025-03-01T00:00:00.000"),
+        # Una modificación que trae días y no es una modificación general: no mueve el fin.
+        *(contrato(numero) for numero in (26, 27, 28)),
         # El orden de las versiones, y un valor imposible en medio.
         contrato(30),
         contrato(31, valor_del_contrato="150"),
@@ -400,7 +456,15 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         proceso(6, **sin_precio),
         proceso(8, precio_base="100"),
         proceso(31, precio_base="90"),
-        *(proceso(numero) for numero in (9, 11, 20, 21, 22, 23, 24, 25, 30)),
+        proceso(12, valor_total_adjudicacion="100"),
+        proceso(14, precio_base="90"),
+        proceso(16, valor_total_adjudicacion="1000", precio_base="90"),
+        proceso(17, precio_base="1000"),
+        proceso(18, precio_base="10"),
+        proceso(19, precio_base="1000"),
+        proceso(32, precio_base="999"),
+        proceso(33, precio_base="4000000000000000"),
+        *(proceso(numero) for numero in (9, 11, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30)),
     ]
     adiciones = [
         adicion(80, del_contrato=8, tipo="Adicion en el valor"),
@@ -409,10 +473,35 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         adicion(311, del_contrato=31, tipo="Adicion en el valor"),
         # El identificador coincide, pero es de otro contrato.
         adicion(313, del_contrato=30, tipo="Cesion"),
+        adicion(120, del_contrato=12, tipo="Suspensión"),
+        adicion(121, del_contrato=12, tipo="Adicion en el valor"),
+        adicion(130, del_contrato=13, tipo="Conclusion"),
+        adicion(140, del_contrato=14, tipo="Reactivación"),
+        adicion(150, del_contrato=15, tipo="Cesion"),
+        adicion(190, del_contrato=19, tipo="Adicion en el valor"),
+        *(
+            adicion(10 * numero + orden, del_contrato=numero)
+            for numero in (20, 21)
+            for orden in (0, 1)
+        ),
+        adicion(260, del_contrato=26, tipo="Reactivación"),
+        adicion(270, del_contrato=27, tipo="Adicion en el valor"),
     ]
     fin = "fecha_fin_contrato"
     modificaciones = [
-        *(_version(10 * numero, numero, "2025-04-01") for numero in (2, 3, 4, 6, 7, 22)),
+        *(_version(10 * numero, numero, "2025-04-01") for numero in (4, 6, 7, 13, 15, 22)),
+        *(
+            _version(10 * numero, numero, "2025-04-01", valor_modificacion=valor)
+            for numero, valor in (
+                *((2, "130"), (3, "80"), (12, "120"), (14, "287977824202578611")),
+                *((16, "100"), (17, "100"), (18, "100"), (32, "100")),
+            )
+        ),
+        _version(121, 12, "2025-05-01", valor_modificacion="130"),
+        *(
+            _version(10 * numero, numero, "2025-04-01", dias_extendidos="30")
+            for numero in (26, 27, 28)
+        ),
         *(
             _version(10 * numero + orden, numero, f"2025-0{5 + orden}-01", **cambio)
             for numero in (20, 21)
@@ -471,6 +560,33 @@ def test_valor_inicial(modificados):
     }
 
 
+def test_una_modificacion_que_no_cambia_el_valor_dice_el_inicial(modificados):
+    """El valor de esa primera versión es el de la firma, y vale más que el precio del proceso."""
+    columnas = "valor_inicial_estimado, metodo_valor_inicial, valor_adicionado"
+    assert _inicial(modificados, columnas, 12, 13, 14, 15) == {
+        12: (120, "primera versión", 10),
+        13: (15_000_000, "primera versión", 0),
+        # No trae un valor posible: queda el precio.
+        14: (90, "precio base", 10),
+        15: (None, None, None),
+    }
+
+
+def test_un_precio_a_diez_veces_o_mas_no_sirve(modificados):
+    """No es creíble: hace pensar en un error, como un cero de sobra."""
+    columnas = "valor_inicial_estimado, metodo_valor_inicial"
+    assert _inicial(modificados, columnas, 16, 17, 18, 19, 32, 33) == {
+        # El adjudicado no sirve, pero el precio base sí.
+        16: (90, "precio base"),
+        17: (None, None),
+        18: (None, None),
+        # Sin versiones, se compara con el valor actual.
+        19: (None, None),
+        32: (999, "precio base"),
+        33: (4_000_000_000_000_000, "precio base"),
+    }
+
+
 def test_una_adicion_pendiente_no_se_da_por_inicial(modificados):
     """El valor del contrato ya suele traer el cambio, aunque falte su detalle (N08)."""
     columnas = "valor_inicial_estimado, metodo_valor_inicial, metodo_plazo_inicial"
@@ -492,6 +608,13 @@ def test_los_dias_adicionados_suman_todas_las_prorrogas(modificados):
         21: (183, "primera versión", 90, 2),
         22: (183, "primera versión", -10, 1),
     }
+
+
+def test_solo_una_modificacion_general_mueve_el_fin(modificados):
+    """Las demás también traen días, pero el fin queda donde estaba."""
+    columnas = "plazo_inicial_dias, metodo_plazo_inicial, dias_adicionados"
+    igual = (183, "primera versión", 0)
+    assert _inicial(modificados, columnas, 26, 27, 28) == {26: igual, 27: igual, 28: igual}
 
 
 def test_plazo_inicial_no_evaluable(modificados):

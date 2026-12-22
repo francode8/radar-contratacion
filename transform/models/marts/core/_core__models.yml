@@ -236,7 +236,8 @@ models:
         description: Valor al firmarse, en pesos corrientes. Es una estimación; nulo si no se puede.
       - name: metodo_valor_inicial
         description: >-
-          Cómo se estimó: «sin cambios», «adjudicado» o «precio base» (int_contratos__inicial).
+          Cómo se estimó: «sin cambios», «primera versión», «adjudicado» o «precio base»
+          (int_contratos__inicial).
       - name: valor_adicionado
         description: valor_contrato menos valor_inicial_estimado. Negativo si bajó.
       - name: valor_pagado
@@ -305,6 +306,8 @@ models:
           Verdadero si la fuente trae 10.000 billones de pesos o más (N09). Su valor queda nulo.
         data_tests: [not_null]
       - name: dias_extendidos
-        description: Días que esta modificación agregó al plazo.
+        description: >-
+          Días que trae esta modificación. Solo los de una modificación general mueven el fin del
+          contrato.
       - name: fecha_fin_version
         description: Cuándo termina el contrato según esta versión.

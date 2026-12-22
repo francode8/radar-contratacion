@@ -210,8 +210,8 @@ EXPORTABLES: tuple[Exportable, ...] = (
 )
 
 
-# Dónde hay textos que ya son públicos. Si un proveedor protegido se llama igual, no es una fuga: en
-# la fuente hay personas con el nombre «Persona natural».
+# Dónde hay textos que son públicos sin importar quién contrata. Si un proveedor protegido se llama
+# igual, no es una fuga: en la fuente hay personas con el nombre «Persona natural».
 PUBLICOS: dict[str, tuple[str, ...]] = {
     "dim_entidad": ("nombre_entidad", "nit_entidad", "ciudad", "departamento"),
     "mapa_tipos_empresa": ("tipo_empresa", "tipo_proveedor"),
@@ -324,12 +324,12 @@ def _valores(origen: str, columnas: Sequence[str]) -> str:
 def _cargar_protegidos(con: duckdb.DuckDBPyConnection) -> None:
     """Deja en una tabla temporal los nombres y documentos que no pueden salir.
 
-    No cuentan los que ya son públicos: los de un proveedor que sí se muestra, los de ``PUBLICOS``
-    y «Sin información», que es el texto de las dimensiones para lo que falta.
+    No cuentan los textos de ``PUBLICOS`` ni «Sin información», que es lo que dicen las dimensiones
+    donde falta un dato. El nombre de una empresa que sí se muestra cuenta: si alguien protegido
+    también lo lleva, el modelo tenía que protegerlo.
     """
     proveedores = "main.int_contratos__proveedor"
-    publicos = [(f"{proveedores} WHERE NOT protegido", ("nombre", "documento"))]
-    publicos += [(f"main.{tabla}", columnas) for tabla, columnas in PUBLICOS.items()]
+    publicos = [(f"main.{tabla}", columnas) for tabla, columnas in PUBLICOS.items()]
     try:
         con.execute(f"""
             CREATE TEMP TABLE protegidos AS
