@@ -1,0 +1,146 @@
+version: 2
+
+# Seeds: tablas pequeñas que se mantienen a mano y se versionan con el código; `make build` las
+# carga en la base. Las cifras se leyeron en la fuente oficial, en la fecha de consulta, y
+# tests/test_seeds.py las compara con algo que no sale del mismo CSV. Los tipos van aquí porque
+# dbt los adivina: un código con ceros a la izquierda o una fecha rara los cambiaría.
+seeds:
+  - name: smmlv
+    description: >-
+      Salario mínimo legal mensual vigente: una fila por año, con el decreto que lo fijó. Permite
+      comparar en salarios mínimos valores de años distintos. Se agrega una fila cuando sale el
+      decreto del año siguiente.
+    config:
+      column_types:
+        anio: integer
+        valor: decimal(18, 2)
+        norma: varchar
+        fuente_url: varchar
+        fecha_consulta: date
+    columns:
+      - name: anio
+        description: Año en que rige.
+        data_tests: [unique, not_null]
+      - name: valor
+        description: Pesos al mes.
+        data_tests: [not_null]
+      - name: norma
+        description: Decreto que lo fija.
+      - name: fuente_url
+        description: Página oficial donde se leyó el valor.
+        data_tests: [not_null]
+      - name: fecha_consulta
+        description: Cuándo se leyó.
+
+  - name: ipc
+    description: >-
+      Índice de precios al consumidor, total nacional, una fila por mes desde enero de 2015, con
+      base diciembre de 2018 = 100. Permite pasar un valor a pesos de otro mes. Fuente:
+      Departamento Administrativo Nacional de Estadística: www.dane.gov.co, archivo «Índices,
+      serie de empalme» de noviembre de 2026, consultado el 22 de diciembre de 2026. Se agrega
+      una fila con cada boletín mensual.
+    config:
+      column_types:
+        mes: date
+        indice: decimal(9, 2)
+    columns:
+      - name: mes
+        description: Primer día del mes.
+        data_tests: [unique, not_null]
+      - name: indice
+        description: Número índice del mes, con dos decimales, como lo publica el DANE.
+        data_tests: [not_null]
+
+  - name: festivos
+    description: >-
+      Días festivos de Colombia entre 2015 y 2027, una fila por fecha, ya con el traslado al lunes
+      de la Ley 51 de 1983. Desde 2026 incluye el del 9 de julio (Ley 2578 de 2026, art. 6). Se
+      generó una vez con la librería holidays 0.111; la prueba lo vuelve a calcular desde la ley.
+    config:
+      column_types:
+        fecha: date
+        nombre: varchar
+    columns:
+      - name: fecha
+        description: Día en que no se trabaja.
+        data_tests: [unique, not_null]
+      - name: nombre
+        description: Nombre del festivo. Si dos caen el mismo día, van separados por «; ».
+        data_tests: [not_null]
+
+  - name: ley_garantias
+    description: >-
+      Periodos en que la Ley 996 de 2005 restringe la contratación, uno por elección y
+      restricción, desde 2015. Las dos fechas están incluidas. La restricción de contratación
+      directa (art. 33) aplica a todas las entidades y solo en las presidenciales; la de convenios
+      interadministrativos (art. 38, parágrafo) aplica a las autoridades territoriales en todas.
+    config:
+      column_types:
+        eleccion: varchar
+        restriccion: varchar
+        fecha_inicio: date
+        fecha_fin: date
+        fuente_url: varchar
+        fecha_consulta: date
+        nota: varchar
+    columns:
+      - name: eleccion
+        description: Elección que causa la restricción.
+        data_tests: [not_null]
+      - name: restriccion
+        description: Qué se restringe.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Contratación directa, Convenios interadministrativos]
+      - name: fecha_inicio
+        description: Primer día, cuatro meses antes de la elección.
+        data_tests: [not_null]
+      - name: fecha_fin
+        description: Día de la elección o, en las presidenciales, de la segunda vuelta.
+        data_tests: [not_null]
+      - name: fuente_url
+        description: Norma, circular o concepto oficial donde se leyó.
+        data_tests: [not_null]
+      - name: fecha_consulta
+        description: Cuándo se leyó.
+      - name: nota
+        description: Nombre del documento y, si hace falta, una aclaración.
+
+  - name: mapa_modalidades
+    description: >-
+      Grupo de cada modalidad de contratación. Las llaves están escritas como en la fuente, con sus
+      tildes y mayúsculas. Una modalidad que no esté aquí avisa en el staging y detiene la
+      publicación del mart: hay que decidir a qué grupo pertenece y agregarla.
+    config:
+      column_types:
+        modalidad: varchar
+        grupo_modalidad: varchar
+    columns:
+      - name: modalidad
+        description: Modalidad, tal como la escribe la fuente.
+        data_tests: [unique, not_null]
+      - name: grupo_modalidad
+        description: Competitiva, Directa, Régimen especial u Otra.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Competitiva, Directa, Régimen especial, Otra]
+
+  - name: mapa_fases
+    description: >-
+      Nombre en español de cada fase de un proceso. La fuente mezcla idiomas y mayúsculas. Solo
+      traduce y unifica la escritura: no junta fases distintas.
+    config:
+      column_types:
+        fase_fuente: varchar
+        fase: varchar
+    columns:
+      - name: fase_fuente
+        description: Fase, tal como la escribe la fuente.
+        data_tests: [unique, not_null]
+      - name: fase
+        description: Fase, con una sola escritura.
+        data_tests: [not_null]

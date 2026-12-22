@@ -425,8 +425,10 @@ def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, 
 
 
 @pytest.fixture
-def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[[Path | str, Path | str], object]:
-    """Corre ``dbt build`` del proyecto real (``transform/``) sobre carpetas de prueba.
+def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[..., object]:
+    """Corre dbt con el proyecto real (``transform/``) sobre carpetas de prueba.
+
+    Sin más argumentos es ``dbt build``; con ellos, otro comando: ``(raw, warehouse, "seed")``.
 
     ``raw`` y ``warehouse`` llegan por ``RADAR_RAW`` y ``RADAR_WAREHOUSE``, como en
     ``make build``; ``target/`` y ``logs/`` van a una carpeta temporal, nunca a ``transform/``.
@@ -435,7 +437,7 @@ def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[[Path | str, Path | st
     from dbt.adapters.duckdb.connections import DuckDBConnectionManager
     from dbt.cli.main import dbtRunner
 
-    def _correr(raw: Path | str, warehouse: Path | str):
+    def _correr(raw: Path | str, warehouse: Path | str, *comando: str):
         monkeypatch.setenv("RADAR_RAW", str(raw))
         monkeypatch.setenv("RADAR_WAREHOUSE", str(warehouse))
         if warehouse:
@@ -445,7 +447,7 @@ def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[[Path | str, Path | st
         try:
             return dbtRunner().invoke(
                 [
-                    "build",
+                    *(comando or ("build",)),
                     "--project-dir",
                     proyecto,
                     "--profiles-dir",
