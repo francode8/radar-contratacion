@@ -204,6 +204,31 @@ def test_contar_respuesta_inesperada_falla(cuerpo):
         cliente.contar("jbjy-vk9h", "a = 1")
 
 
+def test_esquema_solo_devuelve_nombre_y_tipo():
+    """La ficha también trae valores reales de cada columna: no deben salir del cliente."""
+    ficha = {
+        "id": "qmzu-gj57",
+        "columns": [
+            {"fieldName": "codigo", "dataTypeName": "text", "cachedContents": {"top": ["1000001"]}},
+            {"fieldName": "fecha_creacion", "dataTypeName": "calendar_date", "name": "Fecha"},
+        ],
+    }
+    cliente, registro = _cliente(lambda r: httpx.Response(200, json=ficha))
+    assert cliente.esquema("qmzu-gj57") == {"codigo": "text", "fecha_creacion": "calendar_date"}
+    assert registro.peticiones[0].url.path == "/api/views/qmzu-gj57.json"
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [[], {}, {"columns": "SECRETO"}, {"columns": [{"fieldName": "SECRETO"}]}, {"columns": []}],
+)
+def test_esquema_inesperado_falla_sin_mostrar_el_cuerpo(cuerpo):
+    cliente, _ = _cliente(lambda r: httpx.Response(200, json=cuerpo))
+    with pytest.raises(ErrorDeSocrata, match="qmzu-gj57") as error:
+        cliente.esquema("qmzu-gj57")
+    assert "SECRETO" not in "".join(traceback.format_exception(error.value))
+
+
 def test_paginas_ordena_por_id_y_avanza_el_offset():
     cliente, registro = _cliente(_api_paginada(5))
     paginas = list(cliente.paginas_csv("jbjy-vk9h", {"$select": "id"}, tam_pagina=2))

@@ -94,6 +94,21 @@ class ClienteSocrata:
             )
             raise ErrorDeSocrata(self._sin_token(mensaje)[:200]) from None
 
+    def esquema(self, dataset_id: str) -> dict[str, str]:
+        """Las columnas que publica la fuente, con su tipo: ``{nombre: tipo}``.
+
+        La ficha del dataset también trae valores reales de cada columna. Solo se leen el nombre
+        y el tipo; el resto no sale de aquí.
+        """
+        respuesta = self._get(f"/api/views/{dataset_id}.json", {}, dataset_id)
+        try:
+            columnas = {c["fieldName"]: c["dataTypeName"] for c in respuesta.json()["columns"]}
+        except (ValueError, KeyError, TypeError):
+            columnas = {}
+        if not columnas:
+            raise ErrorDeSocrata(f"Respuesta inesperada al leer las columnas de {dataset_id}.")
+        return columnas
+
     def paginas_csv(
         self,
         dataset_id: str,

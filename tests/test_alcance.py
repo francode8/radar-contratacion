@@ -35,28 +35,32 @@ def alcance_valido() -> dict:
                 "id": "jbjy-vk9h",
                 "nombre": "SECOP II - Contratos Electrónicos",
                 "filtro_departamento": "departamento",
-                "columnas": ["id_contrato", "departamento", "valor_del_contrato"],
+                "columnas": {
+                    "id_contrato": "text",
+                    "departamento": "text",
+                    "valor_del_contrato": "number",
+                },
             },
             "procesos": {
                 "id": "p6dx-8zbt",
                 "nombre": "SECOP II - Procesos de Contratación",
                 "filtro_departamento": "departamento_entidad",
-                "columnas": ["id_del_proceso", "id_del_portafolio"],
+                "columnas": {"id_del_proceso": "text", "id_del_portafolio": "text"},
             },
             "adiciones": {
                 "id": "cb9c-h8sn",
                 "nombre": "SECOP II - Adiciones",
-                "columnas": ["identificador", "id_contrato"],
+                "columnas": {"identificador": "text", "id_contrato": "text"},
             },
             "modificaciones": {
                 "id": "u8cx-r425",
                 "nombre": "SECOP II - Modificaciones a contratos",
-                "columnas": ["identificador", "id_contrato"],
+                "columnas": {"identificador": "text", "id_contrato": "text"},
             },
             "proveedores": {
                 "id": "qmzu-gj57",
                 "nombre": "SECOP II - Proveedores Registrados",
-                "columnas": ["codigo"],
+                "columnas": {"codigo": "text"},
             },
         },
     }
@@ -68,7 +72,9 @@ def escribir_alcance(tmp_path: Path) -> Callable[[dict], Path]:
 
     def _escribir(datos: dict) -> Path:
         ruta = tmp_path / "alcance.yml"
-        ruta.write_text(yaml.safe_dump(datos, allow_unicode=True), encoding="utf-8")
+        # sort_keys=False: el orden de las columnas es el del $select y el del Parquet.
+        contenido = yaml.safe_dump(datos, allow_unicode=True, sort_keys=False)
+        ruta.write_text(contenido, encoding="utf-8")
         return ruta
 
     return _escribir
@@ -323,7 +329,7 @@ def test_dataset_adicional_valido_se_acepta(escribir_alcance):
     datos["datasets"]["entidades"] = {
         "id": "abcd-1234",
         "nombre": "Entidades",
-        "columnas": ["codigo_entidad"],
+        "columnas": {"codigo_entidad": "number"},
     }
     alcance = cargar_alcance(escribir_alcance(datos))
     assert alcance.datasets["entidades"].clave == "entidades"
@@ -350,7 +356,7 @@ def test_dataset_adicional_valido_se_acepta(escribir_alcance):
 )
 def test_columna_sensible_falla(escribir_alcance, columna):
     datos = alcance_valido()
-    datos["datasets"]["contratos"]["columnas"].append(columna)
+    datos["datasets"]["contratos"]["columnas"][columna] = "text"
     with pytest.raises(ErrorDeAlcance, match=re.escape(repr(columna))):
         cargar_alcance(escribir_alcance(datos))
 
@@ -364,14 +370,15 @@ def test_faltan_columnas_falla(escribir_alcance):
 
 def test_columnas_vacias_falla(escribir_alcance):
     datos = alcance_valido()
-    datos["datasets"]["procesos"]["columnas"] = []
+    datos["datasets"]["procesos"]["columnas"] = {}
     with pytest.raises(ErrorDeAlcance, match=r"datasets\.procesos\.columnas"):
         cargar_alcance(escribir_alcance(datos))
 
 
 def test_columna_duplicada_falla(escribir_alcance):
     datos = alcance_valido()
-    datos["datasets"]["procesos"]["columnas"] = ["id_del_proceso", "id_del_proceso"]
+    # YAML ya rechaza dos claves iguales; estas dos solo coinciden al recortar los espacios.
+    datos["datasets"]["procesos"]["columnas"] = {"id_del_proceso": "text", " id_del_proceso": "url"}
     with pytest.raises(ErrorDeAlcance, match=r"duplicado.*'id_del_proceso'"):
         cargar_alcance(escribir_alcance(datos))
 
@@ -379,13 +386,39 @@ def test_columna_duplicada_falla(escribir_alcance):
 @pytest.mark.parametrize("columna", ["Valor Del Contrato", "valor-del-contrato", "1valor", ""])
 def test_nombre_de_columna_invalido_falla(escribir_alcance, columna):
     datos = alcance_valido()
-    datos["datasets"]["contratos"]["columnas"].append(columna)
+    datos["datasets"]["contratos"]["columnas"][columna] = "text"
     with pytest.raises(ErrorDeAlcance, match=r"datasets\.contratos\.columnas"):
         cargar_alcance(escribir_alcance(datos))
 
 
 def test_columnas_se_recortan(escribir_alcance):
     datos = alcance_valido()
-    datos["datasets"]["contratos"]["columnas"] = [" id_contrato ", "departamento"]
-    alcance = cargar_alcance(escribir_alcance(datos))
-    assert alcance.datasets["contratos"].columnas == ("id_contrato", "departamento")
+    datos["datasets"]["contratos"]["columnas"] = {" id_contrato ": " text ", "departamento": "text"}
+    contratos = cargar_alcance(escribir_alcance(datos)).datasets["contratos"]
+    assert contratos.columnas == ("id_contrato", "departamento")
+    assert contratos.tipos == {"id_contrato": "text", "departamento": "text"}
+
+
+def test_cada_columna_trae_su_tipo_en_la_fuente(escribir_alcance):
+    contratos = cargar_alcance(escribir_alcance(alcance_valido())).datasets["contratos"]
+    assert contratos.columnas == ("id_contrato", "departamento", "valor_del_contrato")
+    assert contratos.tipos == {
+        "id_contrato": "text",
+        "departamento": "text",
+        "valor_del_contrato": "number",
+    }
+
+
+def test_columnas_sin_tipo_falla(escribir_alcance):
+    datos = alcance_valido()
+    datos["datasets"]["procesos"]["columnas"] = ["id_del_proceso", "id_del_portafolio"]
+    with pytest.raises(ErrorDeAlcance, match=r"datasets\.procesos\.columnas.*columna: tipo"):
+        cargar_alcance(escribir_alcance(datos))
+
+
+@pytest.mark.parametrize("tipo", ["numero", "Text", "", None, 5])
+def test_tipo_de_columna_desconocido_falla(escribir_alcance, tipo):
+    datos = alcance_valido()
+    datos["datasets"]["contratos"]["columnas"]["valor_del_contrato"] = tipo
+    with pytest.raises(ErrorDeAlcance, match=r"datasets\.contratos\.columnas.*valor_del_contrato"):
+        cargar_alcance(escribir_alcance(datos))

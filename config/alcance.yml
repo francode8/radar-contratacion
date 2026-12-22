@@ -27,9 +27,11 @@ anio_tendencias_desde: 2021
 # filtro_departamento: columna por la que se filtra la región. Solo los contratos se piden por
 # región; lo demás cuelga de ellos y se pide por lotes de IDs (ADR-003): procesos por portafolio,
 # adiciones y modificaciones por id_contrato, y proveedores por código.
-# columnas: lista blanca. Es lo único que se pide a la API ($select): una columna que no está
-# aquí no se descarga. radar.alcance rechaza las sensibles (cuentas bancarias, contactos,
-# representante legal, supervisor, ordenadores del gasto y del pago, adjudicador).
+# columnas: lista blanca, como `columna: tipo`. Es lo único que se pide a la API ($select): una
+# columna que no está aquí no se descarga. radar.alcance rechaza las sensibles (cuentas bancarias,
+# contactos, representante legal, supervisor, ordenadores del gasto y del pago, adjudicador).
+# El tipo es el que publica la fuente (text, number, calendar_date o url). Nombres y tipos son el
+# contrato de esquema: si la fuente los cambia, la extracción se detiene antes de pedir datos.
 # Son las columnas del diccionario de datos (docs/diccionario_datos.md). Las que salieron al
 # cerrar la F1, y por qué, están en docs/perfilamiento.md §8.
 datasets:
@@ -39,126 +41,126 @@ datasets:
     filtro_departamento: departamento
     columnas:
       # Entidad compradora
-      - nombre_entidad
-      - nit_entidad
-      - codigo_entidad
-      - departamento
-      - ciudad
-      - orden
-      - sector
-      - rama
-      - entidad_centralizada
+      nombre_entidad: text
+      nit_entidad: number
+      codigo_entidad: number
+      departamento: text
+      ciudad: text
+      orden: text
+      sector: text
+      rama: text
+      entidad_centralizada: text
       # Proceso y contrato
-      - proceso_de_compra
-      - id_contrato
-      - referencia_del_contrato
-      - urlproceso
-      - estado_contrato
-      - codigo_de_categoria_principal
-      - tipo_de_contrato
-      - modalidad_de_contratacion
-      - justificacion_modalidad_de
+      proceso_de_compra: text
+      id_contrato: text
+      referencia_del_contrato: text
+      urlproceso: url
+      estado_contrato: text
+      codigo_de_categoria_principal: text
+      tipo_de_contrato: text
+      modalidad_de_contratacion: text
+      justificacion_modalidad_de: text
       # Fechas
-      - fecha_de_firma
-      - fecha_de_inicio_del_contrato
-      - fecha_de_fin_del_contrato
-      - ultima_actualizacion
-      - fecha_inicio_liquidacion
-      - fecha_fin_liquidacion
+      fecha_de_firma: calendar_date
+      fecha_de_inicio_del_contrato: calendar_date
+      fecha_de_fin_del_contrato: calendar_date
+      ultima_actualizacion: calendar_date
+      fecha_inicio_liquidacion: calendar_date
+      fecha_fin_liquidacion: calendar_date
       # Proveedor adjudicado (persona natural o jurídica)
-      - tipodocproveedor
-      - documento_proveedor
-      - proveedor_adjudicado
-      - codigo_proveedor
-      - es_grupo
-      - es_pyme
+      tipodocproveedor: text
+      documento_proveedor: text
+      proveedor_adjudicado: text
+      codigo_proveedor: text
+      es_grupo: text
+      es_pyme: text
       # Condiciones
-      - habilita_pago_adelantado
-      - liquidaci_n
-      - el_contrato_puede_ser_prorrogado
+      habilita_pago_adelantado: text
+      liquidaci_n: text
+      el_contrato_puede_ser_prorrogado: text
       # Valores, plazo y recursos
-      - valor_del_contrato
-      - valor_de_pago_adelantado
-      - valor_facturado
-      - valor_pendiente_de_pago
-      - valor_pagado
-      - valor_pendiente_de_ejecucion
-      - dias_adicionados
-      - duraci_n_del_contrato
-      - origen_de_los_recursos
+      valor_del_contrato: number
+      valor_de_pago_adelantado: number
+      valor_facturado: number
+      valor_pendiente_de_pago: number
+      valor_pagado: number
+      valor_pendiente_de_ejecucion: number
+      dias_adicionados: number
+      duraci_n_del_contrato: text
+      origen_de_los_recursos: text
   procesos:
     id: p6dx-8zbt
     nombre: SECOP II - Procesos de Contratación
     filtro_departamento: departamento_entidad
     columnas:
       # Entidad compradora
-      - entidad
-      - nit_entidad
-      - codigo_entidad
-      - departamento_entidad
+      entidad: text
+      nit_entidad: text
+      codigo_entidad: number
+      departamento_entidad: text
       # Identificadores y enlaces
-      - id_del_proceso
-      - id_del_portafolio
-      - id_contrato
+      id_del_proceso: text
+      id_del_portafolio: text
+      id_contrato: text
       # Su aviso (noticeUID) escoge el proceso del contrato dentro del portafolio.
-      - urlproceso
+      urlproceso: url
       # Clasificación y estado
-      - modalidad_de_contratacion
-      - tipo_de_contrato
-      - fase
-      - estado_del_procedimiento
-      - estado_resumen
-      - adjudicado
+      modalidad_de_contratacion: text
+      tipo_de_contrato: text
+      fase: text
+      estado_del_procedimiento: text
+      estado_resumen: text
+      adjudicado: text
       # Fechas del proceso
-      - fecha_de_publicacion_del
-      - fecha_de_ultima_publicaci
-      - fecha_de_recepcion_de
-      - fecha_de_apertura_de_respuesta
-      - fecha_de_apertura_efectiva
-      - fecha_adjudicacion
+      fecha_de_publicacion_del: calendar_date
+      fecha_de_ultima_publicaci: calendar_date
+      fecha_de_recepcion_de: calendar_date
+      fecha_de_apertura_de_respuesta: calendar_date
+      fecha_de_apertura_efectiva: calendar_date
+      fecha_adjudicacion: calendar_date
       # Valores y duración
-      - precio_base
-      - valor_total_adjudicacion
-      - duracion
-      - unidad_de_duracion
+      precio_base: number
+      valor_total_adjudicacion: number
+      duracion: number
+      unidad_de_duracion: text
       # Competencia
-      - proveedores_invitados
-      - proveedores_con_invitacion
-      - respuestas_al_procedimiento
-      - proveedores_unicos_con
-      - numero_de_lotes
+      proveedores_invitados: number
+      proveedores_con_invitacion: number
+      respuestas_al_procedimiento: number
+      proveedores_unicos_con: number
+      numero_de_lotes: number
   adiciones:
     id: cb9c-h8sn
     nombre: SECOP II - Adiciones
     columnas:
-      - identificador
-      - id_contrato
-      - tipo
-      - fecharegistro
+      identificador: text
+      id_contrato: text
+      tipo: text
+      fecharegistro: calendar_date
   modificaciones:
     id: u8cx-r425
     nombre: SECOP II - Modificaciones a contratos
     columnas:
-      - identificador
-      - identificador_modificacion
-      - id_contrato
-      - estado_modificacion
-      - fecha_de_aprobacion
-      - fecha_creacion
-      - fecha_de_carga
-      - fecha_inicio_contrato
-      - fecha_fin_contrato
-      - dias_extendidos
-      - valor_modificacion
-      - version_anterior_del_contrato
-      - numero_version
-      - fecha_version
+      identificador: text
+      identificador_modificacion: text
+      id_contrato: text
+      estado_modificacion: text
+      fecha_de_aprobacion: calendar_date
+      fecha_creacion: calendar_date
+      fecha_de_carga: calendar_date
+      fecha_inicio_contrato: calendar_date
+      fecha_fin_contrato: calendar_date
+      dias_extendidos: number
+      valor_modificacion: number
+      version_anterior_del_contrato: number
+      numero_version: number
+      fecha_version: calendar_date
   proveedores:
     id: qmzu-gj57
     nombre: SECOP II - Proveedores Registrados
     columnas:
-      - codigo
-      - fecha_creacion
-      - departamento
-      - tipo_empresa
-      - espyme
+      codigo: text
+      fecha_creacion: calendar_date
+      departamento: text
+      tipo_empresa: text
+      espyme: text

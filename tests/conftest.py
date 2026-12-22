@@ -243,8 +243,12 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
 }
 
 _RUTA = re.compile(r"/resource/([a-z0-9]{4}-[a-z0-9]{4})\.(csv|json)")
+_RUTA_METADATOS = re.compile(r"/api/views/([a-z0-9]{4}-[a-z0-9]{4})\.json")
 _EN_LISTA = re.compile(r"(\w+) in\(('(?:[^']|'')*'(?:,'(?:[^']|'')*')*)\)")
 _LITERAL = re.compile(r"'((?:[^']|'')*)'")
+
+# La ficha de un dataset trae valores reales de cada columna. El radar no los lee ni los guarda.
+VALOR_DE_EJEMPLO = "VALOR-DE-EJEMPLO-FICTICIO"
 
 
 def _csv(filas: Iterable[dict[str, str]], columnas: list[str]) -> str:
@@ -262,7 +266,8 @@ class ApiFalsa:
 
     Sirve ``/resource/<id>.csv`` con el ``$select`` pedido y respeta el primer ``in(...)``
     del ``$where``, ``$limit`` y ``$offset``. Sirve ``/resource/<id>.json`` para los conteos,
-    que se pueden forzar. Con ``fallar_en`` un dataset responde 500. Guarda cada petición.
+    que se pueden forzar, y ``/api/views/<id>.json`` con las columnas y los tipos de
+    ``esquemas``. Con ``fallar_en`` un dataset responde 500. Guarda cada petición.
     """
 
     def __init__(
@@ -275,11 +280,15 @@ class ApiFalsa:
         self.filas = filas
         self.conteos = conteos or {}
         self.fallar_en = fallar_en
+        self.esquemas: dict[str, dict[str, str]] = {}
         self.peticiones: list[httpx.Request] = []
         self.alterar_csv: dict[str, Callable[[str], str]] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.peticiones.append(request)
+        metadatos = _RUTA_METADATOS.fullmatch(request.url.path)
+        if metadatos is not None:
+            return self._metadatos(metadatos.group(1))
         ruta = _RUTA.fullmatch(request.url.path)
         if ruta is None:
             return httpx.Response(404, text="ruta desconocida")
@@ -297,6 +306,20 @@ class ApiFalsa:
         if dataset_id in self.alterar_csv:
             texto = self.alterar_csv[dataset_id](texto)
         return httpx.Response(200, text=texto)
+
+    def _metadatos(self, dataset_id: str) -> httpx.Response:
+        """La ficha del dataset, con valores de ejemplo como los que trae la real."""
+        if dataset_id == self.fallar_en:
+            return httpx.Response(500, json={"message": "falla simulada"})
+        columnas = [
+            {
+                "fieldName": nombre,
+                "dataTypeName": tipo,
+                "cachedContents": {"top": [{"item": VALOR_DE_EJEMPLO, "count": "1"}]},
+            }
+            for nombre, tipo in self.esquemas[dataset_id].items()
+        ]
+        return httpx.Response(200, json={"id": dataset_id, "columns": columnas})
 
     @staticmethod
     def _filtrar(filas: list[dict[str, str]], where: str) -> list[dict[str, str]]:
@@ -335,6 +358,7 @@ def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, 
         por_clave = {**filas_sinteticas, **(filas or {})}
         por_id = {alcance.datasets[clave].id: lista for clave, lista in por_clave.items()}
         api = ApiFalsa(por_id, conteos=conteos, fallar_en=fallar_en)
+        api.esquemas = {dataset.id: dict(dataset.tipos) for dataset in alcance.datasets.values()}
         return ClienteSocrata(token, transporte=httpx.MockTransport(api)), api
 
     return _crear
