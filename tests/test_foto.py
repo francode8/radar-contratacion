@@ -1,6 +1,7 @@
 """La foto de las cinco fuentes: descarga completa, resultado repetible y publicación al final."""
 
 import json
+import os
 import tempfile
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -118,6 +119,15 @@ def test_si_la_fuente_cambia_no_se_publica(alcance, crear_api, raw, con_foto_de_
     assert _archivos(raw) == con_foto_de_ayer
 
 
+def test_no_publica_dos_lotes_de_distintas_versiones(alcance, crear_api, raw, con_foto_de_ayer):
+    cliente, api = crear_api()
+    # Cada lote por separado tiene la misma versión en el conteo y en el CSV.
+    api.versiones[alcance.datasets["procesos"].id] = ["v1", "v1", "v2", "v2"]
+    with pytest.raises(ErrorDeSocrata, match="se actualizó"):
+        extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA, tam_lote=1)
+    assert _archivos(raw) == con_foto_de_ayer
+
+
 def test_esquema_distinto_falla_antes_de_pedir_datos(alcance, crear_api, raw):
     cliente, api = crear_api()
     api.esquemas[alcance.datasets["proveedores"].id]["codigo"] = "number"
@@ -125,7 +135,29 @@ def test_esquema_distinto_falla_antes_de_pedir_datos(alcance, crear_api, raw):
         extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA)
     assert api.peticiones
     assert not [p for p in api.peticiones if p.url.path.startswith("/resource/")]
-    assert not raw.exists()
+    assert list(raw.iterdir()) == []
+
+
+@pytest.mark.parametrize("falla", [False, True])
+def test_solo_una_extraccion_por_carpeta_hasta_que_termine(alcance, crear_api, raw, falla):
+    cliente, api = crear_api()
+    otra, otra_api = crear_api()
+
+    def _intentar_otra(texto):
+        with pytest.raises(ErrorDeCarga, match="Ya hay otra extracción en curso"):
+            extraer_foto(otra, alcance, raw, fecha_extraccion=DIA)
+        assert not otra_api.peticiones
+        return texto
+
+    api.alterar_csv[alcance.datasets["adiciones"].id] = _intentar_otra
+    if falla:
+        api.fallas[alcance.datasets["proveedores"].id] = [503] * 7
+        with pytest.raises(ErrorDeSocrata, match="7 intentos"):
+            extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA)
+        assert list(raw.iterdir()) == []
+    else:
+        assert len(extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA)) == 5
+    assert len(extraer_foto(otra, alcance, raw, fecha_extraccion=DIA)) == 5
 
 
 def test_publicar_reemplaza_la_particion_entera(alcance, crear_api, raw):
@@ -143,23 +175,121 @@ def test_publicar_reemplaza_la_particion_entera(alcance, crear_api, raw):
     assert de_antes.read_bytes() == b"extraccion anterior"
 
 
+@pytest.mark.parametrize("interrumpir_tras_devolver", [False, True])
 def test_si_publicar_falla_vuelve_lo_de_antes(
-    alcance, crear_api, filas_sinteticas, raw, con_foto_de_ayer, monkeypatch
+    alcance,
+    crear_api,
+    filas_sinteticas,
+    raw,
+    con_foto_de_ayer,
+    monkeypatch,
+    interrumpir_tras_devolver,
 ):
     tercera = particion(raw, "adiciones", DIA)
     mover, fallas = Path.rename, [OSError("disco lleno")]
 
-    def _rename(self, destino):
-        if Path(destino) == tercera and fallas:
+    def _mover(self, destino):
+        if destino == tercera and fallas:
             raise fallas.pop()
-        return mover(self, destino)
+        movida = mover(self, destino)
+        if destino == tercera and interrumpir_tras_devolver:
+            raise KeyboardInterrupt
+        return movida
 
-    monkeypatch.setattr(Path, "rename", _rename)
+    monkeypatch.setattr(Path, "rename", _mover)
     otras = {"contratos": filas_sinteticas["contratos"][:2]}
     with pytest.raises(OSError, match="disco lleno"):
         extraer_foto(crear_api(filas=otras)[0], alcance, raw, fecha_extraccion=DIA)
     assert _archivos(raw) == con_foto_de_ayer
     assert not list(raw.glob(".temporal-*"))
+    assert not list(raw.glob(".anterior-*"))
+
+
+@pytest.mark.parametrize("al_devolver", [OSError, KeyboardInterrupt])
+def test_si_falla_la_vuelta_guarda_lo_pendiente_y_devuelve_el_resto(
+    alcance, crear_api, raw, con_foto_de_ayer, monkeypatch, al_devolver
+):
+    tercera = particion(raw, "adiciones", DIA)
+    original = OSError("disco lleno")
+    fallas = [original, al_devolver("falló la vuelta")]
+    mover = Path.rename
+
+    def _mover(self, destino):
+        if destino == tercera and fallas:
+            raise fallas.pop(0)
+        return mover(self, destino)
+
+    monkeypatch.setattr(Path, "rename", _mover)
+    with pytest.raises(ErrorDeCarga) as error:
+        extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA)
+    assert error.value.__cause__ is original
+    [anterior] = raw.glob(".anterior-*")
+    mensaje = str(error.value)
+    assert "No se pudo publicar la foto ni devolver del todo la anterior" in mensaje
+    assert str(anterior) in mensaje
+    assert "Vuelve a correr make extract antes de make build" in mensaje
+    assert not tercera.exists()
+    assert not list(raw.glob(".temporal-*"))
+    (anterior / "adiciones").rename(tercera)
+    anterior.rmdir()
+    assert _archivos(raw) == con_foto_de_ayer
+
+
+def test_si_publicar_falla_en_una_fecha_nueva_no_queda_nada_del_dia(
+    alcance, crear_api, raw, monkeypatch
+):
+    ayer = particion(raw, "contratos", DIA - timedelta(days=1))
+    ayer.mkdir(parents=True)
+    (ayer / "contratos.parquet").write_bytes(b"anterior")
+    antes = _archivos(raw)
+    mover = Path.rename
+
+    def _mover(self, destino):
+        if destino == particion(raw, "adiciones", DIA):
+            raise OSError("disco lleno")
+        return mover(self, destino)
+
+    monkeypatch.setattr(Path, "rename", _mover)
+    with pytest.raises(OSError, match="disco lleno"):
+        extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA)
+    assert _archivos(raw) == antes
+
+
+def test_al_publicar_borra_la_carpeta_de_la_foto_anterior(
+    alcance, crear_api, raw, con_foto_de_ayer, monkeypatch
+):
+    mover = Path.rename
+    respaldos = []
+
+    def _mover(self, destino):
+        if self == particion(raw, "contratos", DIA):
+            respaldos.append(destino.parent)
+        return mover(self, destino)
+
+    monkeypatch.setattr(Path, "rename", _mover)
+    extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA)
+    [anterior] = respaldos
+    assert anterior.parent == raw
+    assert anterior.name.startswith(".anterior-")
+    assert not list(raw.glob(".anterior-*"))
+
+
+@pytest.mark.parametrize("prefijo", [".temporal-", ".anterior-"])
+def test_una_falla_de_limpieza_no_invalida_la_foto_publicada(
+    alcance, crear_api, raw, con_foto_de_ayer, monkeypatch, prefijo
+):
+    borrar = os.rmdir
+
+    def _borrar(ruta, **opciones):
+        if Path(ruta).name.startswith(prefijo):
+            raise OSError("no se pudo borrar la carpeta")
+        return borrar(ruta, **opciones)
+
+    monkeypatch.setattr(os, "rmdir", _borrar)
+    extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA)
+    assert list(raw.glob(f"{prefijo}*"))
+    for clave in CLAVES:
+        assert (particion(raw, clave, DIA) / f"{clave}.parquet").is_file()
 
 
 @pytest.mark.parametrize("movimiento", [1, 2, 5, 10])

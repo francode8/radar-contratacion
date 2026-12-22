@@ -11,7 +11,7 @@ sources:
       # (dbt-duckdb la pasa por str.format), así que el tipo de fecha_extraccion se fija en el
       # staging y no con hive_types.
       external_location: >-
-        read_parquet('{{ env_var('RADAR_RAW', 'data/raw') }}/{name}/fecha_extraccion=*/*.parquet',
+        read_parquet('{{ env_var('RADAR_RAW', '') or 'data/raw' }}/{name}/fecha_extraccion=*/*.parquet',
         hive_partitioning = true, union_by_name = true)
     tables:
       - name: contratos

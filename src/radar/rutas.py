@@ -11,6 +11,9 @@ from pathlib import Path
 
 
 def desde_entorno(variable: str, por_defecto: Path) -> Path:
-    """La ruta que dice la variable. Vacía cuenta como ausente: ``Path("")`` sería la actual."""
-    valor = os.environ.get(variable, "").strip()
+    """La ruta que dice la variable, tal cual. Vacía cuenta como ausente, igual que en dbt.
+
+    Si Python y dbt la leyeran distinto, ``make export`` podría publicar otra base.
+    """
+    valor = os.environ.get(variable)
     return Path(valor) if valor else por_defecto

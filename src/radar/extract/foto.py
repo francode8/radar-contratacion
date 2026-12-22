@@ -1,8 +1,9 @@
 """La foto de las cinco fuentes del alcance, como Parquet crudo de solo texto.
 
-Uso: ``make extract``, o ``make extract ANIO=2025`` para una prueba rápida con un solo año.
+Uso: ``make extract`` para la foto completa en ``data/raw/``, o ``make extract ANIO=2025``
+para una prueba de un año en ``data/prueba/raw/``.
 
-Da cuatro pasos. Si uno falla, ``data/raw/`` queda como estaba:
+Da cuatro pasos. Si uno falla, sigue la foto que había:
 
 1. **Contrato de esquema.** Compara la lista blanca con las columnas que publican los cinco
    datasets, antes de pedir datos (``radar.extract.esquema``).
@@ -12,16 +13,21 @@ Da cuatro pasos. Si uno falla, ``data/raw/`` queda como estaba:
    archivo es idéntico byte a byte. A su lado va ``_manifiesto.json``
    (``radar.extract.manifiesto``).
 4. **Publicación.** Solo con las cinco tablas completas, cada una reemplaza su partición del día:
-   ``raw/<tabla>/fecha_extraccion=AAAA-MM-DD/``.
+   ``raw/<tabla>/fecha_extraccion=AAAA-MM-DD/``. Si falla a mitad y tampoco se puede devolver
+   todo, lo que falta queda en ``raw/.anterior-…/`` y el error lo dice.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import logging
+import os
+import shutil
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, suppress
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -44,6 +50,7 @@ from radar.extract.esquema import comprobar_esquema
 from radar.extract.unidades import CRUCES, particiones_de_contratos
 
 RUTA_RAW = Path(__file__).resolve().parents[3] / "data" / "raw"
+RUTA_PRUEBA = RUTA_RAW.parent / "prueba" / "raw"
 TABLAS = ("contratos", *CRUCES)
 
 # Las que usa mart_contratos_mensual, además de las que hacen falta para cruzar las tablas.
@@ -80,19 +87,22 @@ def extraer_foto(
     """
     exigir_columnas(alcance, COLUMNAS_DEL_MART)
     completa = anio is None
-    if completa:
-        desde, hasta = alcance.anio_desde, fecha_extraccion.year
-    else:
-        desde = hasta = anio
-        _exigir_que_no_haya_foto_completa(raw, anio)
-    columnas_en_la_fuente = _comprobar_esquemas(cliente, alcance)
-    codigo = manifiesto.version_del_codigo()
-
+    desde, hasta = (alcance.anio_desde, fecha_extraccion.year) if completa else (anio, anio)
     raw.mkdir(parents=True, exist_ok=True)
-    manifiestos: dict[str, dict] = {}
     # Los CSV, la base y los Parquet traen columnas personales de la lista blanca: hasta los
-    # temporales se quedan en raw/, que no se versiona ni se publica.
-    with tempfile.TemporaryDirectory(dir=raw, prefix=".temporal-") as carpeta:
+    # temporales se quedan en raw/, que no se versiona ni se publica. Si al final no se pueden
+    # borrar, no es un error: la foto ya está publicada.
+    with (
+        _bloquear_raw(raw),
+        tempfile.TemporaryDirectory(
+            dir=raw, prefix=".temporal-", ignore_cleanup_errors=True
+        ) as carpeta,
+    ):
+        if not completa:
+            _exigir_que_no_haya_foto_completa(raw, anio)
+        columnas_en_la_fuente = _comprobar_esquemas(cliente, alcance)
+        codigo = manifiesto.version_del_codigo()
+        manifiestos: dict[str, dict] = {}
         temporal = Path(carpeta)
         nuevas = {clave: temporal / "nueva" / clave for clave in TABLAS}
         with duckdb.connect(str(temporal / "foto.duckdb")) as con:
@@ -137,7 +147,7 @@ def extraer_foto(
                     },
                 }
                 manifiesto.escribir(nueva, manifiestos[clave])
-        _publicar(nuevas, raw, fecha_extraccion, temporal / "anterior")
+        _publicar(nuevas, raw, fecha_extraccion)
     return manifiestos
 
 
@@ -154,15 +164,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--raw",
         type=Path,
-        default=rutas.desde_entorno("RADAR_RAW", RUTA_RAW),
-        help="carpeta de salida (por defecto, RADAR_RAW o data/raw/)",
+        help="carpeta de salida (por defecto, RADAR_RAW o, si falta, data/raw/ para la foto "
+        "completa y data/prueba/raw/ con --anio)",
     )
     parser.add_argument(
         "--tam-lote", type=int, default=TAM_LOTE, help=f"IDs por consulta (por defecto {TAM_LOTE})"
     )
     args = parser.parse_args(argv)
+    if args.raw is None:
+        args.raw = rutas.desde_entorno("RADAR_RAW", RUTA_RAW if args.anio is None else RUTA_PRUEBA)
     # Solo el avance del radar: httpx registraría cada petición (con sus 300 IDs) en INFO.
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("radar").setLevel(logging.INFO)
 
     alcance = cargar_alcance()
@@ -215,6 +228,25 @@ def _tabla_resumen(manifiestos: dict[str, dict]) -> str:
         segundos = f"{corrida['segundos']:.1f}".replace(".", ",")
         lineas.append(formato(clave, miles(datos["resultado"]["filas"]), *costo, segundos))
     return "\n".join(lineas)
+
+
+@contextmanager
+def _bloquear_raw(raw: Path) -> Iterator[None]:
+    """Una sola extracción a la vez: dos juntas podrían mezclar sus tablas al publicar.
+
+    El bloqueo es del sistema operativo, así que se suelta solo aunque el proceso muera.
+    """
+    carpeta = os.open(raw, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(carpeta, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ErrorDeCarga(
+                f"Ya hay otra extracción en curso en {raw}. Espera a que termine."
+            ) from None
+        yield
+    finally:
+        os.close(carpeta)
 
 
 def _exigir_que_no_haya_foto_completa(raw: Path, anio: int) -> None:
@@ -278,13 +310,13 @@ def _escribir_parquet(con: duckdb.DuckDBPyConnection, clave: str, carpeta: Path)
     return archivo
 
 
-def _publicar(nuevas: dict[str, Path], raw: Path, fecha: date, anteriores: Path) -> None:
+def _publicar(nuevas: dict[str, Path], raw: Path, fecha: date) -> None:
     """Cambia cada partición del día por la nueva. Si un movimiento falla, deshace los hechos.
 
-    La partición anterior sale entera a ``anteriores``, que se borra con la carpeta temporal: un
-    Parquet viejo que quedara al lado del nuevo se sumaría a él en dbt.
+    La anterior sale entera: un Parquet viejo que quedara al lado del nuevo se sumaría a él en dbt.
+    Espera fuera de la carpeta temporal, que se borra sola: si no se puede devolver, no se pierde.
     """
-    anteriores.mkdir()
+    anteriores = Path(tempfile.mkdtemp(dir=raw, prefix=".anterior-"))
     movimientos: list[tuple[Path, Path]] = []  # (de dónde sale, a dónde va)
     try:
         for clave, nueva in nuevas.items():
@@ -297,11 +329,21 @@ def _publicar(nuevas: dict[str, Path], raw: Path, fecha: date, anteriores: Path)
                 # Se anota antes de mover: un Ctrl+C puede caer entre las dos líneas.
                 movimientos.append((origen, final))
                 origen.rename(final)
-    except BaseException:
+    except BaseException as error:
         for origen, final in reversed(movimientos):
-            if not origen.exists():  # si sigue en su sitio, no alcanzó a moverse
-                final.rename(origen)
+            # Si una carpeta no se puede devolver, se sigue con las demás.
+            with suppress(OSError, KeyboardInterrupt):
+                if not origen.exists():  # si sigue en su sitio, no alcanzó a moverse
+                    final.rename(origen)
+        if not all(origen.exists() for origen, _ in movimientos):
+            raise ErrorDeCarga(
+                "No se pudo publicar la foto ni devolver del todo la anterior. Lo que falta quedó "
+                f"en {anteriores}. Vuelve a correr make extract antes de make build."
+            ) from error
+        with suppress(OSError):
+            anteriores.rmdir()  # ya está vacía, y rmdir nunca borraría una foto
         raise
+    shutil.rmtree(anteriores, ignore_errors=True)
 
 
 def _ahora() -> str:

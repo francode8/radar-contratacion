@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from radar.extract.foto import extraer_foto
 
@@ -53,6 +54,24 @@ def _fallidas(resultado) -> set[str]:
     if resultado.result is None:
         return {f"dbt no corrió: {resultado.exception}"}
     return {r.node.name for r in resultado.result.results if str(r.status) in {"fail", "error"}}
+
+
+@pytest.mark.parametrize("variable", ["RADAR_RAW", "RADAR_WAREHOUSE"])
+def test_dbt_con_variable_vacia_usa_la_ruta_por_defecto(
+    alcance, crear_api, correr_dbt, tmp_path, monkeypatch, variable
+):
+    monkeypatch.chdir(tmp_path)
+    raw = tmp_path / "data" / "raw"
+    warehouse = tmp_path / "data" / "warehouse" / "radar.duckdb"
+    warehouse.parent.mkdir(parents=True)
+    _extraer(alcance, crear_api, raw)
+    resultado = correr_dbt(
+        "" if variable == "RADAR_RAW" else raw,
+        "" if variable == "RADAR_WAREHOUSE" else warehouse,
+    )
+    assert resultado.success, _fallidas(resultado)
+    assert warehouse.is_file()
+    assert len(_mart(warehouse)) == 3
 
 
 def test_el_mart_agrega_por_mes_de_firma(alcance, crear_api, correr_dbt, tmp_path):

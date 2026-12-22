@@ -10,13 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from radar.extract import foto
+from radar.extract import foto, manifiesto
 from radar.extract.cliente import ClienteSocrata
 from radar.extract.foto import particion
 
 DIA = date(2026, 12, 22)
 TOKEN = "tok-secreto-xyz"
 RUTA_RAW = foto.RUTA_RAW
+RUTA_PRUEBA = foto.RUTA_PRUEBA
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +25,7 @@ def entorno(monkeypatch, tmp_path):
     """Un día fijo, sin las variables de la terminal y lejos de ``data/``, aunque algo falle."""
     monkeypatch.setattr(foto, "hoy_en_colombia", lambda: DIA)
     monkeypatch.setattr(foto, "RUTA_RAW", tmp_path / "data" / "raw")
+    monkeypatch.setattr(foto, "RUTA_PRUEBA", tmp_path / "data" / "prueba" / "raw")
     monkeypatch.delenv("RADAR_RAW", raising=False)
 
 
@@ -114,14 +116,18 @@ def test_radar_raw_decide_la_carpeta_y_raw_manda_sobre_ella(
     assert particion(por_opcion, "contratos", DIA).is_dir()
 
 
-@pytest.mark.parametrize("valor", [None, "", "  "])
-def test_sin_radar_raw_usa_data_raw(usar_api, monkeypatch, tmp_path, valor):
+@pytest.mark.parametrize("valor", [None, "", "  ", " crudo "])
+def test_radar_raw_conserva_los_espacios_y_vacia_usa_data_raw(
+    usar_api, monkeypatch, tmp_path, valor
+):
+    monkeypatch.chdir(tmp_path)
     if valor is not None:
         monkeypatch.setenv("RADAR_RAW", valor)
     assert Path(__file__).resolve().parents[1] / "data" / "raw" == RUTA_RAW
     usar_api()
     assert foto.main([]) == 0
-    assert particion(tmp_path / "data" / "raw", "contratos", DIA).is_dir()
+    destino = tmp_path / valor if valor else tmp_path / "data" / "raw"
+    assert particion(destino, "contratos", DIA).is_dir()
 
 
 def test_resume_lo_que_trajo_y_lo_que_costo_cada_tabla(alcance, usar_api, tmp_path, capsys):
@@ -154,6 +160,16 @@ def test_el_anio_en_curso_es_valido(usar_api, filas_sinteticas, tmp_path):
     assert foto.main(["--anio", str(DIA.year), "--raw", str(tmp_path / "raw")]) == 0
 
 
+def test_un_anio_sin_raw_deja_solo_la_prueba_y_su_manifiesto(usar_api):
+    assert RUTA_RAW.parent / "prueba" / "raw" == RUTA_PRUEBA
+    usar_api()
+    assert foto.main(["--anio", "2025"]) == 0
+    assert not foto.RUTA_RAW.exists()
+    datos = manifiesto.leer(particion(foto.RUTA_PRUEBA, "contratos", DIA))
+    assert datos["foto_completa"] is False
+    assert datos["alcance"]["anios"] == [2025, 2025]
+
+
 def test_un_anio_lo_dice_en_el_resumen(usar_api, tmp_path, capsys):
     usar_api()
     assert foto.main(["--anio", "2025", "--raw", str(tmp_path / "raw")]) == 0
@@ -173,6 +189,15 @@ def test_el_avance_sale_por_stderr_sin_ids_ni_consultas(usar_api, monkeypatch, t
     assert "contratos: 13 particiones" in avance
     assert "proveedores: 1 lote" in avance
     assert not [texto for texto in ("http", "CO1.", "700000001", "$where") if texto in avance]
+
+
+def test_con_registro_en_info_no_salen_las_consultas_de_httpx(usar_api, caplog):
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.INFO, logger="httpx")
+    usar_api()
+    assert foto.main([]) == 0
+    assert "contratos: 13 particiones" in caplog.text
+    assert "httpx" not in {registro.name for registro in caplog.records}
 
 
 def test_el_token_no_aparece_en_ninguna_parte(usar_api, tmp_path, capsys, caplog):
@@ -195,3 +220,4 @@ def test_se_corre_como_modulo():
     assert resultado.returncode == 0, resultado.stderr
     for opcion in ("--anio", "--raw", "--tam-lote"):
         assert opcion in resultado.stdout
+    assert "data/prueba/raw/" in resultado.stdout

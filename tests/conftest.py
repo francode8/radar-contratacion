@@ -425,7 +425,7 @@ def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, 
 
 
 @pytest.fixture
-def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[[Path, Path], object]:
+def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[[Path | str, Path | str], object]:
     """Corre ``dbt build`` del proyecto real (``transform/``) sobre carpetas de prueba.
 
     ``raw`` y ``warehouse`` llegan por ``RADAR_RAW`` y ``RADAR_WAREHOUSE``, como en
@@ -435,10 +435,11 @@ def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[[Path, Path], object]:
     from dbt.adapters.duckdb.connections import DuckDBConnectionManager
     from dbt.cli.main import dbtRunner
 
-    def _correr(raw: Path, warehouse: Path):
+    def _correr(raw: Path | str, warehouse: Path | str):
         monkeypatch.setenv("RADAR_RAW", str(raw))
         monkeypatch.setenv("RADAR_WAREHOUSE", str(warehouse))
-        warehouse.parent.mkdir(parents=True, exist_ok=True)
+        if warehouse:
+            Path(warehouse).parent.mkdir(parents=True, exist_ok=True)
         artefactos = tmp_path_factory.mktemp("dbt")
         proyecto = str(RAIZ / "transform")
         try:

@@ -174,7 +174,8 @@ def test_main_exporta_y_resume(tmp_path, capsys):
 
 def test_main_lee_las_carpetas_del_entorno(monkeypatch, tmp_path):
     carpeta = _carpeta(tmp_path)
-    monkeypatch.setenv("RADAR_WAREHOUSE", str(_base(carpeta)))
+    # dbt conserva hasta el espacio final del nombre de la base.
+    monkeypatch.setenv("RADAR_WAREHOUSE", str(_base(carpeta, nombre="radar.duckdb ")))
     monkeypatch.setenv("RADAR_EXPORT", str(carpeta / "export"))
     assert parquet.main([]) == 0
     assert (carpeta / "export" / "mart_contratos_mensual.parquet").is_file()

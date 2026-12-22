@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from datetime import date, timedelta
@@ -11,7 +12,10 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from radar.export import parquet
 from radar.export.parquet import exportar
+from radar.extract import foto, manifiesto
+from radar.extract.cliente import ClienteSocrata
 from radar.extract.foto import extraer_foto
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -108,12 +112,26 @@ def test_make_con_un_anio_trabaja_en_data_prueba():
 
 @necesita_make
 def test_un_anio_posterior_no_cambia_lo_que_lee_make_build(
-    alcance, crear_api, correr_dbt, filas_sinteticas, tmp_path
+    alcance, crear_api, correr_dbt, filas_sinteticas, tmp_path, monkeypatch
 ):
     """dbt lee la fecha más reciente: en la misma carpeta, el mart quedaría con un solo año."""
     contratos = filas_sinteticas["contratos"]
     contratos[1]["fecha_de_firma"] = "2024-05-02T09:00:00.000"
-    raw, warehouse = tmp_path / "data" / "raw", tmp_path / "data" / "warehouse" / "radar.duckdb"
+    monkeypatch.chdir(tmp_path)
+    datos = tmp_path / "data"
+    raw, warehouse = datos / "raw", datos / "warehouse" / "radar.duckdb"
+    monkeypatch.setattr(foto, "RUTA_RAW", raw)
+    monkeypatch.setattr(foto, "RUTA_PRUEBA", datos / "prueba" / "raw")
+    monkeypatch.setattr(parquet, "RUTA_WAREHOUSE", warehouse)
+    monkeypatch.setattr(parquet, "RUTA_EXPORT", datos / "export")
+
+    def _archivos_de_produccion():
+        return {
+            ruta.relative_to(datos): manifiesto.sha256(ruta)
+            for carpeta in (raw, warehouse.parent, datos / "export")
+            for ruta in carpeta.rglob("*")
+            if ruta.is_file()
+        }
 
     def _anios_del_mart() -> list[tuple[int, int]]:
         assert correr_dbt(raw, warehouse).success
@@ -126,10 +144,24 @@ def test_un_anio_posterior_no_cambia_lo_que_lee_make_build(
     extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA)
     antes = _anios_del_mart()
     assert antes == [(2024, 1), (2025, 2)]
+    [resumen] = exportar(warehouse, datos / "export")
+    originales = _archivos_de_produccion()
 
-    [comando] = _comandos(_plan_de_make("extract", "ANIO=2025"))
-    anunciada = tmp_path / re.search(r"RADAR_RAW=(\S+)", comando)[1]
+    # Las opciones de cada comando pueden cambiar la carpeta que indica el entorno.
+    extraer, construir, publicar = _comandos(_plan_de_make("pipeline", "ANIO=2025"))
     despues = DIA + timedelta(days=2)
-    prueba = extraer_foto(crear_api()[0], alcance, anunciada, fecha_extraccion=despues, anio=2025)
-    assert prueba["contratos"]["resultado"]["filas"] == 2
+    monkeypatch.setattr(foto, "hoy_en_colombia", lambda: despues)
+    monkeypatch.setattr(ClienteSocrata, "desde_entorno", classmethod(lambda cls: crear_api()[0]))
+    monkeypatch.setenv("RADAR_RAW", re.search(r"RADAR_RAW=(\S+)", extraer)[1])
+    assert foto.main(shlex.split(extraer.split(PASOS[0])[1])) == 0
+    prueba = manifiesto.leer(foto.particion(foto.RUTA_PRUEBA, "contratos", despues))
+    assert prueba["resultado"]["filas"] == 2
+
+    rutas = dict(re.findall(r"\b(RADAR_\w+)=(\S+)", construir))
+    assert correr_dbt(rutas["RADAR_RAW"], rutas["RADAR_WAREHOUSE"]).success
+    for nombre, valor in re.findall(r"\b(RADAR_\w+)=(\S+)", publicar):
+        monkeypatch.setenv(nombre, valor)
+    assert parquet.main(shlex.split(publicar.split(PASOS[2])[1])) == 0
+    assert _archivos_de_produccion() == originales
+    assert (datos / "prueba" / "export" / resumen.archivo.name).is_file()
     assert _anios_del_mart() == antes
