@@ -91,6 +91,12 @@ models:
           - accepted_values:
               arguments:
                 values: [sin cambios, primera versión, adjudicado, precio base]
+      - name: precio_no_creible
+        description: >-
+          Hacía falta el precio de su proceso para estimar el valor inicial, y está a diez veces o más
+          de lo que valía el contrato, por encima o por debajo (N18). Si es el adjudicado, se prueba
+          el precio base.
+        data_tests: [not_null]
       - name: valor_adicionado
         description: Valor actual menos el inicial. Negativo si el contrato bajó.
       - name: plazo_inicial_dias
@@ -105,8 +111,9 @@ models:
                 values: [sin cambios, primera versión]
       - name: dias_adicionados
         description: >-
-          Fin actual menos fin inicial, en días. No es el de la fuente, que solo trae los de la última
-          modificación. Nulo si no se sabe cuándo terminaba al firmarse.
+          Fin actual menos fin inicial, en días; negativo si el contrato se acortó. No es el de la
+          fuente, que solo trae los de la última modificación. Nulo si no se sabe cuándo terminaba al
+          firmarse.
       - name: n_modificaciones
         description: Modificaciones publicadas.
         data_tests: [not_null]

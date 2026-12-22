@@ -57,14 +57,21 @@ NOMBRES = {
     "U.T. Ficticia 2025": CONSORCIO,
     "ventas@ficticia.example": SIN_CLASIFICAR,
     "Ficticia 10.000.501 S.A.S.": SIN_CLASIFICAR,
-    # Todas sus palabras son de nombres de personas.
+    # Todas sus palabras son de nombres de personas, o no las lleva nadie más.
     "Inventada Ficticia": SIN_CLASIFICAR,
+    "Persona Ficticia Rarísima": SIN_CLASIFICAR,
+    # «Nueve» la lleva una persona por cada tres empresas. «Siete», una por cada cuatro.
+    "Inventada Nueve": SIN_CLASIFICAR,
+    "Inventada Siete": JURIDICA,
+    **dict.fromkeys(("Hotel Nueve", "Grupo Nueve"), JURIDICA),
+    **dict.fromkeys(("Siete", "Hotel Siete", "Grupo Siete", "Taller Siete"), JURIDICA),
     # Se llama igual que una empresa protegida.
     "EMPRESA DUDOSA S.A.S": SIN_CLASIFICAR,
     # Ninguna de estas da una duda: «ut» dentro de una palabra, un nombre de persona con la sigla de
-    # la sociedad y una sola palabra.
+    # la sociedad o con una marca, y una sola palabra.
     "Autopartes Utopía S.A.S.": JURIDICA,
     "Persona S.A.S.": JURIDICA,
+    "Persona Únicamarca": JURIDICA,
     "Nueve": JURIDICA,
 }
 
@@ -94,7 +101,7 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
     """
     contratos, registro = [], []
     for numero, (tipo, tipo_documento, documento, es_grupo, _) in enumerate(QUIEN_ES.values(), 101):
-        nombre = f"Nombre Ficticio {numero}"
+        nombre = f"Ficticio{numero}"
         contratos.append(_de(numero, numero, tipo_documento, documento, nombre, es_grupo=es_grupo))
         if tipo:
             registro.append(proveedor(numero, tipo_empresa=tipo))
@@ -167,7 +174,7 @@ def test_quien_muestra_su_nombre(proveedores):
     con_nombre = {
         caso
         for caso, (numero, (_, publico, _, _)) in zip(QUIEN_ES, filas.items(), strict=True)
-        if publico == f"Nombre Ficticio {numero}"
+        if publico == f"Ficticio{numero}"
     }
     assert con_nombre == {"empresa con NIT"}
     protegidos = {
@@ -211,7 +218,7 @@ def test_un_tipo_de_empresa_nuevo_queda_protegido_y_avisa(proveedores, build_sin
     numero = 101 + list(QUIEN_ES).index("tipo nuevo")
     ((_, publico, _, protegido),) = proveedores(numero, numero).values()
     assert protegido
-    assert "Nombre Ficticio" not in publico
+    assert "Ficticio" not in publico
     assert build_sintetico.estados["proveedores_tipo_conocido"] == "warn"
 
 
@@ -432,6 +439,7 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         *(contrato(numero, valor_del_contrato="100") for numero in (16, 17, 18, 19, 32)),
         # Cinco mil billones de pesos: por diez ya no cabe en DECIMAL(18,2).
         contrato(33, valor_del_contrato="5000000000000000", dias_adicionados="15"),
+        contrato(34, valor_del_contrato="0", dias_adicionados="15"),
         # Dos prórrogas, de 30 y 60 días. La fuente dice 60, o 0.
         contrato(20, **prorrogado, dias_adicionados="60"),
         contrato(21, **prorrogado, dias_adicionados="0"),
@@ -449,7 +457,8 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
     ]
     sin_precio = {"precio_base": "0", "valor_total_adjudicacion": "0"}
     procesos = [
-        proceso(1),
+        # Muy lejos de lo que vale su contrato, pero ese no cambió: no hace falta.
+        proceso(1, precio_base="1000"),
         proceso(2, valor_total_adjudicacion="100", precio_base="90"),
         proceso(3, precio_base="100"),
         proceso(4),
@@ -464,6 +473,7 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         proceso(19, precio_base="1000"),
         proceso(32, precio_base="999"),
         proceso(33, precio_base="4000000000000000"),
+        proceso(34, precio_base="100"),
         *(proceso(numero) for numero in (9, 11, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30)),
     ]
     adiciones = [
@@ -575,7 +585,7 @@ def test_una_modificacion_que_no_cambia_el_valor_dice_el_inicial(modificados):
 def test_un_precio_a_diez_veces_o_mas_no_sirve(modificados):
     """No es creíble: hace pensar en un error, como un cero de sobra."""
     columnas = "valor_inicial_estimado, metodo_valor_inicial"
-    assert _inicial(modificados, columnas, 16, 17, 18, 19, 32, 33) == {
+    assert _inicial(modificados, columnas, 16, 17, 18, 19, 32, 33, 34) == {
         # El adjudicado no sirve, pero el precio base sí.
         16: (90, "precio base"),
         17: (None, None),
@@ -584,7 +594,16 @@ def test_un_precio_a_diez_veces_o_mas_no_sirve(modificados):
         19: (None, None),
         32: (999, "precio base"),
         33: (4_000_000_000_000_000, "precio base"),
+        # Cualquier precio está lejos de un contrato que vale cero.
+        34: (None, None),
     }
+
+
+def test_un_precio_que_no_es_creible_se_cuenta_aparte(modificados):
+    """N18: no es lo mismo que no tener precio, o que tenerlo sin que haga falta."""
+    casos = (1, 2, 3, 4, 6, 7, 12, 16, 17, 18, 19, 32, 33, 34)
+    marcas = _inicial(modificados, "precio_no_creible", *casos)
+    assert marcas == {caso: (caso in (16, 17, 18, 19, 34),) for caso in casos}
 
 
 def test_una_adicion_pendiente_no_se_da_por_inicial(modificados):

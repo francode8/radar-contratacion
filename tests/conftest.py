@@ -24,6 +24,9 @@ from radar.extract.cliente import ClienteSocrata
 
 RAIZ = Path(__file__).resolve().parents[1]
 
+# dbt lee por su cuenta el .env de la carpeta: las pruebas usarían la sal y el token de verdad.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+
 # Filas por dataset. Los IDs cruzan entre sí como en SECOP II:
 # - contratos.proceso_de_compra = procesos.id_del_portafolio (dos contratos comparten portafolio),
 #   y dentro del portafolio el aviso (noticeUID) de urlproceso escoge el proceso;

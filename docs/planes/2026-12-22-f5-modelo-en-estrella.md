@@ -54,7 +54,7 @@ El «+ 1» es la fila `-1 / Sin información`. En `dim_fecha` hay otra más: `-2
 ## Decisiones de este plan (para tu revisión)
 
 1. **Un solo PR, no dos** *(cambia el plan de trabajo)*. La integridad y la conciliación necesitan hechos y dimensiones juntos. Rama `feat/f5-modelo-en-estrella`, con un commit por tarea.
-2. **Quién muestra su nombre** *(cambia el diseño §11)*. Solo si se cumplen las tres condiciones en **todos** los contratos del proveedor:
+2. **Quién muestra su nombre** *(cambia el diseño §11; se ajustó al ejecutar, ver abajo)*. Solo si se cumplen las tres condiciones en **todos** los contratos del proveedor:
    - su tipo de empresa está en una lista de 23 tipos permitidos;
    - su documento es un NIT de empresa: nueve dígitos que empiezan por 8 o 9;
    - no es un consorcio ni una unión temporal, que suelen llevar nombres de personas.
@@ -66,7 +66,7 @@ El «+ 1» es la fila `-1 / Sin información`. En `dim_fecha` hay otra más: `-2
 4. **La sal** tiene 32 caracteres o más. Sin ella dbt no construye nada y dice qué hacer. `make build` y `make frescura` la leen de `.env`; las pruebas y el CI usan una inventada, sin *secret*.
 5. **Claves.** Las dimensiones llevan una clave sustituta: un hash de la clave natural, que no cambia de un build a otro. Los hechos no la necesitan: `id_contrato` ya es única, estable y pública *(quita `contrato_key` del diseño §7)*.
 6. **El calendario se queda en 2015–2027.** Los 290 contratos con una fecha por fuera van a la fila `-2` y conservan su fecha real en el hecho. Ampliarlo hasta 2056 pediría festivos que nadie conoce. Si pasan del 1 %, el build se detiene: es la señal para ampliarlo. Power BI no admite nulos ni huecos en una tabla de fechas, así que la guía de carga quita las filas `-1` y `-2`; esos contratos salen allá como «(En blanco)».
-7. **Valor inicial.** Cada contrato dice con qué método se obtuvo:
+7. **Valor inicial** *(se ajustó al ejecutar, ver abajo)*. Cada contrato dice con qué método se obtuvo:
 
    | `metodo_valor_inicial` | Cuándo | Contratos |
    |---|---|---|
@@ -76,7 +76,7 @@ El «+ 1» es la fila `-1 / Sin información`. En `dim_fecha` hay otra más: `-2
    | nulo | No se puede estimar; casi siempre porque el proceso tiene varios contratos | 32.929 (17 %) |
 
    Descarté una cuarta vía, comparar la suma de los contratos con el precio base del proceso: suma 9.683 contratos, pero solo 401 cambiaron después, y complica la explicación.
-8. **Plazo inicial y días adicionados** *(precisa R02 e I08)*. El fin inicial es el de la primera versión publicada menos los días que esa versión agregó. `dias_adicionados` pasa a ser fin actual menos fin inicial, igual que `valor_adicionado` es valor actual menos valor inicial. Se puede estimar en 185.992 contratos (96 %); en el resto queda nulo.
+8. **Plazo inicial y días adicionados** *(precisa R02 e I08; se ajustó al ejecutar, ver abajo)*. El fin inicial es el de la primera versión publicada menos los días que esa versión agregó. `dias_adicionados` pasa a ser fin actual menos fin inicial, igual que `valor_adicionado` es valor actual menos valor inicial. Se puede estimar en 185.992 contratos (96 %); en el resto queda nulo.
 9. **Modificaciones.** Solo entran las publicadas. Las 22.117 restantes las cuenta una regla nueva, E02. Que `identificador_modificacion` no se repita ya se prueba en el staging desde la F4; se agrega la misma prueba al hecho. Las 2 publicadas con un valor imposible (N09) quedan con el valor nulo y marcadas.
 10. **Intermedios** *(cambia el plan de trabajo)*. `int_procesos_por_contrato` no se crea: `int_contratos__proceso`, de la F4, ya hace el cruce. `int_modificaciones_por_contrato` se parte en dos, porque versiones y estimación son preguntas distintas. Suspensiones y cesiones se cuentan con la columna `tipo` de `fct_modificaciones`.
 11. **Historial:** todas las dimensiones son tipo 1. Si un proveedor o una entidad cambia de nombre, queda el del contrato más reciente. Una prueba avisa cuando una entidad cambia.
@@ -85,9 +85,11 @@ El «+ 1» es la fila `-1 / Sin información`. En `dim_fecha` hay otra más: `-2
 
 **Lo que cambió después de aprobar el plan.** Una segunda revisión propuso tres ajustes, y los comprobé con la foto completa. Las cifras de arriba son las del plan aprobado; estas son las que quedan:
 
-- **Nombres (2):** el nombre también cuenta. Se protege el que dice «consorcio» o «unión temporal», trae un correo o un número largo, parece el de una persona o lo lleva también alguien protegido. Muestran su nombre 4.097 proveedores, 13 menos.
-- **Valor inicial (7):** hay un método más, «primera versión», para los contratos cuya primera modificación no cambia el valor (24.780). Y un precio a diez veces o más de lo que valía el contrato no se usa. Sin estimar quedan 25.216 (13 %).
-- **Plazo inicial (8):** solo se restan los días de una modificación general, la única que mueve el fin. Cambian 345 contratos.
+- **Nombres (2):** el nombre también cuenta. Se protege el que dice «consorcio» o «unión temporal», trae un correo o un número largo, parece el de una persona o lo lleva también alguien protegido. Muestran su nombre 4.087 proveedores, 23 menos.
+- **Valor inicial (7):** sin estimar quedan 25.216 contratos (13 %).
+  - Hay un método más, «primera versión» (24.780 contratos). Si la primera modificación suspende, reactiva o concluye el contrato, el valor de esa versión es el de la firma: de 21.414 versiones posteriores de esos tipos, solo una lo cambió.
+  - Un precio a diez veces o más de lo que valía el contrato no se usa. Son 74 y los cuenta una regla nueva, N18. Con ellos aparecían 2,85 billones de pesos en reducciones que no son creíbles.
+- **Plazo inicial (8):** solo se restan los días de una modificación general. Las demás también traen días a veces, pero de 1.555 versiones posteriores solo 3 movieron el fin. Cambian 345 contratos, y el plazo se conoce en 186.058 (96 %).
 
 ## Qué se publica (lo autorizas al aprobar)
 

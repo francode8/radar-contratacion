@@ -72,6 +72,15 @@ def test_sin_sal_dbt_no_empieza(correr_dbt, tmp_path, sal):
         assert con.execute("SELECT count(*) FROM information_schema.tables").fetchone() == (0,)
 
 
+def test_las_pruebas_no_usan_la_sal_de_env(correr_dbt, tmp_path, monkeypatch):
+    """dbt lee por su cuenta el ``.env`` de la carpeta, y ahí está la sal de verdad."""
+    (tmp_path / ".env").write_text(f"SAL_SEUDONIMOS={SAL_INVENTADA}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    escribir_raw(tmp_path / "raw", MUESTRA)
+    resultado = correr_dbt(tmp_path / "raw", tmp_path / "radar.duckdb", sal=None)
+    assert "SAL_SEUDONIMOS" in str(resultado.exception)
+
+
 def test_la_sal_no_queda_escrita(correr_dbt, tmp_path):
     """dbt guarda el SQL compilado y el manifiesto, y la F6 publicará ese manifiesto."""
     raw, warehouse = tmp_path / "raw", tmp_path / "base" / "radar.duckdb"

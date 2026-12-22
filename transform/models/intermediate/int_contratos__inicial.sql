@@ -64,12 +64,13 @@ juntos as (
         contratos.fin,
         coalesce(primeras.cuantas, 0) as n_modificaciones,
         primeras.valor_version,
-        primeras.conserva_el_valor,
+        coalesce(primeras.conserva_el_valor and primeras.valor_version is not null, false)
+            as sirve_la_version,
         primeras.fecha_inicio as inicio_version,
         primeras.fecha_fin as fin_version,
         -- Con dos cifras de sobra, para poder multiplicarlos por diez.
-        cast(precios.adjudicado as decimal(20, 2)) as adjudicado,
-        cast(precios.precio_base as decimal(20, 2)) as precio_base,
+        cast(nullif(precios.adjudicado, 0) as decimal(20, 2)) as adjudicado,
+        cast(nullif(precios.precio_base, 0) as decimal(20, 2)) as precio_base,
         -- Lo que valía después del primer cambio o, si no hay versiones, lo que vale hoy.
         cast(
             coalesce(primeras.valor_version, contratos.valor_del_contrato) as decimal(20, 2)
@@ -86,21 +87,33 @@ juntos as (
         on contratos.id_contrato = precios.id_contrato
 ),
 
+-- Un precio a diez veces o más de lo que valía, por encima o por debajo, no es creíble.
+revisados as (
+    select
+        *,
+        adjudicado < 10 * valor_conocido and 10 * adjudicado > valor_conocido
+            as sirve_el_adjudicado,
+        precio_base < 10 * valor_conocido and 10 * precio_base > valor_conocido
+            as sirve_el_precio_base
+    from juntos
+),
+
 metodos as (
     select
         *,
         case
             when sin_cambios then 'sin cambios'
-            when conserva_el_valor and valor_version is not null then 'primera versión'
-            -- Un precio a diez veces o más de lo que valía, por encima o por debajo, no es creíble.
-            when adjudicado < 10 * valor_conocido and 10 * adjudicado > valor_conocido
-                then 'adjudicado'
-            when precio_base < 10 * valor_conocido and 10 * precio_base > valor_conocido
-                then 'precio base'
+            when sirve_la_version then 'primera versión'
+            when sirve_el_adjudicado then 'adjudicado'
+            when sirve_el_precio_base then 'precio base'
         end as metodo_valor_inicial,
+        -- Solo si hacía falta un precio, y el primero que trae el proceso no sirve.
+        not sin_cambios
+        and not sirve_la_version
+        and not coalesce(sirve_el_adjudicado, sirve_el_precio_base, true) as precio_no_creible,
         if(n_modificaciones = 0, inicio, inicio_version) as inicio_inicial,
         if(sin_cambios, fin, fin_version) as fin_inicial
-    from juntos
+    from revisados
 ),
 
 estimados as (
@@ -116,6 +129,7 @@ estimados as (
                 when 'precio base' then precio_base
             end as decimal(18, 2)
         ) as valor_inicial_estimado,
+        precio_no_creible,
         n_modificaciones,
         date_diff('day', inicio_inicial, fin_inicial) as plazo,
         date_diff('day', fin_inicial, fin) as dias_adicionados
@@ -126,6 +140,7 @@ select
     id_contrato,
     valor_inicial_estimado,
     metodo_valor_inicial,
+    precio_no_creible,
     cast(valor_del_contrato - valor_inicial_estimado as decimal(18, 2)) as valor_adicionado,
     cast(if(plazo > 0, plazo, null) as integer) as plazo_inicial_dias,
     case

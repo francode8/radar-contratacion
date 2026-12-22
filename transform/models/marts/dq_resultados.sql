@@ -11,6 +11,7 @@
     'adiciones': ['n08', 'n12'],
     'proveedores': ['n13'],
     'hechos': ['n14', 'n15', 'n16', 'n17'],
+    'iniciales': ['n18'],
 } %}
 
 with calidad as (
@@ -99,6 +100,12 @@ hechos as (
         valor_inicial_estimado is null as n16,
         plazo_inicial_dias is null as n17
     from {{ ref('fct_contratos') }}
+),
+
+-- Los precios que no se usaron para estimar el valor inicial.
+iniciales as (
+    select precio_no_creible as n18
+    from {{ ref('int_contratos__inicial') }}
 ),
 
 conteos as (

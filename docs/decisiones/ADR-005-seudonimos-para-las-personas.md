@@ -22,7 +22,7 @@ Hechos medidos en la foto del 22-dic-2026, con 193.681 contratos:
 
 1. **A nadie.** Es lo más seguro, pero ninguna empresa se podría reconocer en el tablero.
 2. **A quien el registro no llame «Persona Natural».** Es lo que preveía el diseño. Mostraría el nombre en esos 23.382 contratos.
-3. **Solo a empresas sin ninguna duda.** Protege de más: 1.112 proveedores con NIT de empresa quedan sin nombre (3.803 contratos, 35 % del valor).
+3. **Solo a empresas sin ninguna duda.** Protege de más: 1.122 proveedores con NIT de empresa quedan sin nombre (3.837 contratos, 35 % del valor).
 
 **Cómo se hace la clave**
 
@@ -40,12 +40,12 @@ Hechos medidos en la foto del 22-dic-2026, con 193.681 contratos:
 4. su nombre no da dudas:
    - no dice que es un consorcio o una unión temporal, aunque la fuente diga otra cosa;
    - no trae un correo ni un número de seis dígitos o más;
-   - no parece el de una persona. Lo parece si todas sus palabras son más comunes entre las personas que entre las demás empresas de la foto;
+   - no parece el de una persona. Lo parece si dos o más de sus palabras las llevan personas de la foto y ninguna es de empresa: una que usan más de tres empresas por cada persona, como «S.A.S.»;
    - no lo lleva también alguien protegido.
 
-La cuarta protege a 13 proveedores que cumplen las otras tres (61 contratos).
+La cuarta protege a 23 proveedores que cumplen las otras tres (95 contratos).
 
-Lo muestran 4.097 proveedores, con el 10 % de los contratos y el 48 % del valor. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D» o «Sin clasificar · …» si no se sabe qué son.
+Lo muestran 4.087 proveedores, con el 10 % de los contratos y el 48 % del valor. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D» o «Sin clasificar · …» si no se sabe qué son.
 
 **La clave** (`proveedor_key`) son los primeros 32 caracteres de `sha256(sal + documento)`. No incluye el tipo, para que la misma persona no quede dos veces. Sin un documento válido se usa el código de SECOP II.
 
@@ -64,7 +64,7 @@ Lo muestran 4.097 proveedores, con el 10 % de los contratos y el 48 % del valor.
 - **Una empresa que se registró mal queda sin nombre.** Se corrige en la fuente, no aquí. Mostrar un nombre después es fácil; retirarlo de un archivo que ya se descargó, imposible.
 - **Un tipo de empresa nuevo queda protegido** y avisa (`proveedores_tipo_conocido`).
 - **Una razón social puede incluir el nombre del dueño,** como «Nombre Apellido S.A.S.». Se muestra: es el nombre de la empresa.
-- **Riesgo que queda:** la regla que reconoce el nombre de una persona no es infalible. Probada con las personas de la foto, acierta en tres de cada cuatro. Se le escapan los que tienen una palabra que nadie más lleva, o que también usan varias empresas. Una empresa inscrita solo con un nombre así todavía lo mostraría.
+- **Riesgo que queda:** la regla que reconoce el nombre de una persona no es infalible. Probada con las personas de la foto, reconoce el 97 % de los nombres. Se le escapan los que solo tienen una palabra conocida y los que traen una de empresa. Una empresa inscrita solo con un nombre así todavía lo mostraría.
 - **Si la sal se pierde o cambia,** cambian todas las claves, y una semana ya no se puede comparar con la anterior.
 - **Si la sal se filtra,** las claves publicadas se pueden deshacer. Habría que retirar los archivos publicados, crear otra sal y volver a publicar.
 

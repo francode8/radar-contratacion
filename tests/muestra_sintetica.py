@@ -218,8 +218,9 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(23, codigo_de_categoria_principal="UNSPECIFIED", ciudad="No Definido"),
     ],
     "procesos": [
-        # Directo y con contrato, pero adjudicado: no cuenta en N04.
-        proceso(1, adjudicado="Si"),
+        # Directo y con contrato, pero adjudicado: no cuenta en N04. Al valor adjudicado le sobra un
+        # cero, y el contrato 1 tiene una modificación: se usa el precio base.
+        proceso(1, adjudicado="Si", valor_total_adjudicacion="150000000"),
         # Sin precio: el contrato 2 tiene modificaciones, y no se sabe cuánto valía al firmarse.
         proceso(
             2,

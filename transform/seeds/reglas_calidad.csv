@@ -23,3 +23,4 @@ N14,contratos,Sin fecha de inicio o de fin,Se marca,10
 N15,contratos,"Fecha de firma, de inicio o de fin fuera del calendario",Se marca,1
 N16,contratos,No se puede estimar cuánto valía al firmarse,Queda nulo,30
 N17,contratos,No se puede estimar cuánto duraba al firmarse,Queda nulo,10
+N18,contratos,El precio de su proceso no es creíble: está a diez veces o más de lo que valía,Se marca,1

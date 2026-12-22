@@ -106,8 +106,8 @@ frecuencias as (
     group by palabra
 ),
 
--- Empresas con el nombre de una persona: por cada otra empresa que lleva una de sus palabras, la
--- llevan más de diez personas. Así son todas las palabras de ese nombre.
+-- Empresas que parecen llamarse como una persona: dos o más palabras de su nombre las llevan
+-- personas y ninguna es de empresa, como la que usan más de tres empresas por cada persona.
 con_nombre_de_persona as (
     select palabras.identidad
     from palabras
@@ -115,7 +115,9 @@ con_nombre_de_persona as (
         on palabras.palabra = frecuencias.palabra
     where palabras.muestra_nombre
     group by palabras.identidad, palabras.nombre_simple
-    having count(*) > 1 and bool_and(frecuencias.personas > 10 * (frecuencias.empresas - 1))
+    having
+        count(*) filter (where frecuencias.personas > 0) > 1
+        and bool_and(3 * frecuencias.personas >= frecuencias.empresas - 1)
 ),
 
 dudosos as (
