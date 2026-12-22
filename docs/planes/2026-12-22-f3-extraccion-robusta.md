@@ -66,7 +66,7 @@ Las tres primeras cambian algo que ya estaba escrito o que ya usas.
 
 ## Restricciones globales
 
-- Rama `feat/f3-extraccion`, que nace de `main`. Commits pequeños con Conventional Commits en español y el trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Rama `feat/f3-extraccion`, que nace de `main`. Commits pequeños con Conventional Commits en español y el trailer `Co-Authored-By` de Claude.
 - `make check` en verde antes de cada commit. Las pruebas no tocan internet ni `data/`, y no esperan de verdad entre reintentos.
 - Ningún dato, token, `.env`, dato personal ni ruta local se versiona. En los documentos se escribe `<raíz-del-repo>`.
 - Toda petición de datos lleva `$select` con la lista blanca. De `/api/views/<id>.json` solo se leen `fieldName` y `dataTypeName`: la respuesta también trae valores de ejemplo, que no se guardan ni se registran.
