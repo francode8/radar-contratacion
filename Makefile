@@ -1,8 +1,9 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil extract unspsc frescura build build-sintetico calidad export pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad export pipeline clean
 
-# Si existe .env, uv lo carga (ahí va SOCRATA_APP_TOKEN); si no, se trabaja sin token.
+# Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
+# que dbt no construye nada.
 ENV_FILE := $(if $(wildcard .env),--env-file .env)
 
 # Sin ANIO, `make pipeline` baja la foto completa y trabaja en data/. Con ANIO=2025 baja solo los
@@ -44,6 +45,9 @@ muestra: ## Descarga la muestra de la F1 (Atlántico, 2025) a data/exploracion/
 perfil: ## Corre sql/exploracion/ sobre la muestra (resultados en data/exploracion/resultados/)
 	uv run --locked python -m radar.exploracion.consultas sql/exploracion/*.sql
 
+sal: ## Dice si SAL_SEUDONIMOS está lista, sin mostrarla
+	@uv run --locked $(ENV_FILE) python -m radar.sal
+
 extract: ## Baja la foto de las cinco fuentes a data/raw/ (unos 40 minutos; con ANIO=2025, solo ese año)
 	$(CARPETAS) uv run --locked $(ENV_FILE) python -m radar.extract $(if $(ANIO),--anio $(ANIO))
 
@@ -52,18 +56,20 @@ unspsc: ## Agrega al seed unspsc los nombres de las clases que falten (después 
 
 frescura: ## Avisa si la fuente lleva más de diez días sin datos nuevos (después de extract)
 	@mkdir -p $(DATOS)/warehouse
-	$(CARPETAS) uv run --locked dbt source freshness --project-dir transform --profiles-dir transform
+	$(CARPETAS) uv run --locked $(ENV_FILE) dbt source freshness --project-dir transform --profiles-dir transform
 
 build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
 	@rm -f $(APROBADO)
 	@mkdir -p $(DATOS)/warehouse
-	$(CARPETAS) uv run --locked dbt build --project-dir transform --profiles-dir transform
+	$(CARPETAS) uv run --locked $(ENV_FILE) dbt build --project-dir transform --profiles-dir transform
 	@touch $(APROBADO)
 
+# No lee .env: la muestra es inventada, y su sal también (es la de tests/muestra_sintetica.py).
+build-sintetico: SAL_INVENTADA := sal inventada para las pruebas, nunca para los datos reales
 build-sintetico: ## Corre dbt sobre la muestra inventada de las pruebas, como en el CI (en data/ci/)
 	uv run --locked python tests/muestra_sintetica.py data/ci/raw
 	@mkdir -p data/ci/warehouse
-	RADAR_RAW=data/ci/raw RADAR_WAREHOUSE=data/ci/warehouse/radar.duckdb uv run --locked dbt build --project-dir transform --profiles-dir transform
+	RADAR_RAW=data/ci/raw RADAR_WAREHOUSE=data/ci/warehouse/radar.duckdb SAL_SEUDONIMOS="$(SAL_INVENTADA)" uv run --locked dbt build --project-dir transform --profiles-dir transform
 
 calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
 	@$(CARPETAS) uv run --locked python -m radar.calidad
@@ -75,9 +81,11 @@ export: ## Exporta los marts publicables a data/export/ (Parquet)
 	}
 	$(CARPETAS) uv run --locked python -m radar.export.parquet
 
+# La sal se mira primero: si falta, se sabe antes de los 40 minutos de descarga.
 # Un paso por línea: si uno falla, make no corre los siguientes (también con make -j).
 # Con ANIO no se mira la frescura: los contratos de un año pasado son viejos a propósito.
 pipeline: ## Todo: extract → frescura → build → export (con ANIO=2025, una prueba rápida en data/prueba/)
+	$(MAKE) sal
 	$(MAKE) extract
 	$(if $(ANIO),,$(MAKE) frescura)
 	$(MAKE) build

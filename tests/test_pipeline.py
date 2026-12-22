@@ -13,7 +13,15 @@ import duckdb
 import pytest
 import yaml
 
-from muestra_sintetica import adicion, contrato, escribir_raw, modificacion, proceso, proveedor
+from muestra_sintetica import (
+    SAL_INVENTADA,
+    adicion,
+    contrato,
+    escribir_raw,
+    modificacion,
+    proceso,
+    proveedor,
+)
 from radar.export import parquet
 from radar.export.parquet import exportar
 from radar.extract import foto, manifiesto
@@ -66,7 +74,7 @@ def test_corte_vertical_sin_internet(alcance, crear_api, correr_dbt, tmp_path):
     assert metadatos["fecha_extraccion"] == "2026-12-21"
 
 
-def _plan_de_make(objetivo: str, *argumentos: str) -> list[str]:
+def _plan_de_make(objetivo: str, *argumentos: str, carpeta: Path = RAIZ) -> list[str]:
     """Las líneas que correría ``make <objetivo>``, sin correrlo (``make -n``).
 
     Sin las variables de la terminal ni las de un ``make`` que esté corriendo las pruebas.
@@ -79,7 +87,7 @@ def _plan_de_make(objetivo: str, *argumentos: str) -> list[str]:
     }
     resultado = subprocess.run(
         ["make", "-n", objetivo, *argumentos],
-        cwd=RAIZ,
+        cwd=carpeta,
         env=entorno,
         capture_output=True,
         text=True,
@@ -103,6 +111,41 @@ def test_make_pipeline_corre_los_pasos_en_orden():
 
 
 @necesita_make
+def test_make_pipeline_mira_la_sal_antes_de_bajar_la_foto():
+    """La descarga tarda unos 40 minutos: que falte la sal se sabe antes, no después."""
+    plan = _plan_de_make("pipeline")
+    (sal,) = (i for i, linea in enumerate(plan) if "python -m radar.sal" in linea)
+    (extraer,) = (i for i, linea in enumerate(plan) if PASOS[0] in linea)
+    assert sal < extraer
+
+
+@necesita_make
+@pytest.mark.parametrize("objetivo", ["sal", "frescura", "build"])
+def test_make_build_y_frescura_leen_env(tmp_path, objetivo):
+    """dbt no abre la base sin la sal, y la sal está en ``.env``."""
+    shutil.copy2(RAIZ / "Makefile", tmp_path)
+
+    def linea() -> str:
+        (con_uv,) = (x for x in _plan_de_make(objetivo, carpeta=tmp_path) if "uv run" in x)
+        return con_uv
+
+    assert "--env-file" not in linea()
+    (tmp_path / ".env").touch()
+    assert "uv run --locked --env-file .env " in linea()
+
+
+@necesita_make
+def test_build_sintetico_no_lee_env(tmp_path):
+    """Como en el CI: la muestra es inventada, y su sal también."""
+    shutil.copy2(RAIZ / "Makefile", tmp_path)
+    (tmp_path / ".env").touch()
+    plan = _plan_de_make("build-sintetico", carpeta=tmp_path)
+    assert not [linea for linea in plan if "--env-file" in linea]
+    (construir,) = (linea for linea in plan if "dbt build" in linea)
+    assert f"SAL_SEUDONIMOS={SAL_INVENTADA}" in shlex.split(construir)
+
+
+@necesita_make
 @pytest.mark.parametrize("rechazado", [False, True], ids=["sin build", "último build fallido"])
 def test_make_export_exige_el_ultimo_build_aprobado(tmp_path, rechazado):
     shutil.copy2(RAIZ / "Makefile", tmp_path)
@@ -123,7 +166,7 @@ def test_make_export_exige_el_ultimo_build_aprobado(tmp_path, rechazado):
 
     if rechazado:
         assert correr("pipeline").returncode == 0
-        comandos = llamadas.read_text(encoding="utf-8").splitlines()
+        comandos = _comandos(llamadas.read_text(encoding="utf-8").splitlines())
         assert len(comandos) == len(PASOS)
         assert all(paso in comando for paso, comando in zip(PASOS, comandos, strict=True))
         assert correr("build", codigo=1).returncode != 0

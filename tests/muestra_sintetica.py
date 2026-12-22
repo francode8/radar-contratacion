@@ -18,6 +18,9 @@ import duckdb
 from radar.alcance import cargar_alcance
 
 DIA = "2026-12-21"
+# La sal de las pruebas y del CI. Es una frase, y sin tildes: así se puede buscar tal cual en lo que
+# deja dbt, y el hook que bloquea la sal de verdad no la confunde con una.
+SAL_INVENTADA = "sal inventada para las pruebas, nunca para los datos reales"
 AVISO = "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID="
 
 
