@@ -39,6 +39,8 @@ CLAVES_OBLIGATORIAS = (
 )
 DATASETS_OBLIGATORIOS = ("contratos", "procesos", "adiciones", "modificaciones", "proveedores")
 ANIO_MINIMO = 2015  # SECOP II opera desde 2015
+# Tipos con que datos.gov.co publica las columnas que usa el radar (dataTypeName).
+TIPOS_DE_COLUMNA = ("text", "number", "calendar_date", "url")
 
 # Fragmentos de nombres de columna que nunca se descargan (diseño técnico §11): datos bancarios,
 # de contacto o de personas de la entidad (representante legal, supervisor, ordenadores,
@@ -113,6 +115,7 @@ class Dataset:
     id: str
     nombre: str
     columnas: tuple[str, ...]  # lista blanca: lo único que se pide a la API con $select
+    tipos: dict[str, str]  # tipo de cada columna en la fuente (ver radar.extract.esquema)
     filtro_departamento: str | None = None
 
 
@@ -281,33 +284,59 @@ def _dataset(clave: str, config: Any) -> Dataset:
             f"ID de dataset inválido en '{clave}': {id_dataset!r} (formato esperado: xxxx-xxxx)"
         )
     filtro = config.get("filtro_departamento")
+    tipos = _columnas(config, clave)
     return Dataset(
         clave=clave,
         id=id_dataset,
         nombre=_texto(config.get("nombre"), f"datasets.{clave}.nombre"),
-        columnas=_columnas(config, clave),
+        columnas=tuple(tipos),
+        tipos=tipos,
         filtro_departamento=(
             None if filtro is None else _texto(filtro, f"datasets.{clave}.filtro_departamento")
         ),
     )
 
 
-def _columnas(config: dict, clave: str) -> tuple[str, ...]:
-    """Valida la lista blanca de columnas: nombres de la API y ninguno sensible."""
+def _columnas(config: dict, clave: str) -> dict[str, str]:
+    """Valida la lista blanca: nombres de la API, ninguno sensible y cada uno con su tipo."""
     contexto = f"datasets.{clave}.columnas"
     if "columnas" not in config:
         raise ErrorDeAlcance(f"Falta {contexto}: la lista blanca de columnas que se descargan.")
-    columnas = _lista_de_textos(config["columnas"], contexto)
-    for columna in columnas:
-        if not _PATRON_COLUMNA.fullmatch(columna):
-            raise ErrorDeAlcance(
-                f"Nombre de columna inválido en {contexto}: {columna!r}. Escríbelo como la API: "
-                "minúsculas (a-z), dígitos (0-9) y guiones bajos, sin empezar por un dígito."
-            )
-        sensible = next((patron for patron in PATRONES_SENSIBLES if patron in columna), None)
-        if sensible is not None:
-            raise ErrorDeAlcance(
-                f"Columna sensible en {contexto}: {columna!r} (contiene {sensible!r}). "
-                "Esos datos no se descargan nunca (diseño técnico §11)."
-            )
-    return columnas
+    valor = config["columnas"]
+    if not isinstance(valor, dict) or not valor:
+        raise ErrorDeAlcance(f"{contexto} debe ser un mapa `columna: tipo`, con una o más columnas")
+    tipos: dict[str, str] = {}
+    for nombre, tipo in valor.items():
+        columna = _nombre_de_columna(nombre, contexto)
+        if columna in tipos:
+            raise ErrorDeAlcance(f"Valor duplicado en {contexto}: {columna!r}")
+        tipos[columna] = _tipo_de_columna(tipo, f"{contexto}.{columna}")
+    return tipos
+
+
+def _nombre_de_columna(valor: Any, contexto: str) -> str:
+    """Un nombre como los de la API que no sea de una columna sensible."""
+    columna = _texto(valor, contexto)
+    if not _PATRON_COLUMNA.fullmatch(columna):
+        raise ErrorDeAlcance(
+            f"Nombre de columna inválido en {contexto}: {columna!r}. Escríbelo como la API: "
+            "minúsculas (a-z), dígitos (0-9) y guiones bajos, sin empezar por un dígito."
+        )
+    sensible = next((patron for patron in PATRONES_SENSIBLES if patron in columna), None)
+    if sensible is not None:
+        raise ErrorDeAlcance(
+            f"Columna sensible en {contexto}: {columna!r} (contiene {sensible!r}). "
+            "Esos datos no se descargan nunca (diseño técnico §11)."
+        )
+    return columna
+
+
+def _tipo_de_columna(valor: Any, contexto: str) -> str:
+    """El tipo con que la fuente publica la columna."""
+    tipo = valor.strip() if isinstance(valor, str) else valor
+    if tipo not in TIPOS_DE_COLUMNA:
+        raise ErrorDeAlcance(
+            f"Tipo inválido en {contexto}: {valor!r}. Usa el de la fuente: "
+            f"{', '.join(TIPOS_DE_COLUMNA)}."
+        )
+    return tipo

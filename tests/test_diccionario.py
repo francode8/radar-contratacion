@@ -72,6 +72,16 @@ def test_diccionario_cubre_exactamente_la_lista_blanca(diccionario):
         assert set(columnas) == {f"`{columna}`" for columna in dataset.columnas}, clave
 
 
+def test_los_tipos_coinciden_con_el_diccionario(diccionario):
+    """El tipo de la fuente está en dos sitios: el contrato del extractor y el diccionario."""
+    for clave, dataset in cargar_alcance().datasets.items():
+        documentados = {
+            fila["Columna"].strip("`"): fila["Tipo (fuente → radar)"].split(" → ")[0]
+            for fila in diccionario[clave]["filas"]
+        }
+        assert dataset.tipos == documentados, clave
+
+
 def test_datos_personales_y_texto_libre_sin_ejemplos(diccionario):
     for clave, seccion in diccionario.items():
         for fila in seccion["filas"]:

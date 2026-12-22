@@ -57,10 +57,27 @@ def en_anio(nombre: str, anio: int) -> str:
     Así entra una firma del 31 de diciembre a las 23:59:59.900, que un ``between`` hasta
     las 23:59:59 dejaría fuera.
     """
+    c = columna(nombre)
+    return f"{c} >= {_primero_de_enero(anio)} AND {c} < {_primero_de_enero(anio, mas=1)}"
+
+
+def fuera_de_anios(nombre: str, desde: int, hasta: int) -> str:
+    """Lo que ``en_anio`` no trae para ningún año entre ``desde`` y ``hasta``: sin fecha,
+    antes o después.
+
+    Lleva ``OR``: al unirla con otras condiciones hay que pasarla por ``todas``.
+    """
+    c = columna(nombre)
+    antes, despues = _primero_de_enero(desde), _primero_de_enero(hasta, mas=1)
+    if desde > hasta:
+        raise ValueError(f"El rango de años está al revés: de {desde} a {hasta}")
+    return f"{c} IS NULL OR {c} < {antes} OR {c} >= {despues}"
+
+
+def _primero_de_enero(anio: int, mas: int = 0) -> str:
     if isinstance(anio, bool) or not isinstance(anio, int):
         raise TypeError(f"El año debe ser un entero, no {anio!r}")
-    c = columna(nombre)
-    return f"{c} >= '{anio:04d}-01-01T00:00:00' AND {c} < '{anio + 1:04d}-01-01T00:00:00'"
+    return f"'{anio + mas:04d}-01-01T00:00:00'"
 
 
 def todas(*condiciones: str) -> str:

@@ -2,7 +2,7 @@
 
 Esta guía prueba lo más riesgoso de la cadena: que Power BI Desktop, en un PC con Windows, lea el Parquet que produce `make pipeline`, primero desde un archivo local y después desde la URL de un GitHub Release. El tablero completo, como proyecto PBIP, llega en la F9.
 
-El archivo es `mart_contratos_mensual.parquet`: los contratos del Atlántico firmados en 2025, agregados por mes de firma, departamento y modalidad. Son unas 120 filas sin datos personales. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
+El archivo es `mart_contratos_mensual.parquet`, el del pre-release `v0.1.0-rc.1`: los contratos del Atlántico firmados en 2025, agregados por mes de firma, departamento y modalidad. Son unas 120 filas sin datos personales. Desde la F3, `make pipeline` produce ese mismo archivo con todos los años. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
 
 > En Windows no se hace ningún commit. Al Mac vuelven solo la captura y lo que observes.
 

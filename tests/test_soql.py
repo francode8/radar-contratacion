@@ -2,7 +2,17 @@
 
 import pytest
 
-from radar.extract.soql import columna, en_anio, en_lista, igual, literal, lotes, seleccion, todas
+from radar.extract.soql import (
+    columna,
+    en_anio,
+    en_lista,
+    fuera_de_anios,
+    igual,
+    literal,
+    lotes,
+    seleccion,
+    todas,
+)
 
 
 def test_literal_texto_duplica_comillas():
@@ -53,6 +63,24 @@ def test_en_anio_es_intervalo_semiabierto():
 def test_en_anio_rechaza_anio_no_entero(anio):
     with pytest.raises(TypeError):
         en_anio("fecha_de_firma", anio)
+
+
+def test_fuera_de_anios_es_lo_que_no_trae_ningun_anio():
+    assert fuera_de_anios("fecha_de_firma", 2015, 2026) == (
+        "fecha_de_firma IS NULL OR fecha_de_firma < '2015-01-01T00:00:00' "
+        "OR fecha_de_firma >= '2027-01-01T00:00:00'"
+    )
+
+
+@pytest.mark.parametrize(("desde", "hasta"), [("2015", 2026), (2015, 2026.0), (True, 2026)])
+def test_fuera_de_anios_rechaza_anio_no_entero(desde, hasta):
+    with pytest.raises(TypeError):
+        fuera_de_anios("fecha_de_firma", desde, hasta)
+
+
+def test_fuera_de_anios_rechaza_un_rango_al_reves():
+    with pytest.raises(ValueError, match=r"2026.*2015"):
+        fuera_de_anios("fecha_de_firma", 2026, 2015)
 
 
 def test_todas_agrupa_con_parentesis():
