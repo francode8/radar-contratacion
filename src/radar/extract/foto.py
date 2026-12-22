@@ -1,0 +1,222 @@
+"""La foto de las cinco fuentes del alcance, como Parquet crudo de solo texto.
+
+Da cuatro pasos. Si uno falla, ``data/raw/`` queda como estaba:
+
+1. **Contrato de esquema.** Compara la lista blanca con las columnas que publican los cinco
+   datasets, antes de pedir datos (``radar.extract.esquema``).
+2. **Descarga conciliada.** Baja los contratos por departamento y año, y con sus IDs lo que cuelga
+   de ellos (``radar.extract.carga``).
+3. **Parquet y manifiesto.** Ordena cada tabla antes de escribirla: con los mismos datos, el
+   archivo es idéntico byte a byte. A su lado va ``_manifiesto.json``
+   (``radar.extract.manifiesto``).
+4. **Publicación.** Solo con las cinco tablas completas, cada una reemplaza su partición del día:
+   ``raw/<tabla>/fecha_extraccion=AAAA-MM-DD/``.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from datetime import UTC, date, datetime, timedelta, timezone
+from pathlib import Path
+
+import duckdb
+
+from radar.alcance import Alcance
+from radar.extract import manifiesto
+from radar.extract.carga import (
+    TAM_LOTE,
+    ErrorDeCarga,
+    ResumenTabla,
+    descargar_contratos,
+    descargar_dependiente,
+    exigir_columnas,
+)
+from radar.extract.cliente import ClienteSocrata
+from radar.extract.esquema import comprobar_esquema
+from radar.extract.unidades import CRUCES, particiones_de_contratos
+
+RUTA_RAW = Path(__file__).resolve().parents[3] / "data" / "raw"
+TABLAS = ("contratos", *CRUCES)
+
+# Las que usa mart_contratos_mensual, además de las que hacen falta para cruzar las tablas.
+COLUMNAS_DEL_MART = ("departamento", "modalidad_de_contratacion", "valor_del_contrato")
+
+# Colombia no tiene horario de verano: siempre UTC−5.
+_COLOMBIA = timezone(timedelta(hours=-5))
+
+
+def hoy_en_colombia(ahora: datetime | None = None) -> date:
+    """La fecha en Colombia (UTC−5). Sin ``ahora``, usa la hora actual en UTC."""
+    return (ahora or datetime.now(UTC)).astimezone(_COLOMBIA).date()
+
+
+def particion(raw: Path, clave: str, fecha: date) -> Path:
+    """``raw/<clave>/fecha_extraccion=AAAA-MM-DD``: así la reconoce dbt."""
+    return raw / clave / f"fecha_extraccion={fecha.isoformat()}"
+
+
+def extraer_foto(
+    cliente: ClienteSocrata,
+    alcance: Alcance,
+    raw: Path,
+    *,
+    fecha_extraccion: date,
+    anio: int | None = None,
+    tam_lote: int = TAM_LOTE,
+) -> dict[str, dict]:
+    """Baja las cinco tablas y las deja en su partición de ``raw``. Devuelve sus manifiestos.
+
+    Sin ``anio`` es la foto completa: los contratos firmados desde ``alcance.anio_desde`` hasta el
+    año de ``fecha_extraccion`` y los que no tienen fecha de firma en ese rango. Con ``anio``, solo
+    los de ese año; esa corrida de prueba no puede quedar donde ya hay una foto completa.
+    """
+    exigir_columnas(alcance, COLUMNAS_DEL_MART)
+    completa = anio is None
+    if completa:
+        desde, hasta = alcance.anio_desde, fecha_extraccion.year
+    else:
+        desde = hasta = anio
+        _exigir_que_no_haya_foto_completa(raw, anio)
+    columnas_en_la_fuente = _comprobar_esquemas(cliente, alcance)
+    codigo = manifiesto.version_del_codigo()
+
+    raw.mkdir(parents=True, exist_ok=True)
+    manifiestos: dict[str, dict] = {}
+    # Los CSV, la base y los Parquet traen columnas personales de la lista blanca: hasta los
+    # temporales se quedan en raw/, que no se versiona ni se publica.
+    with tempfile.TemporaryDirectory(dir=raw, prefix=".temporal-") as carpeta:
+        temporal = Path(carpeta)
+        nuevas = {clave: temporal / "nueva" / clave for clave in TABLAS}
+        with duckdb.connect(str(temporal / "foto.duckdb")) as con:
+            for clave, nueva in nuevas.items():
+                inicio = _ahora()
+                resumen, unidades = _descargar_tabla(
+                    con, cliente, alcance, clave, temporal, (desde, hasta), completa, tam_lote
+                )
+                archivo = _escribir_parquet(con, clave, nueva)
+                dataset = alcance.datasets[clave]
+                manifiestos[clave] = {
+                    "dataset": clave,
+                    "id": dataset.id,
+                    "fecha_extraccion": fecha_extraccion.isoformat(),
+                    "foto_completa": completa,
+                    "alcance": {
+                        "departamentos": list(alcance.departamentos),
+                        "anios": [desde, hasta],
+                        "tam_lote": tam_lote,
+                    },
+                    "resultado": {
+                        "archivo": archivo.name,
+                        "filas": resumen.filas,
+                        "bytes": archivo.stat().st_size,
+                        "sha256": manifiesto.sha256(archivo),
+                        "columnas": dataset.tipos,
+                        "unidades": unidades,
+                    },
+                    "fuente": {
+                        "version": cliente.version(dataset.id),
+                        "columnas": columnas_en_la_fuente[clave],
+                    },
+                    "corrida": {
+                        "inicio": inicio,
+                        "fin": _ahora(),
+                        "segundos": resumen.segundos,
+                        "peticiones": resumen.peticiones,
+                        "paginas": resumen.paginas,
+                        "reintentos": resumen.reintentos,
+                        "con_token": cliente.con_token,
+                        "codigo": codigo,
+                    },
+                }
+                manifiesto.escribir(nueva, manifiestos[clave])
+        _publicar(nuevas, raw, fecha_extraccion, temporal / "anterior")
+    return manifiestos
+
+
+def _exigir_que_no_haya_foto_completa(raw: Path, anio: int) -> None:
+    """dbt lee la fecha más reciente: una corrida de un año taparía la foto completa, sin aviso."""
+    for carpeta in sorted(raw.glob("*/fecha_extraccion=*")):
+        datos = manifiesto.leer(carpeta)
+        if datos is not None and datos["foto_completa"]:
+            raise ErrorDeCarga(
+                f"{raw} ya tiene una foto completa, la del {datos['fecha_extraccion']}, y una "
+                f"corrida de un año la taparía. Usa make extract ANIO={anio}, que trabaja en "
+                "data/prueba/, o indica otra carpeta con --raw."
+            )
+
+
+def _comprobar_esquemas(cliente: ClienteSocrata, alcance: Alcance) -> dict[str, int]:
+    """Compara los cinco contratos de esquema. Devuelve cuántas columnas publica cada fuente."""
+    columnas = {}
+    for clave in TABLAS:
+        dataset = alcance.datasets[clave]
+        fuente = cliente.esquema(dataset.id)
+        comprobar_esquema(dataset, fuente)
+        columnas[clave] = len(fuente)
+    return columnas
+
+
+def _descargar_tabla(
+    con: duckdb.DuckDBPyConnection,
+    cliente: ClienteSocrata,
+    alcance: Alcance,
+    clave: str,
+    temporal: Path,
+    anios: tuple[int, int],
+    completa: bool,
+    tam_lote: int,
+) -> tuple[ResumenTabla, dict[str, int] | int]:
+    """Llena ``<clave>_raw``. Además del resumen, da las filas por partición o cuántos lotes."""
+    if clave != "contratos":
+        resumen = descargar_dependiente(con, cliente, alcance, clave, temporal, tam_lote=tam_lote)
+        return resumen, len(resumen.por_unidad)
+    desde, hasta = anios
+    resumen = descargar_contratos(
+        con, cliente, alcance, temporal, desde=desde, hasta=hasta, completa=completa
+    )
+    if resumen.filas == 0:
+        # Un Parquet vacío haría que dbt volviera a la extracción anterior sin decirlo.
+        raise ErrorDeCarga(
+            f"La API no trae contratos del alcance entre {desde} y {hasta}. No se escribió nada."
+        )
+    particiones = particiones_de_contratos(alcance, desde, hasta, con_resto=completa)
+    nombres = [unidad.nombre for unidad in particiones]
+    return resumen, dict(zip(nombres, resumen.por_unidad, strict=True))
+
+
+def _escribir_parquet(con: duckdb.DuckDBPyConnection, clave: str, carpeta: Path) -> Path:
+    """Ordena por todas las columnas: así el orden en que llegan las filas no cambia el archivo."""
+    carpeta.mkdir(parents=True)
+    archivo = carpeta / f"{clave}.parquet"
+    con.execute(
+        f"COPY (SELECT * FROM {clave}_raw ORDER BY ALL) TO ? (FORMAT parquet)", [str(archivo)]
+    )
+    return archivo
+
+
+def _publicar(nuevas: dict[str, Path], raw: Path, fecha: date, anteriores: Path) -> None:
+    """Cambia cada partición del día por la nueva. Si un movimiento falla, deshace los hechos.
+
+    La partición anterior sale entera a ``anteriores``, que se borra con la carpeta temporal: un
+    Parquet viejo que quedara al lado del nuevo se sumaría a él en dbt.
+    """
+    anteriores.mkdir()
+    movidas: list[tuple[Path, Path]] = []  # (de dónde salió, dónde quedó)
+    try:
+        for clave, nueva in nuevas.items():
+            destino = particion(raw, clave, fecha)
+            destino.parent.mkdir(exist_ok=True)
+            pasos = [(nueva, destino)]
+            if destino.exists():
+                pasos.insert(0, (destino, anteriores / clave))
+            for origen, final in pasos:
+                origen.rename(final)
+                movidas.append((origen, final))
+    except BaseException:
+        for origen, final in reversed(movidas):
+            final.rename(origen)
+        raise
+
+
+def _ahora() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")

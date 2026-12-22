@@ -20,7 +20,7 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -28,8 +28,7 @@ import duckdb
 from radar.alcance import Alcance, cargar_alcance
 from radar.extract.carga import ErrorDeCarga, ResumenTabla, descargar_contratos
 from radar.extract.cliente import ClienteSocrata, ErrorDeSocrata
-
-RUTA_RAW = Path(__file__).resolve().parents[3] / "data" / "raw"
+from radar.extract.foto import RUTA_RAW, hoy_en_colombia
 
 # Las que usa mart_contratos_mensual (además del filtro de departamento del alcance).
 COLUMNAS_NECESARIAS = (
@@ -40,9 +39,6 @@ COLUMNAS_NECESARIAS = (
     "valor_del_contrato",
 )
 
-# Colombia no tiene horario de verano: siempre UTC−5.
-_COLOMBIA = timezone(timedelta(hours=-5))
-
 
 @dataclass(frozen=True)
 class Extraccion:
@@ -50,11 +46,6 @@ class Extraccion:
 
     archivo: Path
     resumen: ResumenTabla
-
-
-def hoy_en_colombia(ahora: datetime | None = None) -> date:
-    """La fecha en Colombia (UTC−5). Sin ``ahora``, usa la hora actual en UTC."""
-    return (ahora or datetime.now(UTC)).astimezone(_COLOMBIA).date()
 
 
 def archivo_raw(raw: Path, fecha_extraccion: date, anio: int) -> Path:

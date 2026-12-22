@@ -38,22 +38,13 @@ from radar.extract.carga import (
     ResumenTabla,
     descargar_contratos,
     descargar_dependiente,
+    exigir_columnas,
     miles,
 )
 from radar.extract.cliente import ClienteSocrata, ErrorDeSocrata
 from radar.extract.unidades import CRUCES
 
 RUTA_MUESTRA = Path(__file__).resolve().parents[3] / "data" / "exploracion" / "muestra.duckdb"
-
-# Columnas sin las cuales no se pueden armar los cruces (además del filtro de departamento).
-_NECESARIAS = {
-    "contratos": ("id_contrato", "proceso_de_compra", "codigo_proveedor", "fecha_de_firma"),
-    "procesos": ("id_del_portafolio",),
-    "adiciones": ("id_contrato",),
-    "modificaciones": ("id_contrato",),
-    "proveedores": ("codigo",),
-}
-
 
 # La muestra y la extracción comparten la carga y su error (radar.extract.carga).
 ErrorDeMuestra = ErrorDeCarga
@@ -72,7 +63,7 @@ def descargar_muestra(
     Se escribe primero en ``<base>.parcial`` y solo al final reemplaza a ``base``: si algo
     falla, la base anterior queda intacta y no queda nada a medias.
     """
-    _validar_columnas(alcance)
+    exigir_columnas(alcance)
     base.parent.mkdir(parents=True, exist_ok=True)
     parcial = base.with_name(base.name + ".parcial")
     _borrar_base(parcial)
@@ -144,22 +135,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{tabla.tabla:<15}{filas:>10} filas {peticiones} {segundos:>7} s")
     print(f"Muestra lista en {args.base}")
     return 0
-
-
-def _validar_columnas(alcance: Alcance) -> None:
-    """Falla antes de pedir nada si la lista blanca no trae lo que necesitan los cruces."""
-    contratos = alcance.datasets["contratos"]
-    if contratos.filtro_departamento is None:
-        raise ErrorDeMuestra("El dataset contratos necesita filtro_departamento en el alcance.")
-    for tabla, columnas in _NECESARIAS.items():
-        if tabla == "contratos":
-            columnas = (*columnas, contratos.filtro_departamento)
-        faltan = [c for c in columnas if c not in alcance.datasets[tabla].columnas]
-        if faltan:
-            raise ErrorDeMuestra(
-                f"Faltan columnas en la lista blanca de {tabla}: {', '.join(faltan)}. "
-                "Sin ellas no se pueden cruzar las tablas de la muestra."
-            )
 
 
 def _escribir_resumen(

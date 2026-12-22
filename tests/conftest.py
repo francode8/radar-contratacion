@@ -287,6 +287,7 @@ class ApiFalsa:
         fallar_en: str | None = None,
     ) -> None:
         self.filas = filas
+        self._con = duckdb.connect()  # una sola: abrirla en cada petición es lo más lento
         self.conteos = conteos or {}
         self.fallar_en = fallar_en
         self.esquemas: dict[str, dict[str, str]] = {}
@@ -356,12 +357,10 @@ class ApiFalsa:
         usadas = sorted(conocidas & set(_NOMBRE.findall(_LITERAL.sub("", where))))
         columnas = "".join(f', unnest(${i}::VARCHAR[]) AS "{c}"' for i, c in enumerate(usadas, 2))
         valores = [[fila.get(columna) or None for fila in filas] for columna in usadas]
-        with duckdb.connect() as con:
-            posiciones = con.execute(
-                f"SELECT i FROM (SELECT unnest($1::BIGINT[]) AS i{columnas}) "
-                f"WHERE {where} ORDER BY i",
-                [list(range(len(filas))), *valores],
-            ).fetchall()
+        posiciones = self._con.execute(
+            f"SELECT i FROM (SELECT unnest($1::BIGINT[]) AS i{columnas}) WHERE {where} ORDER BY i",
+            [list(range(len(filas))), *valores],
+        ).fetchall()
         return [filas[i] for (i,) in posiciones]
 
 

@@ -27,7 +27,13 @@ import duckdb
 from radar.alcance import Alcance, Dataset
 from radar.extract.cliente import ClienteSocrata, contar_filas_csv
 from radar.extract.soql import en_lista, seleccion
-from radar.extract.unidades import CRUCES, Unidad, lotes_de_ids, particiones_de_contratos
+from radar.extract.unidades import (
+    CRUCES,
+    FECHA_DE_FIRMA,
+    Unidad,
+    lotes_de_ids,
+    particiones_de_contratos,
+)
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +57,34 @@ class ResumenTabla:
     paginas: int  # respuestas CSV, también las que llegaron sin filas
     reintentos: int
     por_unidad: tuple[int, ...]  # filas de cada partición o lote, en el orden en que se piden
+
+
+def exigir_columnas(alcance: Alcance, otras_de_contratos: Iterable[str] = ()) -> None:
+    """Falla, antes de pedir nada, si la lista blanca no trae lo que hace falta.
+
+    Siempre se necesitan las columnas que filtran y cruzan las tablas; ``otras_de_contratos`` son
+    las que además usa quien llama.
+    """
+    contratos = alcance.datasets["contratos"]
+    if contratos.filtro_departamento is None:
+        raise ErrorDeCarga("El dataset contratos necesita filtro_departamento en el alcance.")
+    origenes = [origen for origen, _ in CRUCES.values()]
+    necesarias = {
+        "contratos": [
+            *("id_contrato", FECHA_DE_FIRMA, contratos.filtro_departamento),
+            *origenes,
+            *otras_de_contratos,
+        ],
+        **{clave: [filtro] for clave, (_, filtro) in CRUCES.items()},
+    }
+    for clave, columnas in necesarias.items():
+        disponibles = alcance.datasets[clave].columnas
+        faltan = [columna for columna in dict.fromkeys(columnas) if columna not in disponibles]
+        if faltan:
+            raise ErrorDeCarga(
+                f"Faltan columnas en la lista blanca de {clave}: {', '.join(faltan)}. "
+                "Sin ellas no se pueden cruzar las tablas o armar los marts."
+            )
 
 
 def descargar_contratos(
