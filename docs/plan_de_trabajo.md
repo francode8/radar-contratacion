@@ -188,7 +188,7 @@ Dos decisiones de orden que vale la pena entender:
 - [ ] Power BI lee ese Parquet en local y desde un release de prueba, y muestra un visual.
 - [ ] `make pipeline` ejecuta todo.
 
-**Entregables:** cadena funcionando y release v0.1.0 con una captura del visual.
+**Entregables:** cadena funcionando y release v0.1.0 con el Parquet del mart. Las capturas del tablero llegan en la F9.
 **Terminado cuando:** un clon limpio del repo más `make pipeline` produce el Parquet y Power BI lo lee.
 **Debes poder explicar:** el flujo completo en un minuto; por qué un corte vertical antes de profundizar.
 **Pregunta de entrevista:** *¿Cómo reduces el riesgo en un proyecto de datos?*

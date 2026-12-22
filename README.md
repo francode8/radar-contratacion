@@ -6,7 +6,7 @@
 
 Cuando esté completo, el radar extraerá con Python los contratos de la API de datos abiertos de SECOP II (Colombia Compra Eficiente) y los organizará en un modelo en estrella con SQL, DuckDB y dbt. Calculará indicadores sobre el peso de la contratación directa, la concentración de proveedores, las adiciones y los plazos. Asignará a cada contrato un puntaje con reglas explicables y generará alertas para revisión. Un tablero de Power BI con DAX mostrará los resultados y se actualizará cada semana.
 
-**Hoy** (F4) la cadena funciona de punta a punta con las cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` las baja completas, comparando cada consulta con el conteo de la API. Con dbt las limpia, les da tipos y mide su calidad: 19 reglas marcan y cuentan cada problema, y una prueba exige que ningún registro se pierda sin contarlo ([calidad de los datos](docs/calidad_datos.md)). Después exporta un mart mensual a Parquet, para que Power BI lo lea desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). Si algo no cuadra, se detiene antes de exportar. El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
+**Hoy** (F4) la cadena funciona de punta a punta con las cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` las baja completas, comparando cada consulta con el conteo de la API. Con dbt las limpia, les da tipos y mide su calidad: 19 reglas marcan y cuentan cada problema, y una prueba exige que ningún registro se pierda sin contarlo ([calidad de los datos](docs/calidad_datos.md)). Después exporta un mart mensual a Parquet, y Power BI lo lee desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)): el de la [v0.1.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.1.0) trae los contratos firmados en 2025, y desde la v0.2.0 trae todos los años. Si algo no cuadra, se detiene antes de exportar. El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
 
 ## Uso responsable
 
@@ -20,9 +20,9 @@ Este proyecto habla de **alertas para revisión**, nunca de corrupción: un dato
 |---|---|---|---|
 | F0 | Cimientos: repositorio, entorno, convenciones y CI | — | Hecha |
 | F1 | Conocer la fuente: perfilamiento y diccionario de datos | — | Hecha |
-| F2 | Corte vertical: un hilo de punta a punta hasta Power BI | v0.1.0 | En curso |
+| F2 | Corte vertical: un hilo de punta a punta hasta Power BI | [v0.1.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.1.0) | Hecha |
 | F3 | Extracción robusta de las cinco fuentes | — | Hecha |
-| F4 | Staging y calidad de datos | v0.2.0 | Hecha |
+| F4 | Staging y calidad de datos | [v0.2.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.2.0) | Hecha |
 | F5 | Modelo en estrella | v0.3.0 | Pendiente |
 | F6 | Actualización semanal automática | v0.4.0 | Pendiente |
 | F7 | Indicadores | — | Pendiente |
@@ -32,7 +32,7 @@ Este proyecto habla de **alertas para revisión**, nunca de corrupción: un dato
 
 ## Cómo empezar
 
-Requisitos: [uv](https://docs.astral.sh/uv/), git y make. uv instala la versión de Python que fija el proyecto (3.13).
+Requisitos: macOS o Linux, con [uv](https://docs.astral.sh/uv/), git y make. En Windows hace falta WSL, porque el extractor usa `fcntl`, un módulo de Python que allí no existe. uv instala la versión de Python que fija el proyecto (3.13).
 
 ```bash
 git clone https://github.com/francode8/radar-contratacion.git

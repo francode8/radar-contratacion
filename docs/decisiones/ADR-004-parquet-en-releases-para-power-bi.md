@@ -1,6 +1,6 @@
 # ADR-004: Parquet en GitHub Releases como fuente de Power BI
 
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 - **Fecha:** 2026-12-21
 - **Fase:** F2
 
@@ -48,7 +48,7 @@ La guía paso a paso está en [`powerbi/README.md`](../../powerbi/README.md).
   - `releases/download/<etiqueta>/<archivo>` lee siempre la misma versión de los datos.
   - `releases/latest/download/<archivo>` sigue al último release publicado. Según la API de GitHub, *latest* es el release más reciente que no es pre-release ni borrador, así que un pre-release de prueba no cambia lo que lee el tablero.
 - **Memoria.** `Binary.Buffer` carga el archivo completo. A esta escala, de KB a pocos MB, no pesa.
-- **Tipos.** Power BI debe leer `DATE`, `VARCHAR`, `BIGINT` y `DECIMAL(18,2)`. La prueba de la F2 lo comprueba.
+- **Tipos.** El Parquet declara el tipo de cada columna. Power BI leyó `DATE` como fecha, `BIGINT` como número entero y `DECIMAL(18,2)` como número decimal.
 - **Límites de GitHub.** Según su documentación, consultada el 21-dic-2026:
   - cada archivo de un release debe pesar menos de 2 GiB;
   - no hay límite de tamaño total ni de ancho de banda;
@@ -64,4 +64,9 @@ La guía paso a paso está en [`powerbi/README.md`](../../powerbi/README.md).
 
 ## Evidencia
 
-Pendiente: la prueba de la F2 en Power BI Desktop, con la lectura local y desde el pre-release `v0.1.0-rc.1`.
+Prueba en Power BI Desktop, en un PC con Windows, con el Parquet del pre-release `v0.1.0-rc.1`. La v0.1.0 publica ese mismo archivo (SHA-256 `70a8d32b20adf1c20f31a1210f38743ceb3153ec839d29c0454662b4ca1bc915`).
+
+- **Cargas:** funcionaron las dos, la del archivo local y la directa desde GitHub. Cada una trajo 119 filas y 6 columnas.
+- **Tipos:** `mes` como fecha, `contratos` como número entero y `valor_contratos` como número decimal.
+- **Visual:** un gráfico de contratos por mes, con una barra para cada mes de 2025.
+- **Lo que no quedó registrado:** no hay captura del visual, y no se anotaron la versión de Power BI Desktop ni el total de la tarjeta.

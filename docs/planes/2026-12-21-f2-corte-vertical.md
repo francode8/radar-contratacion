@@ -418,3 +418,7 @@ Los metadatos son:
 - **La puerta de calidad y el contrato de exportación** (Tasks 4 y 5).
 - **GitHub Releases:** una etiqueta fija frente a `latest`, y por qué los datos van ahí y no en Git (Tasks 6 y 10).
 - **Power Query:** `Parquet.Document`, `Web.Contents` con `RelativePath` y `Binary.Buffer` (Task 9).
+
+## Qué cambió al ejecutarlo
+
+El plan quedó como lo aprobaste. El PR de la fase se fusionó antes de la prueba en Power BI, y el cierre va en otro PR. La v0.1.0 se etiqueta sobre el commit de ese cierre, que parte del código de la F2, porque `main` ya trae la F3. Sale solo con el Parquet: la prueba salió bien, pero no quedó captura.
