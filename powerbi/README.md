@@ -15,6 +15,7 @@ Instálalo desde Microsoft Store (busca «Power BI Desktop») o desde la página
 1. Descarga el archivo del pre-release con el navegador: <https://github.com/francode8/radar-contratacion/releases/download/v0.1.0-rc.1/mart_contratos_mensual.parquet>.
 2. En Power BI: **Obtener datos → Más… →** busca **Parquet → Conectar**.
 3. En **URL**, pega la ruta completa del archivo descargado. Por ejemplo: `C:\Users\<tu usuario>\Downloads\mart_contratos_mensual.parquet`.
+   Si el cuadro no acepta la ruta, usa **Obtener datos → Consulta en blanco → Editor avanzado** con `Parquet.Document(File.Contents("C:\Users\<tu usuario>\Downloads\mart_contratos_mensual.parquet"))`.
 4. Elige **Transformar datos** para abrir Power Query y mira el tipo de cada columna (el ícono a la izquierda del nombre). Anota los de `mes`, `contratos` y `valor_contratos`.
 5. **Cerrar y aplicar.**
 

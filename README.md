@@ -6,7 +6,7 @@
 
 Cuando esté completo, el radar extraerá con Python los contratos de la API de datos abiertos de SECOP II (Colombia Compra Eficiente) y los organizará en un modelo en estrella con SQL, DuckDB y dbt. Calculará indicadores sobre el peso de la contratación directa, la concentración de proveedores, las adiciones y los plazos. Asignará a cada contrato un puntaje con reglas explicables y generará alertas para revisión. Un tablero de Power BI con DAX mostrará los resultados y se actualizará cada semana.
 
-**Hoy** (F2) la cadena ya funciona de punta a punta, con lo mínimo. `make pipeline` baja los contratos del Atlántico firmados en 2025 y los concilia con la API. Después los transforma con dbt en un mart mensual y lo exporta a Parquet, que Power BI lee desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). En la F1 se perfiló la fuente: hay un [diccionario de datos](docs/diccionario_datos.md) y un [perfilamiento](docs/perfilamiento.md). El CI ejecuta los hooks y las pruebas.
+**Hoy** (F2) la cadena ya funciona de punta a punta, con lo mínimo. `make pipeline` baja los contratos del Atlántico firmados en 2025 y los concilia con la API. Después los transforma con dbt en un mart mensual y lo exporta a Parquet, para que Power BI lo lea desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). En la F1 se perfiló la fuente: hay un [diccionario de datos](docs/diccionario_datos.md) y un [perfilamiento](docs/perfilamiento.md). El CI ejecuta los hooks y las pruebas.
 
 ## Uso responsable
 
@@ -50,7 +50,7 @@ Para correr la cadena completa (no hace falta el token):
 make pipeline   # extract → build → export
 ```
 
-1. `make extract` baja los contratos de un año a `data/raw/`. Por defecto es 2025; para otro, `make pipeline ANIO=2024`.
+1. `make extract` baja los contratos de un año a `data/raw/`. Por defecto es 2025; para otro, `make pipeline ANIO=2024`. El mart usa todo lo extraído en la fecha más reciente: si el mismo día bajas dos años, trae los dos.
 2. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`.
 3. `make export` deja `data/export/mart_contratos_mensual.parquet`, solo si el mart cumple su contrato de exportación.
 
