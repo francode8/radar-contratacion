@@ -323,7 +323,7 @@ def test_contar_filas_csv_con_saltos_de_linea():
 @pytest.mark.parametrize(
     "falla",
     [
-        *(429, 500, 502, 503, 504),
+        *(202, 429, 500, 502, 503, 504),  # 202: Socrata aún la procesa y pide repetirla
         httpx.ConnectError,
         httpx.ReadTimeout,
         httpx.RemoteProtocolError,
