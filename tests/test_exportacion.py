@@ -101,6 +101,25 @@ def test_el_parquet_lleva_fuente_y_licencia(tmp_path):
     assert metadatos["fecha_extraccion"] == "2026-12-21"
 
 
+def test_exportar_no_publica_si_la_relectura_no_coincide(tmp_path, monkeypatch):
+    """El Parquet se relee antes de publicarlo: si no es igual al mart, queda el anterior."""
+    carpeta = _carpeta(tmp_path)
+    salida = carpeta / "export"
+    exportar(_base(carpeta), salida)
+    archivo = salida / "mart_contratos_mensual.parquet"
+    previo = archivo.read_bytes()
+
+    def _no_coincide(*_argumentos) -> None:
+        raise ErrorDeExportacion("la relectura no coincide")
+
+    monkeypatch.setattr(parquet, "_verificar", _no_coincide)
+    otra = _base(carpeta, filas=FILAS[:1], nombre="otra.duckdb")
+    with pytest.raises(ErrorDeExportacion, match="la relectura no coincide"):
+        exportar(otra, salida)
+    assert archivo.read_bytes() == previo
+    assert sorted(ruta.name for ruta in salida.iterdir()) == ["mart_contratos_mensual.parquet"]
+
+
 def test_columna_no_declarada_no_se_exporta(tmp_path):
     carpeta = _carpeta(tmp_path)
     salida = carpeta / "export"

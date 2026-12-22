@@ -14,6 +14,68 @@ Formato fijo:
 
 ---
 
+## 2026-12-22 · F4 Staging y calidad de datos
+
+**Qué hice:**
+- Las cinco tablas quedan limpias en dbt: fechas, montos y Sí/No con su tipo, «No Definido» como nulo, el NIT con una sola escritura y los contratos unidos al proceso del que salieron (todos menos 41).
+- Ocho tablas de referencia (*seeds*): salario mínimo, IPC, festivos, Ley de Garantías, grupos de modalidad, fases, reglas de calidad y nombres UNSPSC.
+- 19 reglas de calidad. `make calidad` dice cuántos registros toca cada una, y [`docs/calidad_datos.md`](calidad_datos.md) las explica.
+- Ningún registro se pierde sin contarlo, y una prueba lo comprueba en cada corrida. Hoy solo quedan por fuera 2.133 contratos sin firma, que no entran al mart mensual, y 2 proveedores repetidos.
+- El CI corre `dbt build` sobre una muestra inventada, con un caso por cada problema. `make frescura` avisa si la fuente lleva más de diez días sin datos nuevos.
+- Lo comprobé con la foto completa: el mart quedó idéntico al de la F3 (904 filas y 191.548 contratos), y las 19 cifras coinciden con consultas hechas aparte sobre los datos crudos.
+- Codex revisó toda la rama por su cuenta: 5 hallazgos críticos, 18 importantes y 4 menores. Se corrigieron 23, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Otros 2 quedaron explicados en los documentos y los 2 últimos quedan como están, con el motivo en el PR.
+
+**Qué aprendí:**
+- Convertir puede borrar sin avisar. Si un texto no se puede pasar a número, `try_cast` lo deja nulo y sigue. Había tres valores tan grandes que no cabían en el tipo, y se perdían. Ahora una prueba detiene el build si algo que venía escrito queda nulo.
+- El NIT viene de dos formas, con el dígito de verificación y sin él, y la misma empresa parecía dos. Pero no se puede quitar el último dígito a ciegas: ocho cédulas terminan, por casualidad, en un dígito válido.
+- Un contrato sin fecha de firma no es un error. Los 2.133 están esperando la firma; ninguno está en un estado que debería tenerla.
+- El mismo campo puede servir en un caso y en otro no. Casi toda la contratación directa dice que no se adjudicó, aunque ya tenga contrato.
+- Un problema conocido no debe detener todo, pero sí si de pronto crece. Por eso 13 de las 19 reglas tienen un tope.
+- Un total que cuadra puede esconder un error. Si un contrato cambia de modalidad, la suma no se mueve. Por eso el mart se compara con el staging grupo por grupo.
+- Detener el build no basta si se puede exportar aparte: la base se queda con el mart rechazado. Ahora `make export` exige que el último `make build` haya terminado bien.
+- La licencia también decide la fuente. El catálogo UNSPSC original no se puede redistribuir; los nombres que publica SECOP I, sí.
+
+**Qué decidí y por qué:**
+- Marcar y contar en lugar de borrar. Cada indicador decidirá después si usa el registro, y cualquiera puede revisar cuántos quedaron por fuera.
+- El mart mensual no cambia y Power BI no nota nada. Sigue sumando los valores extremos: sacarlos de un indicador se decide en la F7.
+- Una modalidad nueva avisa en el staging y detiene la publicación. Así no llega al tablero sin que alguien decida a qué grupo pertenece.
+- Un documento que no parece documento queda nulo, para que un nombre o un correo mal escrito no pase a las capas siguientes.
+- Un solo PR para el staging y la calidad, y no dos: `main` nunca tuvo datos limpios sin sus pruebas.
+
+**Con mis palabras:**
+
+Entiendo que la F4 tiene como objetivo transformar los datos originales que obtuvimos en la F3 en información limpia, estandarizada y confiable para las siguientes etapas del proyecto.
+
+En esta fase normalizamos los formatos, validamos la calidad de los registros e identificamos inconsistencias que podrían afectar los análisis. Por ejemplo, si un mismo proveedor aparece con su número de identificación escrito de diferentes maneras, podríamos terminar contabilizándolo como varios proveedores y obtener resultados incorrectos sobre la concentración de la contratación.
+
+También incorporamos tablas de referencia, como el salario mínimo, el IPC, los festivos y los períodos de la Ley de Garantías, que nos permitirán contextualizar la información y construir indicadores más precisos.
+
+Considero importante conservar los datos originales y mantener la trazabilidad de las transformaciones, de manera que podamos identificar qué se modificó, por qué se modificó y evitar perder información relevante.
+
+En resumen, mientras que la F3 garantiza una extracción confiable de los datos, la F4 busca garantizar que esos datos sean adecuados y confiables para su análisis y para la futura generación de alertas.
+
+*¿Qué diferencia hay entre una prueba que detiene y una que avisa?*
+
+Una prueba que detiene identifica un error crítico que puede comprometer la integridad de los datos y que debe solucionarse antes de continuar. Una que avisa identifica una inconsistencia que merece revisión, pero que no necesariamente impide seguir procesando la información.
+
+*¿Por qué marcar los datos malos en lugar de borrarlos?*
+
+Porque necesitamos conservar la información original y garantizar su trazabilidad. Además, una inconsistencia puede ser un hallazgo relevante para nuestro proyecto, teniendo en cuenta que precisamente buscamos identificar comportamientos atípicos en la contratación pública. Marcarlos nos permite identificarlos, analizarlos y decidir posteriormente cómo tratarlos sin perder información.
+
+*¿Qué es un seed?*
+
+Es un archivo CSV que dbt carga como una tabla de referencia y que contiene información relativamente estable, como catálogos, clasificaciones o equivalencias que podemos utilizar para estandarizar y transformar los datos.
+
+*¿Qué hace ref() y qué es el grafo de dependencias?*
+
+La función ref() permite referenciar otros modelos o seeds dentro de dbt. También permite establecer las dependencias entre ellos, de manera que dbt pueda determinar en qué orden debe ejecutarlos. El grafo de dependencias representa visualmente esas relaciones y permite identificar qué otros modelos podrían verse afectados si modificamos alguno.
+
+*De entrevista: ¿cómo sabes que tus números son correctos?*
+
+Mediante pruebas automatizadas, cálculos independientes y comparaciones con los datos originales y los resultados de fases anteriores. En este caso, la sesión principal verificó de manera independiente las 19 reglas de calidad y comprobó que los resultados coincidieran. También se confirmó que la tabla de Power BI mantiene las 904 filas y los 191.548 contratos de la F3. Esto aumenta la confianza en que las transformaciones no han alterado indebidamente los resultados.
+
+---
+
 ## 2026-12-22 · F3 Extracción robusta
 
 **Qué hice:**

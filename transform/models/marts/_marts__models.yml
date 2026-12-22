@@ -5,17 +5,37 @@ models:
     description: >-
       Grano: una fila por mes de firma × departamento × modalidad, tal como la escribe la
       fuente. Solo cuenta contratos con fecha de firma. Cifras agregadas y sin depurar: los
-      valores cero o atípicos se tratan en la F4.
+      valores cero o extremos se marcan aparte y aquí se suman. Se publica: un departamento o una
+      modalidad que no se conoce detiene el build antes de exportar.
     columns:
       - name: mes
         description: Primer día del mes de la firma.
         data_tests: [not_null]
       - name: departamento
         description: Departamento de la entidad.
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          # Los de region_caribe en config/alcance.yml; tests/test_transform.py los compara.
+          - accepted_values:
+              name: mart_departamento_de_la_region
+              arguments:
+                values:
+                  - Atlántico
+                  - Bolívar
+                  - Cesar
+                  - Córdoba
+                  - La Guajira
+                  - Magdalena
+                  - Sucre
+                  - San Andrés, Providencia y Santa Catalina
       - name: modalidad_de_contratacion
-        description: Modalidad de contratación.
-        data_tests: [not_null]
+        description: Modalidad de contratación, o «No Definido» si la fuente no la trae.
+        data_tests:
+          - not_null
+          - relationships:
+              name: mart_modalidad_conocida
+              arguments: {to: ref('mapa_modalidades'), field: modalidad}
+              config: {where: "modalidad_de_contratacion <> 'No Definido'"}
       - name: contratos
         description: Contratos firmados en el grupo.
         data_tests: [not_null]
@@ -24,4 +44,35 @@ models:
         data_tests: [not_null]
       - name: fecha_extraccion
         description: Fecha de la extracción de la que salen los datos; la misma en todas las filas.
+        data_tests: [not_null]
+
+  - name: dq_resultados
+    description: >-
+      Grano: una fila por regla de calidad, con los registros que toca en la foto más reciente. Son
+      conteos, sin ningún dato de un contrato. Todavía no se publica: `make calidad` la imprime.
+    columns:
+      - name: regla
+        description: Código de la regla (seed reglas_calidad).
+        data_tests: [unique, not_null]
+      - name: tabla
+        description: Tabla en la que se cuenta.
+        data_tests: [not_null]
+      - name: problema
+        description: Qué tiene de raro el registro.
+      - name: tratamiento
+        description: Qué se hace con él.
+      - name: registros
+        description: Registros que tienen el problema.
+        data_tests: [not_null]
+      - name: total
+        description: >-
+          Registros de la tabla. En N01 y N03 son los de la fuente, antes de corregir o de quitar
+          repetidos.
+        data_tests: [not_null]
+      - name: porcentaje
+        description: registros sobre total. Es 0 si la tabla está vacía.
+      - name: tope_porcentaje
+        description: Si el porcentaje lo pasa, el build se detiene (con 1.000 registros o más).
+      - name: fecha_extraccion
+        description: Fecha de la foto.
         data_tests: [not_null]

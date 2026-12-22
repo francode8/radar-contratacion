@@ -13,9 +13,163 @@ sources:
       external_location: >-
         read_parquet('{{ env_var('RADAR_RAW', '') or 'data/raw' }}/{name}/fecha_extraccion=*/*.parquet',
         hive_partitioning = true, union_by_name = true)
+    # Frescura (`make frescura`): avisa si la fecha más reciente de una tabla tiene más de diez
+    # días. No detiene, porque la fuente se atrasa sola. Una fecha del futuro es un error de quien
+    # la escribió y no cuenta: taparía el atraso.
     tables:
       - name: contratos
+        config:
+          loaded_at_field: try_cast(ultima_actualizacion as timestamp)
+          freshness:
+            warn_after: {count: 10, period: day}
+            filter: try_cast(ultima_actualizacion as timestamp) <= current_timestamp
         description: >-
           Contratos electrónicos (jbjy-vk9h) de los departamentos del alcance, con la lista
           blanca de config/alcance.yml. La foto completa trae todos los años y los contratos sin
           fecha de firma; una prueba con ANIO, solo los firmados ese año.
+        # Lo que viene escrito debe convertir a su tipo (tests/generic/convierte.sql).
+        columns:
+          - name: nit_entidad
+            data_tests: [{convierte: {arguments: {tipo: nit}}}]
+          - name: fecha_de_firma
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_inicio_del_contrato
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_fin_del_contrato
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: ultima_actualizacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_inicio_liquidacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_fin_liquidacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: es_grupo
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: es_pyme
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: habilita_pago_adelantado
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: liquidaci_n
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: el_contrato_puede_ser_prorrogado
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: valor_del_contrato
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_de_pago_adelantado
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_facturado
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_pendiente_de_pago
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_pagado
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_pendiente_de_ejecucion
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: dias_adicionados
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: duraci_n_del_contrato
+            data_tests:
+              - convierte: {arguments: {tipo: duracion}}
+              - convierte: {arguments: {tipo: unidad_de_duracion}}
+
+      - name: procesos
+        config:
+          loaded_at_field: try_cast(fecha_de_ultima_publicaci as timestamp)
+          freshness:
+            warn_after: {count: 10, period: day}
+            filter: try_cast(fecha_de_ultima_publicaci as timestamp) <= current_timestamp
+        description: >-
+          Procesos de contratación (p6dx-8zbt) de los portafolios de esos contratos. Un portafolio
+          puede tener varios.
+        columns:
+          - name: nit_entidad
+            data_tests: [{convierte: {arguments: {tipo: nit}}}]
+          - name: fecha_de_publicacion_del
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_ultima_publicaci
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_recepcion_de
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_apertura_de_respuesta
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_apertura_efectiva
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_adjudicacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: adjudicado
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: precio_base
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_total_adjudicacion
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: duracion
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: unidad_de_duracion
+            data_tests: [{convierte: {arguments: {tipo: unidad_de_duracion}}}]
+          - name: proveedores_invitados
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: proveedores_con_invitacion
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: respuestas_al_procedimiento
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: proveedores_unicos_con
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: numero_de_lotes
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+
+      - name: adiciones
+        config:
+          loaded_at_field: try_cast(fecharegistro as timestamp)
+          freshness:
+            warn_after: {count: 10, period: day}
+            filter: try_cast(fecharegistro as timestamp) <= current_timestamp
+        description: >-
+          Eventos de modificación (cb9c-h8sn) de esos contratos, cada uno con su tipo.
+        columns:
+          - name: fecharegistro
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+
+      - name: modificaciones
+        config:
+          loaded_at_field: try_cast(fecha_version as timestamp)
+          freshness:
+            warn_after: {count: 10, period: day}
+            filter: try_cast(fecha_version as timestamp) <= current_timestamp
+        description: >-
+          Versiones de esos contratos (u8cx-r425): el estado de cada modificación y cómo queda el
+          contrato después de ella.
+        columns:
+          - name: fecha_de_aprobacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_creacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_carga
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_inicio_contrato
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_fin_contrato
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_version
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: valor_modificacion
+            data_tests: [{convierte: {arguments: {tipo: monto_grande}}}]
+          - name: dias_extendidos
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: version_anterior_del_contrato
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: numero_version
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+
+      - name: proveedores
+        config:
+          loaded_at_field: try_cast(fecha_creacion as timestamp)
+          freshness:
+            warn_after: {count: 10, period: day}
+            filter: try_cast(fecha_creacion as timestamp) <= current_timestamp
+        description: >-
+          Registro de proveedores (qmzu-gj57) de esos contratos. Se piden por su código, no por su NIT.
+        columns:
+          - name: fecha_creacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: espyme
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]

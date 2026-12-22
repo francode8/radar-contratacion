@@ -11,6 +11,11 @@ exclude_rules = ST06
 [sqlfluff:templater:jinja]
 # Da valores de mentira a ref() y source() para poder leer los modelos sin correr dbt.
 apply_dbt_builtins = True
+load_macros_from_path = macros
+
+[sqlfluff:templater:jinja:macros]
+# env_var es de dbt y tampoco existe aquí: da su valor por defecto.
+env_var = {% macro env_var(nombre, defecto) %}{{ defecto }}{% endmacro %}
 
 [sqlfluff:rules:capitalisation.keywords]
 capitalisation_policy = lower

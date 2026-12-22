@@ -1,0 +1,145 @@
+# Calidad de los datos
+
+> **Estado:** F4 · 22-dic-2026.
+> **Cifras:** la foto del 22-dic-2026, con los contratos del Atlántico de todos los años (193.681). Se vuelven a calcular con `make build` y `make calidad`.
+
+SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico), y trae errores. El radar no borra ningún registro en silencio: lo marca, lo cuenta y lo explica aquí. Una regla de calidad dice que un **dato** se debe revisar antes de usarlo. No dice nada malo del contrato, de la entidad ni del proveedor.
+
+## Qué se encontró
+
+`make calidad` imprime esta tabla. Sale de `dq_resultados`, que `make build` calcula en cada corrida.
+
+| Regla | Tabla | Problema | Tratamiento | Registros | De | % | Tope |
+|---|---|---|---|---:|---:|---:|---:|
+| E01 | contratos | Sin fecha de firma, en cualquier estado | Se excluye | 2.133 | 193.681 | 1,10 | 5 % |
+| N01 | contratos | Estado escrito con minúscula inicial | Se normaliza | 15.499 | 193.681 | 8,00 | — |
+| N02 | contratos | Su proveedor no está en el registro | Se cuenta | 2.943 | 193.681 | 1,52 | 10 % |
+| N03 | proveedores | Código repetido en el registro | Se excluye | 2 | 50.351 | 0,00 | 1 % |
+| N04 | procesos | Directo y con contrato, pero dice que no se adjudicó | Se cuenta | 91.672 | 126.088 | 72,70 | — |
+| N06 | modificaciones | Sin publicar, pero con fecha de aprobación | Se cuenta | 18.605 | 158.422 | 11,74 | — |
+| N07 | contratos | No se sabe de qué proceso salió | Se marca | 41 | 193.681 | 0,02 | 5 % |
+| N08 | adiciones | Sin su detalle en modificaciones | Se cuenta | 6.136 | 164.558 | 3,73 | 15 % |
+| N09 | modificaciones | Valor imposible: 10.000 billones de pesos o más | Se cuenta | 3 | 158.422 | 0,00 | 1 % |
+| N10 | contratos | Sin código UNSPSC | Queda nulo | 294 | 193.681 | 0,15 | 5 % |
+| N11 | contratos | Sin ciudad | Queda nulo | 17.090 | 193.681 | 8,82 | — |
+| N12 | adiciones | Sin tipo | Queda nulo | 32.567 | 164.558 | 19,79 | — |
+| N13 | proveedores | Sin departamento | Queda nulo | 11.992 | 50.349 | 23,82 | — |
+| Q01 | contratos | Termina antes de empezar | Se marca | 23 | 193.681 | 0,01 | 1 % |
+| Q02 | contratos | Valor cero o negativo | Se marca | 654 | 193.681 | 0,34 | 2 % |
+| Q03 | contratos | Sin fecha de firma en un estado que debería tenerla | Se marca | 0 | 193.681 | 0,00 | 1 % |
+| Q04 | contratos | Sin departamento o sin modalidad | Se marca | 23 | 193.681 | 0,01 | 1 % |
+| Q05 | contratos | Valor extremo: $100 mil millones o más, o sobre el percentil 99,9 | Se marca | 191 | 193.681 | 0,10 | 1 % |
+| Q06 | contratos | Proveedor sin un documento válido | Se marca | 238 | 193.681 | 0,12 | 1 % |
+
+**Tratamientos.**
+
+- **Se marca:** el registro queda, con una columna que dice que tiene el problema. Cada indicador decide si lo usa.
+- **Se cuenta:** el registro queda igual y solo se lleva la cuenta.
+- **Se normaliza:** queda con el valor corregido.
+- **Queda nulo:** la fuente escribe «No Definido» o algo parecido donde no hay dato. Ese texto no es un dato.
+- **Se excluye:** no pasa al paso siguiente. Son solo dos casos, y van abajo.
+
+**Tope.** Si una regla pasa su tope, `make build` se detiene. Un problema conocido no estorba, pero si de pronto afecta a muchos más registros, algo cambió en la fuente y no se debe publicar. Con menos de 1.000 registros el tope no se revisa. Una regla sin tope (—) es un problema que la fuente trae casi siempre.
+
+## Qué se excluye, y por qué
+
+| Regla | Qué queda por fuera | Registros | Por qué |
+|---|---|---:|---|
+| E01 | Los contratos sin fecha de firma, del mart mensual | 2.133 | El mart agrupa por mes de firma y no tienen mes. Todavía no se han firmado: 1.558 están en «Enviado Proveedor» y 575 en «En aprobación». Siguen en `stg_secop__contratos` |
+| N03 | Las repeticiones de un código en el registro de proveedores | 2 | Sin quitarlas, un contrato se contaría dos veces al unirlo con su proveedor. Queda el primer registro (la `fecha_creacion` más antigua) |
+
+La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la fuente son las del staging más las que quitó N03, y los contratos del staging son los del mart más los que quitó E01. Los modelos intermedios traen los mismos contratos del staging, uno por uno. Si sobra o falta uno solo, el build se detiene.
+
+## Las reglas, una por una
+
+### Contratos
+
+- **Q01 · Termina antes de empezar.** La fecha de fin es anterior a la de inicio. Su duración no se puede usar.
+- **Q02 · Valor cero o negativo.** Hoy todos son cero. En un comodato es correcto, porque es un préstamo sin precio (181 contratos). En los demás puede ser un dato que falta.
+- **Q03 · Sin firma en un estado que debería tenerla.** Mira los estados a los que solo se llega firmado: En ejecución, Modificado, Cerrado, Terminado, Cedido y Suspendido. Hoy da cero.
+- **Q04 · Sin departamento o sin modalidad.** Hoy a los 23 les falta la modalidad. En el mart salen como «No Definido».
+- **Q05 · Valor extremo.** Vale $100 mil millones o más (31 contratos), o más que el 99,9 % de los contratos: hoy, más de $20.000 millones. Puede ser correcto, como una obra grande. Se marca porque un solo contrato así mueve cualquier promedio.
+- **Q06 · Proveedor sin un documento válido.** El tipo o el número dicen «No Definido» (222 contratos), o el campo trae un nombre, un correo, una fecha o un código que no se puede leer (16). El documento queda nulo, para que ese texto no pase a las capas siguientes. Un número con signos de más, como «10,000,001», sí se lee. Las letras solo valen si el tipo no es cédula de ciudadanía ni NIT, como en un pasaporte.
+- **E01 · Sin fecha de firma, en cualquier estado.** Ver «Qué se excluye».
+- **N01 · Estado escrito con minúscula inicial.** La fuente mezcla «terminado» y «Suspendido» en la misma columna. En el staging todos van con mayúscula.
+- **N02 · Su proveedor no está en el registro.** El código del proveedor no aparece en Proveedores Registrados. Los contratos quedan, sin los datos de ese registro.
+- **N07 · No se sabe de qué proceso salió.** Un contrato se une al proceso de su portafolio que comparte su aviso (193.319). Si ninguno lo comparte y el portafolio tiene un solo proceso, a ese (321). Los otros 41 no se unen a ninguno. La columna `cruce` de `int_contratos__proceso` dice qué pasó con cada uno.
+- **N10 · Sin código UNSPSC.** Hoy la fuente dice `UNSPECIFIED` en los 294. Un código que no sea `V1.` y ocho dígitos también quedaría nulo y contaría aquí.
+- **N11 · Sin ciudad.** La ciudad es la de la entidad, no la del lugar donde se ejecuta el contrato.
+
+### Procesos
+
+- **N04 · Directo y con contrato, pero dice que no se adjudicó.** La contratación directa no pasa por una adjudicación, y casi toda dice que no. Por eso `adjudicado` solo sirve en los procesos competitivos.
+
+### Adiciones y modificaciones
+
+- **N06 · Sin publicar, pero con fecha de aprobación.** Más de la mitad están canceladas (10.041); el resto, rechazadas o en trámite, y 4 no dicen su estado. La fecha no basta para saber si una modificación vale: para reconstruir un contrato solo sirven las publicadas.
+- **N08 · Adición sin su detalle en modificaciones.** El detalle es la modificación con el mismo identificador y del mismo contrato. La tabla de modificaciones va atrasada en la fuente: 6.073 de los 6.136 casos son de 2026. Quedan, sin el detalle.
+- **N09 · Valor imposible.** Tres versiones de un mismo contrato dicen que vale unos 288.000 billones de pesos. Es un error al escribirlo. Quedan como vienen.
+- **N12 · Adición sin tipo.** No se sabe si cambió el valor, el plazo u otra cosa.
+
+### Proveedores
+
+- **N03 · Código repetido en el registro.** Ver «Qué se excluye».
+- **N13 · Sin departamento.** 9.697 de los 11.992 son personas naturales.
+
+No hay N05: era de una columna que ya no se baja.
+
+## Qué detiene el build y qué solo avisa
+
+Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` termina en error, no se construye lo que depende de ella y `make pipeline` no exporta nada. Tampoco se puede exportar aparte: `make export` exige que el último `make build` haya terminado bien. Una prueba **avisa** si el dato es raro pero no daña las cifras: el build sigue y dice cuántos son. Los avisos salen como `WARN` y conviene leerlos en cada corrida.
+
+| Detiene | Prueba |
+|---|---|
+| Una clave repetida o vacía | `unique` y `not_null` en la clave de cada tabla |
+| Un valor escrito que no convierte a su tipo: una fecha imposible o con zona horaria, un entero con decimales, una duración que no se entiende completa | `convierte`, en cada columna con tipo y en el NIT de la entidad |
+| Una adición o una modificación sin su contrato | `adiciones_con_contrato`, `modificaciones_con_contrato` |
+| Una tabla sin archivo en la fecha de la foto, o con uno más nuevo | `foto_de_una_sola_fecha` |
+| Un registro perdido sin que una regla lo cuente | `exclusiones_contadas` |
+| Un problema conocido que pasa su tope | `dq_resultados_bajo_su_tope` |
+| Un departamento fuera de la región o una modalidad sin clasificar, a punto de publicarse | `mart_departamento_de_la_region`, `mart_modalidad_conocida` |
+| Un mart que no suma lo mismo que el staging en cada mes, departamento y modalidad, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |
+
+| Avisa | Prueba |
+|---|---|
+| Una modalidad, un estado, un tipo de documento, una fase o un tipo de adición que el proyecto no conoce | `contratos_modalidad_conocida`, `contratos_estado_conocido`, `contratos_tipo_de_documento_conocido`, `procesos_modalidad_conocida`, `procesos_fase_conocida`, `adiciones_tipo_conocido`, `modificaciones_estado_conocido` |
+| Una clase UNSPSC sin nombre | `contratos_clase_con_nombre` |
+| Un contrato sin su proveedor en el registro o sin su proceso | `contratos_proveedor_registrado`, `contratos_con_proceso` |
+| Un valor cero o negativo, o una fecha fuera de rango (antes de 2015, o más de diez años después de la foto) | `contratos_valor_positivo`, `contratos_fechas_en_rango` |
+| Una tabla con más de diez días sin datos nuevos | `make frescura` |
+
+Hoy `make build` da cinco avisos: 2.943 contratos sin su proveedor en el registro (N02), 654 con valor cero (Q02), 41 sin proceso (N07), 10 con una fecha fuera de rango y 6 con una clase UNSPSC sin nombre.
+
+## Frescura de la fuente
+
+`make frescura` mira la fecha más reciente de cada tabla y avisa si tiene más de diez días. No detiene nada: la fuente se atrasa sola y repetir la descarga no lo arregla. `make pipeline` la corre después de bajar la foto. Hoy avisa solo por modificaciones, que va hasta el 9 de diciembre.
+
+## Seeds: las tablas que se mantienen a mano
+
+Un *seed* es un CSV pequeño que se versiona con el código (`transform/seeds/`) y que `make build` carga en la base.
+
+| Seed | Qué trae | Fuente | Cuándo se actualiza |
+|---|---|---|---|
+| `smmlv` | Salario mínimo por año, 2015–2026 | El decreto de cada año, con su enlace | Al salir el decreto del año siguiente |
+| `ipc` | Índice de precios por mes, enero de 2015 a noviembre de 2026 | DANE, serie de empalme (base diciembre de 2018 = 100) | Con cada boletín mensual |
+| `festivos` | Festivos de 2015 a 2027 | Ley 51 de 1983 y Ley 2578 de 2026 | Si cambia la ley o hacen falta más años |
+| `ley_garantias` | Periodos en que se restringe la contratación por elecciones | Ley 996 de 2005 y las fechas de cada elección | Al fijarse una elección |
+| `mapa_modalidades` | El grupo de cada modalidad | Propia | Si `make build` avisa de una modalidad nueva |
+| `mapa_fases` | La fase de cada proceso, en español | Propia | Si `make build` avisa de una fase nueva |
+| `reglas_calidad` | Estas reglas, con su tratamiento y su tope | Propia | Al cambiar una regla |
+| `unspsc` | Nombre de cada clase UNSPSC, su familia y su grupo | SECOP I ([`f789-7hwg`](https://www.datos.gov.co/d/f789-7hwg)), CC BY-SA 4.0 | Con `make unspsc`, si `make build` avisa de una clase nueva |
+
+`unspsc` trae 1.088 de las 1.091 clases que usan los contratos: SECOP I tampoco les pone nombre a las otras tres.
+
+Los enlaces a cada norma están en los propios CSV y en [`_seeds.yml`](../transform/seeds/_seeds.yml).
+
+## Límites conocidos
+
+- **Solo se detecta lo que tiene una regla.** Un valor equivocado pero posible, como un contrato de $50 millones escrito por $5 millones, pasa sin aviso.
+- **No se compara con los documentos.** El radar lee los datos abiertos, no el expediente. Para sacar una conclusión sobre un contrato hay que abrirlo en SECOP II.
+- **El mart mensual suma todo**, también los valores extremos y los ceros. Qué contratos entran en cada indicador se decide en la F7.
+- **Los montos se guardan con centavos.** En 29 contratos el pago adelantado trae más de dos decimales, y se redondea.
+- **Dos fechas no tienen zona horaria verificada:** `fecha_de_carga` en modificaciones y `fecha_creacion` en proveedores. Pueden correrse unas horas.
+- **Once documentos de once dígitos quedan como vienen** (17 contratos). Una cédula tiene máximo diez, así que sobra uno, pero no se sabe cuál. En otros 8 sí se supo: el último era su dígito de verificación, y se quitó. También quedan como vienen los 6 que empiezan por cero (12 contratos).
+- **Dos seeds dependen de una decisión judicial.** Hay un proceso de nulidad contra el decreto del salario mínimo de 2026 ([Consejo de Estado, 2026-00004](https://normograma.mintic.gov.co/mintic/compilacion/docs/decreto_0159_2026.htm)). Y la ley que creó el festivo del 9 de julio está [demandada ante la Corte Constitucional](https://www.lasillavacia.com/en-vivo/demanda-pide-a-la-corte-constitucional-tumbar-el-festivo-del-9-de-julio/) desde junio de 2026, según la prensa. Al 22 de diciembre de 2026 no encontré un fallo en ninguno de los dos. Si uno cae, se corrige la fila de 2026 de `smmlv` o se quita la de 2027 de `festivos`.
+- **El percentil de Q05 depende de la foto.** Si llegan contratos más grandes, un contrato marcado hoy puede no estarlo mañana.

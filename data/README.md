@@ -5,9 +5,10 @@ En `data/` solo se versiona este README. El hook `sin-archivos-de-datos` bloquea
 | Carpeta | Qué contiene | Quién la escribe |
 |---|---|---|
 | `raw/` | La foto de las cinco fuentes, en Parquet de solo texto: una carpeta por tabla y fecha de extracción (`raw/contratos/fecha_extraccion=AAAA-MM-DD/`), con `<tabla>.parquet` y su `_manifiesto.json` | `make extract` |
-| `warehouse/` | Base analítica `radar.duckdb` | dbt (`make build`) |
+| `warehouse/` | Base analítica `radar.duckdb`: tablas limpias, marts y `dq_resultados` | dbt (`make build`) |
 | `export/` | Parquet de los marts publicables para Power BI y, desde la F6, resultados de calidad | `make export` |
 | `prueba/` | Lo mismo que `raw/`, `warehouse/` y `export/`, para las corridas de un solo año | `make pipeline ANIO=2025` |
+| `ci/` | Una muestra inventada y su base, para correr dbt sin la foto real, como en el CI | `make build-sintetico` |
 | `exploracion/` | La muestra de la F1 (`muestra.duckdb`) y los resultados del perfilamiento | `make muestra` y `make perfil` |
 
 ## La foto y su manifiesto

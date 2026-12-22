@@ -1,0 +1,1089 @@
+clase,nombre_clase,familia,nombre_familia,grupo,nombre_grupo
+101015,Animales de granja,1010,Animales vivos,A,Material Vivo Animal y Vegetal
+101016,Pájaros y aves de corral,1010,Animales vivos,A,Material Vivo Animal y Vegetal
+101017,Peces,1010,Animales vivos,A,Material Vivo Animal y Vegetal
+101113,Tratamientos para los animales domésticos y accesorios y equipo,1011,Productos para animales domésticos,A,Material Vivo Animal y Vegetal
+101215,Pienso para ganado,1012,Comida de animales,A,Material Vivo Animal y Vegetal
+101216,Alimento para pájaros y aves de corral,1012,Comida de animales,A,Material Vivo Animal y Vegetal
+101217,Alimento para peces,1012,Comida de animales,A,Material Vivo Animal y Vegetal
+101218,Alimento para perros y gatos,1012,Comida de animales,A,Material Vivo Animal y Vegetal
+101221,Comida para animales variados,1012,Comida de animales,A,Material Vivo Animal y Vegetal
+101316,Recipientes para animales,1013,Recipientes y hábitat para animales,A,Material Vivo Animal y Vegetal
+101515,Semillas y plántulas vegetales,1015,"Semillas, bulbos, plántulas y esquejes",A,Material Vivo Animal y Vegetal
+101615,Árboles y arbustos,1016,Productos de floricultura y silvicultura,A,Material Vivo Animal y Vegetal
+101715,Abonos orgánicos y nutrientes para plantas,1017,Fertilizantes y nutrientes para plantas y herbicidas,A,Material Vivo Animal y Vegetal
+101717,Herbicidas,1017,Fertilizantes y nutrientes para plantas y herbicidas,A,Material Vivo Animal y Vegetal
+101915,Pesticidas o repelentes de plagas,1019,Productos para el control de plagas,A,Material Vivo Animal y Vegetal
+111015,Minerales,1110,"Minerales, minerales metálicos y metales",B,Materias Primas
+111016,Minerales metálicos,1110,"Minerales, minerales metálicos y metales",B,Materias Primas
+111017,Metales de Base,1110,"Minerales, minerales metálicos y metales",B,Materias Primas
+111115,Barro y Tierra,1111,Tierra y piedra,B,Materias Primas
+111116,Piedra,1111,Tierra y piedra,B,Materias Primas
+111117,Arena,1111,Tierra y piedra,B,Materias Primas
+111215,Savia,1112,Productos no comestibles de planta y silvicultura,B,Materias Primas
+111216,Madera,1112,Productos no comestibles de planta y silvicultura,B,Materias Primas
+111218,Fibras de plantas,1112,Productos no comestibles de planta y silvicultura,B,Materias Primas
+111220,Productos de madera diseñados,1112,Productos no comestibles de planta y silvicultura,B,Materias Primas
+111316,Otros productos de animales,1113,Productos animales no comestibles,B,Materias Primas
+111417,Desperdicios o restos de alimentos y tabaco,1114,Chatarra y materiales de desecho,B,Materias Primas
+111515,Fibras,1115,"Fibra, hilos e hilados",B,Materias Primas
+111517,Hilos,1115,"Fibra, hilos e hilados",B,Materias Primas
+111615,Tejidos de seda,1116,Tejidos y materiales de cuero,B,Materias Primas
+111617,Tejidos de algodón,1116,Tejidos y materiales de cuero,B,Materias Primas
+111621,Tejidos o telas especiales,1116,Tejidos y materiales de cuero,B,Materias Primas
+111916,Chatarra,1119,Desechos metálicos y chatarra,B,Materias Primas
+121419,No-metales y gases elementales y puros,1214,Elementos y gases,B,Materias Primas
+121420,Gases nobles,1214,Elementos y gases,B,Materias Primas
+121421,Gases naturales y gases mixtos,1214,Elementos y gases,B,Materias Primas
+121615,Indicadores y reactivos,1216,Aditivos,B,Materias Primas
+121616,Catalizadores,1216,Aditivos,B,Materias Primas
+121630,Mezclas para quitar barro,1216,Aditivos,B,Materias Primas
+121635,Sellador de pozo petrolífero,1216,Aditivos,B,Materias Primas
+121638,Limpiadores químicos,1216,Aditivos,B,Materias Primas
+121645,Aditivos de alimentos y fármacos,1216,Aditivos,B,Materias Primas
+121649,Agentes de impermeabilización,1216,Aditivos,B,Materias Primas
+121650,Agentes anti encogimiento,1216,Aditivos,B,Materias Primas
+121715,Tintes,1217,Colorantes,B,Materias Primas
+121716,Pigmentos,1217,Colorantes,B,Materias Primas
+121717,Compuestos de colores y dispersiones,1217,Colorantes,B,Materias Primas
+123520,Compuestos aromáticos y alifáticos,1235,Compuestos y mezclas,B,Materias Primas
+123521,Derivados orgánicos y compuestos sustituidos,1235,Compuestos y mezclas,B,Materias Primas
+123522,Productos bioquímicos,1235,Compuestos y mezclas,B,Materias Primas
+123523,Compuestos inorgánicos,1235,Compuestos y mezclas,B,Materias Primas
+131016,Caucho procesado y sintético,1310,Caucho y elastómeros,B,Materias Primas
+131019,Plásticos termoformados,1310,Caucho y elastómeros,B,Materias Primas
+131020,Plásticos termoplásticos,1310,Caucho y elastómeros,B,Materias Primas
+131110,Resinas,1311,Resinas y colofonias y otros materiales derivados de resina,B,Materias Primas
+131112,Películas,1311,Resinas y colofonias y otros materiales derivados de resina,B,Materias Primas
+131113,Espumas,1311,Resinas y colofonias y otros materiales derivados de resina,B,Materias Primas
+141015,Materias primas,1410,Materiales de papel,B,Materias Primas
+141115,Papel de imprenta y papel de escribir,1411,Productos de papel,B,Materias Primas
+141117,Productos de papel para uso personal,1411,Productos de papel,B,Materias Primas
+141118,Papeles de uso comercial,1411,Productos de papel,B,Materias Primas
+141215,Cartón y papel para embalaje,1412,Papel para uso industrial,B,Materias Primas
+141216,Papel de seda,1412,Papel para uso industrial,B,Materias Primas
+151015,Petróleo y Destilados,1510,Combustibles,B,Materias Primas
+151016,Combustibles sólidos o gelificados,1510,Combustibles,B,Materias Primas
+151115,Combustibles gaseosos,1511,Combustibles gaseosos y aditivos,B,Materias Primas
+151215,Preparados lubricantes,1512,"Lubricantes, aceites, grasas y anticorrosivos",B,Materias Primas
+151218,Anticorrosivos,1512,"Lubricantes, aceites, grasas y anticorrosivos",B,Materias Primas
+151219,Grasas,1512,"Lubricantes, aceites, grasas y anticorrosivos",B,Materias Primas
+201018,Sistemas mecanizados de soporte en tierra,2010,Maquinaria y equipo de minería y explotación de canteras,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201019,Sistemas secundarios de ruptura de roca,2010,Maquinaria y equipo de minería y explotación de canteras,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201020,Sistemas de exploración y desarrollo,2010,Maquinaria y equipo de minería y explotación de canteras,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201023,Vehículos de servicio de minería subterránea,2010,Maquinaria y equipo de minería y explotación de canteras,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201116,Maquinaria de perforación y explotación,2011,Equipo de perforación y explotación de pozos,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201214,Herramientas y equipo de terminación,2012,Equipo para perforación y exploración de petróleo y gas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201219,Equipo de medir y registro del pozo,2012,Equipo para perforación y exploración de petróleo y gas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201221,Equipo de Perforación,2012,Equipo para perforación y exploración de petróleo y gas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201415,Bombas de barrenas hacia abajo,2014,Equipo de producción y operación de petróleo y gas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201416,Bombas de exportación,2014,Equipo de producción y operación de petróleo y gas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+201429,Tanques y recipientes almacenadores,2014,Equipo de producción y operación de petróleo y gas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+211015,Maquinaria agrícola para preparación del suelo,2110,"Maquinaria y equipo para agricultura, silvicultura y paisajismo",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+211018,Aparatos dispersores o aspersores para agricultura,2110,"Maquinaria y equipo para agricultura, silvicultura y paisajismo",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+211019,Equipo para aves de corral y ganado,2110,"Maquinaria y equipo para agricultura, silvicultura y paisajismo",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+211020,"Maquinaria agrícola para limpieza, selección o clasificación",2110,"Maquinaria y equipo para agricultura, silvicultura y paisajismo",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+211021,Maquinaria y equipo para transformación agrícola,2110,"Maquinaria y equipo para agricultura, silvicultura y paisajismo",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+211024,Equipo para insectos,2110,"Maquinaria y equipo para agricultura, silvicultura y paisajismo",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+221015,Maquinaria para trabajo de desmonte,2210,Maquinaria y equipo pesado de construcción,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+221016,Equipo de pavimentación,2210,Maquinaria y equipo pesado de construcción,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231015,"Maquinaria para trabajar madera, piedra, cerámica y similares",2310,Maquinaria para el procesamiento de materias primas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231215,Maquinaria y accesorios para transformados textiles,2312,Maquinaria y accesorios de textiles y tejidos,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231216,"Maquinaria, equipo y accesorios para trabajo textil",2312,Maquinaria y accesorios de textiles y tejidos,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231516,"Maquinaria, equipo y suministros para la industria del cemento, cerámica y vidrio",2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231518,"Maquinaria, equipo y suministros de la industria farmacéutica",2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231520,Manejo del Web y maquinaria de control y equipo y suministros,2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231521,Maquinaria y equipo de separación,2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231522,Mesa y estantes para fabricación,2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231529,Maquinaria empacadora,2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231530,"Dispositivos y sistemas de guía, posicionamiento y sujeción",2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231531,Componentes y accesorios de maquinaria industrial,2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231535,Sistemas de pintura,2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231537,Equipo de aseguramiento o torque de precisión,2315,"Maquinaria, equipo y suministros de procesos industriales",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231616,Suministros de fundición,2316,"Máquinas, equipo y suministros para fundición",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231815,Maquinaria para la elaboración de alimentos,2318,Equipo industrial para alimentos y bebidas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231816,Maquinaria para corte de alimentos,2318,Equipo industrial para alimentos y bebidas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231817,Maquinaria para cocinar o ahumar alimentos,2318,Equipo industrial para alimentos y bebidas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+231818,Maquinaria industrial para elaboración de bebidas,2318,Equipo industrial para alimentos y bebidas,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232111,Maquinaria de procesamiento y fabricación electrónica,2321,"Maquinaria de fabricación electrónica, equipo y accesorios",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232320,Terminadoras de madera y accesorios,2323,Equipo y maquinaria de procesamiento de madera y aserrado,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232414,Máquinas rectificadoras de metales,2324,Maquinaria y accesorios para cortar metales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232415,Máquinas cortadoras de metales,2324,Maquinaria y accesorios para cortar metales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232416,Herramientas cortadoras de metales,2324,Maquinaria y accesorios para cortar metales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232425,Máquinas para el fresado de metales,2324,Maquinaria y accesorios para cortar metales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232426,Maquinas para el cortado de metales especializados o diversos,2324,Maquinaria y accesorios para cortar metales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232615,Máquinas para prototipos rápidos,2326,Maquinaria y accesorios para hacer prototipos rápidos,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232714,Máquinas soldadoras,2327,Maquinaria y accesorios y suministros para soldadura de todas las clases,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232715,Maquinaria de soldadura fuerte,2327,Maquinaria y accesorios y suministros para soldadura de todas las clases,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232717,"Accesorios para soldar, soldadura fuerte y soldadura débil",2327,Maquinaria y accesorios y suministros para soldadura de todas las clases,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+232718,"Suministros para soldar, soldadura fuerte y soldadura débil",2327,Maquinaria y accesorios y suministros para soldadura de todas las clases,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241015,Camiones industriales,2410,Maquinaria y equipo para manejo de materiales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241016,Equipo de izaje y accesorios,2410,Maquinaria y equipo para manejo de materiales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241019,Equipo para manejo de canecas,2410,Maquinaria y equipo para manejo de materiales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241020,Disposición en estantes y almacenamiento,2410,Maquinaria y equipo para manejo de materiales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241115,Bolsas,2411,Recipientes y almacenamiento,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241118,Tanques y cilindros y sus accesorios,2411,Recipientes y almacenamiento,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241120,Arcones y cestas,2411,Recipientes y almacenamiento,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241122,Latas y cubos,2411,Recipientes y almacenamiento,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241124,"Cofres, armarios y baúles de almacenaje",2411,Recipientes y almacenamiento,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241126,contenedores para líquidos,2411,Recipientes y almacenamiento,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241128,Contenedores de carga,2411,Recipientes y almacenamiento,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241215,"Cajas, bolsas y sacos para empaquetado",2412,Materiales de empaque,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241218,Latas para envasado,2412,Materiales de empaque,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241315,Refrigeradores industriales,2413,Refrigeración industrial,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241316,Congeladores industriales,2413,Refrigeración industrial,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+241415,Suministros para seguridad y protección,2414,Suministros de embalaje,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251015,Vehículos de pasajeros,2510,Vehículos de motor,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251016,Vehículos de transporte de productos y materiales,2510,Vehículos de motor,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251017,Vehículos de protección y salvamento,2510,Vehículos de motor,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251018,Bicicletas de motor,2510,Vehículos de motor,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251019,Vehículos especializados o de recreo,2510,Vehículos de motor,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251020,Vehículos de guerra,2510,Vehículos de motor,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251115,Embarcaciones marítimas comerciales,2511,Transporte marítimo,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251116,Embarcaciones de seguridad y salvamento,2511,Transporte marítimo,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251117,Embarcaciones militares,2511,Transporte marítimo,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251118,Embarcaciones de recreo,2511,Transporte marítimo,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251119,Sistemas y premontajes de embarcaciones marítimas,2511,Transporte marítimo,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251316,Aeronave de alas giratorias civil y comercial,2513,Aeronaves,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251317,Aeronave de ala fija militar,2513,Aeronaves,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251715,Limpiaparabrisas,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251720,Componentes de sistema de suspensión,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251724,Depósitos y sistemas de combustible,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251725,Neumáticos y cámaras de neumáticos,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251726,Acabados y revestimientos exterior para vehículos,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251727,Sistemas de control medioambiental,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251728,Sistemas y componentes hidráulicos,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251729,Iluminación exterior para vehículos,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251731,Sistemas y componentes de localización y navegación,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251733,Sistemas de control principal,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251737,Controles de emisión y de escape,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251738,Sistemas de tren de transmisión,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251739,Componentes eléctricos,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251740,Sistema de refrigerar de motor,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251742,Sistema de dirección,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251744,Sistemas del interior de vehículos,2517,Componentes y sistemas de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251915,Sistemas y equipo de apoyo para transporte aéreo,2519,Equipo para servicios de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251917,Equipo para el mantenimiento de vehículo,2519,Equipo para servicios de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+251918,Equipo de medición y prueba de vehículos,2519,Equipo para servicios de transporte,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+252017,Sistemas relacionados con las comunicaciones de vuelo,2520,Sistemas y componentes y equipos aeroespaciales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+252020,Sistemas de energía de avión,2520,Sistemas y componentes y equipos aeroespaciales,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261013,Motores no eléctricos,2610,Fuentes de energía,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261015,Motores,2610,Fuentes de energía,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261017,Accesorios y componentes de motor,2610,Fuentes de energía,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261115,Transmisión de energía cinética,2611,Baterías y generadores y transmisión de energía cinética,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261116,Generadores de potencia,2611,Baterías y generadores y transmisión de energía cinética,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261117,"Baterías, pilas y accesorios",2611,Baterías y generadores y transmisión de energía cinética,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261118,Componentes de la transmisión,2611,Baterías y generadores y transmisión de energía cinética,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261215,Alambre eléctrico,2612,"Alambres, cables y arneses",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261216,Cables eléctricos y accesorios,2612,"Alambres, cables y arneses",C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261315,Centrales eléctricas,2613,Generación de energía,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261316,Equipo de cribado o estructuras de tubo de escape,2613,Generación de energía,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261317,Equipo de detección o vigilancia de producción de energía,2613,Generación de energía,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261318,Equipo de control de producción de energía,2613,Generación de energía,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261417,Equipo para dosimetría,2614,Maquinaria y equipo para energía atómica o nuclear,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+261423,Equipos protectores contra la radiación,2614,Maquinaria y equipo para energía atómica o nuclear,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271115,Herramientas de corte y engarzado y punzones,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271116,Herramientas de perfilar,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271117,Llaves inglesas y guías,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271118,Herramientas de medida y bocetaje,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271119,Herramientas gruesas y de acabado,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271120,"Herramientas manuales de jardinería, agricultura y forestación",2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271122,Herramientas de albañilería y concreto,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271127,Herramientas mecánicas,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271128,Conexiones de herramientas y accesorios,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271132,Juegos de herramientas,2711,Herramientas de mano,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+271315,Herramientas neumáticas,2713,Maquinaria y equipo neumático,C,"Maquinaria, Herramientas, Equipo Industrial y Vehículos"
+301015,Ángulos,3010,Componentes estructurales y formas básicas,D,Componentes y Suministros
+301022,Plancha,3010,Componentes estructurales y formas básicas,D,Componentes y Suministros
+301024,Varillas,3010,Componentes estructurales y formas básicas,D,Componentes y Suministros
+301029,Pilares,3010,Componentes estructurales y formas básicas,D,Componentes y Suministros
+301032,Enrejado,3010,Componentes estructurales y formas básicas,D,Componentes y Suministros
+301036,Productos estructurales,3010,Componentes estructurales y formas básicas,D,Componentes y Suministros
+301038,Fibras y filamentos mecánicos,3010,Componentes estructurales y formas básicas,D,Componentes y Suministros
+301115,Concreto y morteros,3011,"Hormigón, cemento y yeso",D,Componentes y Suministros
+301116,Cemento y cal,3011,"Hormigón, cemento y yeso",D,Componentes y Suministros
+301119,Elementos para reforzar concreto,3011,"Hormigón, cemento y yeso",D,Componentes y Suministros
+301215,Derivados bituminosos,3012,Carreteras y paisaje,D,Componentes y Suministros
+301216,Asfaltos,3012,Carreteras y paisaje,D,Componentes y Suministros
+301315,Bloques,3013,Productos de construcción estructurales,D,Componentes y Suministros
+301316,Ladrillos,3013,Productos de construcción estructurales,D,Componentes y Suministros
+301515,Material para tejados y techos,3015,Materiales para acabado de exteriores,D,Componentes y Suministros
+301517,Canalones de tejado y accesorios,3015,Materiales para acabado de exteriores,D,Componentes y Suministros
+301518,Materiales para revestimiento de paredes y exterior,3015,Materiales para acabado de exteriores,D,Componentes y Suministros
+301519,Materiales y productos para acabados,3015,Materiales para acabado de exteriores,D,Componentes y Suministros
+301520,Cercado,3015,Materiales para acabado de exteriores,D,Componentes y Suministros
+301615,Materiales para acabados de paredes,3016,Materiales de acabado de interiores,D,Componentes y Suministros
+301617,Suelos,3016,Materiales de acabado de interiores,D,Componentes y Suministros
+301621,Laminados interiores,3016,Materiales de acabado de interiores,D,Componentes y Suministros
+301623,Accesorios para gabinetes,3016,Materiales de acabado de interiores,D,Componentes y Suministros
+301624,Muros divisorios,3016,Materiales de acabado de interiores,D,Componentes y Suministros
+301715,Puertas,3017,Puertas y ventanas y vidrio,D,Componentes y Suministros
+301717,Productos de cristal,3017,Puertas y ventanas y vidrio,D,Componentes y Suministros
+301815,Porcelana sanitaria,3018,Instalaciones de plomería,D,Componentes y Suministros
+301816,Instalaciones residenciales no sanitarias,3018,Instalaciones de plomería,D,Componentes y Suministros
+301915,Escaleras y andamios,3019,Equipo de apoyo para Construcción y Mantenimiento,D,Componentes y Suministros
+301916,Escaleras y accesorios de andamiaje,3019,Equipo de apoyo para Construcción y Mantenimiento,D,Componentes y Suministros
+301918,Equipos y materiales para construcciones temporales y apoyo al mantenimiento,3019,Equipo de apoyo para Construcción y Mantenimiento,D,Componentes y Suministros
+302415,Componentes de consolidación de estructuras portátiles,3024,Componentes de construcción de estructura portátil,D,Componentes y Suministros
+302416,"Componentes estructurales de tribunas, gradas y escalera",3024,Componentes de construcción de estructura portátil,D,Componentes y Suministros
+302622,Barras de cobre,3026,Materiales estructurales,D,Componentes y Suministros
+302637,Barras de aleación de acero,3026,Materiales estructurales,D,Componentes y Suministros
+302643,Láminas de acero especial,3026,Materiales estructurales,D,Componentes y Suministros
+311518,Alambre mecánico,3115,"Cuerda, cadena, cable, alambre y correa",D,Componentes y Suministros
+311615,Tornillos,3116,Ferretería,D,Componentes y Suministros
+311618,Arandelas,3116,Ferretería,D,Componentes y Suministros
+311620,Clavos,3116,Ferretería,D,Componentes y Suministros
+311621,Anclas,3116,Ferretería,D,Componentes y Suministros
+311624,Fijadores varios,3116,Ferretería,D,Componentes y Suministros
+311628,Ferretería en general,3116,Ferretería,D,Componentes y Suministros
+311715,Rodamientos,3117,"Rodamientos, cojinetes ruedas y engranajes",D,Componentes y Suministros
+311716,Cojinetes,3117,"Rodamientos, cojinetes ruedas y engranajes",D,Componentes y Suministros
+311817,Embalajes y empaquetaduras,3118,"Empaques, glándulas, fundas y cubiertas",D,Componentes y Suministros
+311915,Abrasivos y medios de abrasivo,3119,Materiales de afilado pulido y alisado,D,Componentes y Suministros
+312015,Cinta adhesiva,3120,Adhesivos y selladores,D,Componentes y Suministros
+312016,Otros adhesivos y selladores,3120,Adhesivos y selladores,D,Componentes y Suministros
+312115,Pinturas y tapa poros,3121,Pinturas y bases y acabados,D,Componentes y Suministros
+312116,Aditivos para pinturas,3121,Pinturas y bases y acabados,D,Componentes y Suministros
+312118,Disolventes y diluyentes para pinturas,3121,Pinturas y bases y acabados,D,Componentes y Suministros
+312119,Aplicadores de pintura y accesorios para pintar,3121,Pinturas y bases y acabados,D,Componentes y Suministros
+312415,Lentes y prismas,3124,Óptica industrial,D,Componentes y Suministros
+312421,Accesorios de dispositivos ópticos,3124,Óptica industrial,D,Componentes y Suministros
+312617,Cerramientos o alojamientos insonorizantes,3126,"Cubiertas, cajas y envolturas",D,Componentes y Suministros
+312815,Componentes estampados,3128,Componentes de placa y estampados,D,Componentes y Suministros
+313311,Conjuntos estructurales con acabado ligado,3133,Ensambles estructurales fabricados,D,Componentes y Suministros
+313617,Conjuntos de placas remachadas,3136,Ensambles de placa fabricados,D,Componentes y Suministros
+321015,Conjuntos de circuitos y componentes de radiofrecuencia (RF),3210,"Circuitos impresos, circuitos integrados y micro ensamblajes",D,Componentes y Suministros
+321016,Circuitos integrados,3210,"Circuitos impresos, circuitos integrados y micro ensamblajes",D,Componentes y Suministros
+321115,Diodos,3211,Dispositivo semiconductor discreto,D,Componentes y Suministros
+321117,Aparatos semiconductores,3211,Dispositivo semiconductor discreto,D,Componentes y Suministros
+321310,"Accesorios, materias primas y piezas de componentes electrónicos",3213,Piezas de componentes y hardware electrónicos y accesorios,D,Componentes y Suministros
+321515,Dispositivos de control de indicación y de señalización,3215,Dispositivos y componentes y accesorios de control de automatización,D,Componentes y Suministros
+321517,Controladores lógicos programables,3215,Dispositivos y componentes y accesorios de control de automatización,D,Componentes y Suministros
+321518,Dispositivos de control de seguridad,3215,Dispositivos y componentes y accesorios de control de automatización,D,Componentes y Suministros
+391016,Lámparas y bombillas,3910,Lámparas y bombillas y componentes para lámparas,D,Componentes y Suministros
+391019,Balastos de lámparas y transformadores de lámparas,3910,Lámparas y bombillas y componentes para lámparas,D,Componentes y Suministros
+391115,Iluminación de interiores y artefactos,3911,"Iluminación, artefactos y accesorios",D,Componentes y Suministros
+391116,Iluminación exterior y artefactos,3911,"Iluminación, artefactos y accesorios",D,Componentes y Suministros
+391117,Alumbrado de emergencia,3911,"Iluminación, artefactos y accesorios",D,Componentes y Suministros
+391118,Accesorios de iluminación,3911,"Iluminación, artefactos y accesorios",D,Componentes y Suministros
+391123,Iluminación y accesorios de escenarios y estudios,3911,"Iluminación, artefactos y accesorios",D,Componentes y Suministros
+391210,Equipamiento para distribución y conversión de alimentación,3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391211,Centros de control y distribución y accesorios,3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391213,"Cuadros, registros y menaje para electricidad",3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391214,"Lengüetas de conexión, conectadores y terminales",3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391215,"Conmutadores, controles y relés y accesorios",3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391216,Dispositivos y accesorios para la protección de circuitos,3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391217,Ferretería eléctrica y suministros,3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391219,Dispositivos y accesorios de seguridad eléctrica,3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391220,Unidades eléctricas de velocidades variables,3912,"Equipos, suministros y componentes eléctricos",D,Componentes y Suministros
+391317,"Conductos eléctricos, electroductos y cables aéreos",3913,Dispositivos y accesorios y suministros de manejo de cable eléctrico,D,Componentes y Suministros
+401015,Ventilación,4010,"Calefacción, ventilación y circulación del aire",D,Componentes y Suministros
+401016,Circulación del aire y piezas y accesorios,4010,"Calefacción, ventilación y circulación del aire",D,Componentes y Suministros
+401017,Enfriamiento,4010,"Calefacción, ventilación y circulación del aire",D,Componentes y Suministros
+401018,Equipo de calefacción y piezas y accesorios,4010,"Calefacción, ventilación y circulación del aire",D,Componentes y Suministros
+401019,Control de humedad,4010,"Calefacción, ventilación y circulación del aire",D,Componentes y Suministros
+401416,Válvulas,4014,Distribución de fluidos y gas,D,Componentes y Suministros
+401417,Material de ferretería y accesorios,4014,Distribución de fluidos y gas,D,Componentes y Suministros
+401420,Mangueras,4014,Distribución de fluidos y gas,D,Componentes y Suministros
+401422,Reguladores de gas y fluido,4014,Distribución de fluidos y gas,D,Componentes y Suministros
+401425,Interceptores y coladores,4014,Distribución de fluidos y gas,D,Componentes y Suministros
+401515,Bombas,4015,Bombas y compresores industriales,D,Componentes y Suministros
+401516,Compresores,4015,Bombas y compresores industriales,D,Componentes y Suministros
+401517,Piezas y accesorios de bomba,4015,Bombas y compresores industriales,D,Componentes y Suministros
+401615,Filtros,4016,Filtrado y purificación industrial,D,Componentes y Suministros
+401616,Purificación,4016,Filtrado y purificación industrial,D,Componentes y Suministros
+401618,Medios de filtrado,4016,Filtrado y purificación industrial,D,Componentes y Suministros
+401715,Tubos y tuberías comerciales,4017,Instalaciones de tubos y entubamientos,D,Componentes y Suministros
+401717,Adaptadores de tubos,4017,Instalaciones de tubos y entubamientos,D,Componentes y Suministros
+401725,Conectores de tubos,4017,Instalaciones de tubos y entubamientos,D,Componentes y Suministros
+401726,Acoples de tubos,4017,Instalaciones de tubos y entubamientos,D,Componentes y Suministros
+401728,Codos de tubos,4017,Instalaciones de tubos y entubamientos,D,Componentes y Suministros
+401729,Uniones de extensión de tubos,4017,Instalaciones de tubos y entubamientos,D,Componentes y Suministros
+401749,Uniones para tubos,4017,Instalaciones de tubos y entubamientos,D,Componentes y Suministros
+401830,Tuberías de caucho y plástico,4018,Instalaciones de tubos y tuberías,D,Componentes y Suministros
+411015,"Equipo y suministros para la mezcla, la dispersión y la homogeneización en laboratorio",4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411018,Equipo de física de electrones y de estado sólido para laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411026,Equipo y accesorios para laboratorio animal,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411030,Equipo de enfriamiento para laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411032,Equipo de lavado de laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411033,Equipo de mecánica de fluidos,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411035,Recintos cerrados de laboratorio y accesorios,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411038,Equipo y suministros para la mezcla y la agitación por sacudida o varillas en laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411039,Centrifugadoras de laboratorio y accesorios,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411040,Equipo de toma de muestras,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411041,"Contenedores de recogida y transporte de especímenes, y suministros",4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411042,Equipo y suministros de purificación de agua para laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411043,Equipo de fermentación,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411045,Estufas de laboratorio y accesorios,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411048,"Equipo y suministros de laboratorio para el vertido, la destilación, la evaporación y la extracción",4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411049,Equipo y suministros de filtrado para laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411050,Equipo y suministros de tamizado y cribado para laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411051,Bombas y conductos de laboratorio,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411058,Productos de transcripción y traducción in vitro,4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411062,"Medios, kits y equipo de propagación y transformación de microorganismos",4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411063,Productos de reacción en cadena de la polimerasa (PCR) y reacción en cadena de transcriptasa inversa de la polimerasa (RT PCR),4110,Equipo de laboratorio y científico,D,Componentes y Suministros
+411115,Instrumentos de medición del peso,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411116,"Instrumentos de medida de longitud, espesor o distancia",4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411117,Instrumentos y accesorios de visión y observación,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411118,Equipo de examen no destructivo,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411119,Instrumentos indicadores y de registro,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411121,Transductores,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411122,Instrumentos de medida de temperatura y calor,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411123,Instrumentos de medición de la humedad,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411125,Instrumentos de medición y observación del caudal de fluidos,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411128,Equipo e instrumentos relacionados con el transporte,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411130,Instrumentos de suministros evaluación química,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411131,Analizadores y monitores de gas,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411133,"Analizadores de líquidos, sólidos y elementos",4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411136,Equipo de medición y comprobación eléctrica,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411137,Instrumentos de medición y comprobación de comunicación electrónica,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411138,"Instrumentos geofísicos, geotécnicos e hidrológicos",4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411139,Equipo para medición de suelos,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411142,Instrumentos de agrimensión,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411143,Instrumentos hidrológicos,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411144,Instrumentos meteorológicos,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411153,Equipo de generación y medición de luz y ondas,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411154,Equipo espectroscópico,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411155,Equipo de generación y medición de sonido,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411156,Instrumentos y accesorios de medición electroquímica,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411157,Instrumentos y accesorios de medición cromatográfica,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411158,"Analizadores, accesorios y suministros clínicos y diagnósticos",4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411160,Reactivos de analizadores clínicos y diagnósticos,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411161,"Kits de ensayos manuales, controles de calidad, calibradores y normativas",4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411162,Suministros y equipo para lugares de tratamiento de pacientes,4111,"Instrumentos de medida, observación y ensayo",D,Componentes y Suministros
+411215,Equipo y suministros de pipetas y manipulación de líquidos,4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+411218,Artículos de vidrio o plástico y suministros generales de laboratorio,4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+411220,Jeringuillas de laboratorio o de muestreo,4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+411222,Crisoles,4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+411224,Instrumentos de laboratorio,4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+411226,Portaobjetos de laboratorio y suministros,4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+411227,Cintas y etiquetas de laboratorio,4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+411228,"Estantes, soportes y bandejas de laboratorio",4112,Suministros y accesorios de laboratorio,D,Componentes y Suministros
+421215,Equipo veterinario,4212,Equipos y suministros veterinarios,E,Productos de Uso Final
+421216,Productos veterinarios,4212,Equipos y suministros veterinarios,E,Productos de Uso Final
+421316,Vestuario para el personal sanitario y artículos relacionados,4213,Telas y vestidos médicos,E,Productos de Uso Final
+421317,Prendas textiles quirúrgicas,4213,Telas y vestidos médicos,E,Productos de Uso Final
+421321,Ropa blanca del hospital,4213,Telas y vestidos médicos,E,Productos de Uso Final
+421322,Guantes y accesorios médicos,4213,Telas y vestidos médicos,E,Productos de Uso Final
+421415,Bolas de algodón y copitos aplicadores,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421424,Productos médicos de vacío o de succión,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421425,Agujas de inyección y aspiración y accesorios,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421426,Jeringas y accesorios,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421427,Suministros urológicos,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421429,Corrección de la visión o gafas cosméticas y productos relacionados,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421435,Productos y accesorios de otorrinolaringología,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421440,Partes y accesorios para dispositivos auditivos externos,4214,"Suministros, productos de tratamiento y cuidado del enfermo",E,Productos de Uso Final
+421515,Suministros y equipos de odontología cosmética,4215,Equipos y suministros dentales,E,Productos de Uso Final
+421516,Instrumentos y dispositivos dentales y de subespecialidad,4215,Equipos y suministros dentales,E,Productos de Uso Final
+421519,Equipo y suministros para higiene dental y cuidado preventivo,4215,Equipos y suministros dentales,E,Productos de Uso Final
+421520,Equipo y suministros para hacer imágenes dentales,4215,Equipos y suministros dentales,E,Productos de Uso Final
+421522,Equipo y suministros dentales de laboratorio y de esterilización,4215,Equipos y suministros dentales,E,Productos de Uso Final
+421524,Materiales dentales,4215,Equipos y suministros dentales,E,Productos de Uso Final
+421525,Suministros dentales generales,4215,Equipos y suministros dentales,E,Productos de Uso Final
+421716,"Productos de sacar, inmovilizar y trasladar de servicios médicos de urgencia",4217,Productos para los servicios médicos de urgencias y campo,E,Productos de Uso Final
+421719,Cajas o bolsas de almacenaje para servicios médicos de urgencia,4217,Productos para los servicios médicos de urgencias y campo,E,Productos de Uso Final
+421720,Kits para los servicios médicos de urgencias y campo,4217,Productos para los servicios médicos de urgencias y campo,E,Productos de Uso Final
+421721,Productos de resucitación de servicios médicos de emergencia,4217,Productos para los servicios médicos de urgencias y campo,E,Productos de Uso Final
+421722,Suministros de servicios médicos de emergencia,4217,Productos para los servicios médicos de urgencias y campo,E,Productos de Uso Final
+421815,Evaluación diagnóstica y productos de examen de uso general,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421819,Unidades de control de cuidado intenso y productos relacionados,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421821,Estetoscopio y productos relacionados,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421822,Termómetros médicos y accesorios,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421823,Productos del examen neurológico,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421824,Productos para probar el oír,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421830,Productos de examen diagnóstico oftálmico,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421832,Equipo y suministros de alergología,4218,Productos de examen y control del paciente,E,Productos de Uso Final
+421915,Manejo de materiales de facilidad médica y equipo de distribución,4219,Productos de centro médico,E,Productos de Uso Final
+421918,Camas de paciente y accesorios,4219,Productos de centro médico,E,Productos de Uso Final
+421919,Armarios clínicos,4219,Productos de centro médico,E,Productos de Uso Final
+421922,Productos para transporte de paciente,4219,Productos de centro médico,E,Productos de Uso Final
+421926,Dispositivos de dosificación y medición de medicamentos y suministros,4219,Productos de centro médico,E,Productos de Uso Final
+422015,Sistemas de tomografía informatizada (TAC o CT) médica y productos relacionados,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422016,Productos de resonancia magnética (MRI) médica,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422017,Productos de hacer imágenes de ultrasonido médico y de doppler y de eco,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422018,Productos radiográficos de diagnóstico médico,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422019,Fuentes de iluminación y equipo de visión de película radiográfica médica,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422034,Productos para hacer imágenes vasculares y para cardiología intervencionista y laboratorios de cateterización cardiaca,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422035,Marcapasos cardiacos o productos relacionados,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422036,Productos de archivar y información de toma de imágenes radiológicos médicos,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422039,Productos para controlar o detectar radiación médica,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422040,Productos de protección y resguardo radiológico médico,4220,Productos de hacer imágenes diagnósticas médicas y de medicina nuclear,E,Productos de Uso Final
+422115,Ayuda de ambulación y traslado y posicionar para personas físicamente discapacitadas,4221,Ayuda para personas con desafíos físicos para vivir independiente,E,Productos de Uso Final
+422117,Ayudas de comunicación para personas físicamente discapacitadas,4221,Ayuda para personas con desafíos físicos para vivir independiente,E,Productos de Uso Final
+422120,Cuidado de la casa y ayuda para el cuidado de la casa para personas físicamente discapacitadas,4221,Ayuda para personas con desafíos físicos para vivir independiente,E,Productos de Uso Final
+422121,Aparatos de tiempo libre y recreo para personas físicamente discapacitadas,4221,Ayuda para personas con desafíos físicos para vivir independiente,E,Productos de Uso Final
+422215,Accesorios y catéteres y cánulas intravenosas y arteriales,4222,Productos para administración intravenosa y arterial,E,Productos de Uso Final
+422219,Productos de regulación y medida del flujo intravenoso o arterial,4222,Productos para administración intravenosa y arterial,E,Productos de Uso Final
+422220,"Bombas de infusión intravenosa, así como sus analizadores, sensores y accesorios",4222,Productos para administración intravenosa y arterial,E,Productos de Uso Final
+422222,Sistemas de inyectar y retirar intravenosos sin aguja,4222,Productos para administración intravenosa y arterial,E,Productos de Uso Final
+422415,Suministros de vaciado de escayola y tablillas,4224,Productos medicinales de deportes y ortopédicos y prótesis,E,Productos de Uso Final
+422417,Productos blandos ortopédicos para la extremidad inferior,4224,Productos medicinales de deportes y ortopédicos y prótesis,E,Productos de Uso Final
+422420,"Dispositivos, accesorios y suministros protésicos",4224,Productos medicinales de deportes y ortopédicos y prótesis,E,Productos de Uso Final
+422423,Equipo y suministros ortopédicos,4224,Productos medicinales de deportes y ortopédicos y prótesis,E,Productos de Uso Final
+422516,Equipo y dispositivos de ejercicio de rehabilitación,4225,Productos de rehabilitación y terapia ocupacional y física,E,Productos de Uso Final
+422616,Suministros y equipo de autopsia,4226,Equipo y suministros post mortem y funerarios,E,Productos de Uso Final
+422617,Muebles de autopsia,4226,Equipo y suministros post mortem y funerarios,E,Productos de Uso Final
+422618,Equipo y suministros de transporte y almacenaje del cadáver,4226,Equipo y suministros post mortem y funerarios,E,Productos de Uso Final
+422619,Equipo y suministros forenses clínicos,4226,Equipo y suministros post mortem y funerarios,E,Productos de Uso Final
+422621,Equipo y suministros funerarios,4226,Equipo y suministros post mortem y funerarios,E,Productos de Uso Final
+422715,Productos para el control respiratorio,4227,"Productos de resucitación, anestesia y respiratorio",E,Productos de Uso Final
+422716,Productos de comprobación y tratamiento de las funciones pulmonares,4227,"Productos de resucitación, anestesia y respiratorio",E,Productos de Uso Final
+422717,Sistemas y dispositivos de terapia de entrega de oxígeno,4227,"Productos de resucitación, anestesia y respiratorio",E,Productos de Uso Final
+422720,Suministros de intubación,4227,"Productos de resucitación, anestesia y respiratorio",E,Productos de Uso Final
+422722,Ventiladores y accesorios de presión mecánica positiva,4227,"Productos de resucitación, anestesia y respiratorio",E,Productos de Uso Final
+422815,Equipo y accesorios de esterilizadores y de autoclave,4228,Productos para la esterilización médica,E,Productos de Uso Final
+422816,Soluciones de desinfectantes y esterilización en frío,4228,Productos para la esterilización médica,E,Productos de Uso Final
+422916,Instrumentos quirúrgicos de cortar y lazos y productos relacionados,4229,Productos quirúrgicos,E,Productos de Uso Final
+422925,Martillos y malletes y impactadores y prensas quirúrgicos y productos relacionados,4229,Productos quirúrgicos,E,Productos de Uso Final
+422926,Dilatadores y sondas y ranuras quirúrgicas y productos relacionados,4229,Productos quirúrgicos,E,Productos de Uso Final
+422934,Manipuladores y posicionadores quirúrgicos de implante y productos relacionados,4229,Productos quirúrgicos,E,Productos de Uso Final
+422936,Bougies quirúrgicos y sondas y obturadores y productos relacionados,4229,Productos quirúrgicos,E,Productos de Uso Final
+422945,Instrumentos de especialidad oftálmica y productos relacionados,4229,Productos quirúrgicos,E,Productos de Uso Final
+422951,Equipo quirúrgico y accesorios y productos relacionados,4229,Productos quirúrgicos,E,Productos de Uso Final
+422954,Suministros quirúrgicos auxiliares,4229,Productos quirúrgicos,E,Productos de Uso Final
+423015,Ayudas para formación médica,4230,Suministros para formación y estudios de medicina,E,Productos de Uso Final
+423115,Vendas y vendajes y productos relacionados,4231,Productos para el cuidado de heridas,E,Productos de Uso Final
+423124,Productos para la curación de heridas,4231,Productos para el cuidado de heridas,E,Productos de Uso Final
+423126,Productos de terapia de presión negativa para heridas,4231,Productos para el cuidado de heridas,E,Productos de Uso Final
+423215,Implantes de trauma ortopédico,4232,Implantes ortopédicos quirúrgicos,E,Productos de Uso Final
+423218,Implantes de rodilla,4232,Implantes ortopédicos quirúrgicos,E,Productos de Uso Final
+423220,Implantes ortopédicos de articulaciones distales,4232,Implantes ortopédicos quirúrgicos,E,Productos de Uso Final
+431915,Dispositivos de comunicación personal,4319,Dispositivos de comunicaciones y accesorios,E,Productos de Uso Final
+431916,Partes o accesorios de dispositivos de comunicación personal,4319,Dispositivos de comunicaciones y accesorios,E,Productos de Uso Final
+432014,Tarjetas del sistema,4320,"Componentes para tecnología de la información, difusión o telecomunicaciones",E,Productos de Uso Final
+432016,Componentes del chasis,4320,"Componentes para tecnología de la información, difusión o telecomunicaciones",E,Productos de Uso Final
+432018,Dispositivos de almacenamiento,4320,"Componentes para tecnología de la información, difusión o telecomunicaciones",E,Productos de Uso Final
+432020,Dispositivos de almacenamiento extraíbles,4320,"Componentes para tecnología de la información, difusión o telecomunicaciones",E,Productos de Uso Final
+432022,Subconjuntos para dispositivos electrónicos,4320,"Componentes para tecnología de la información, difusión o telecomunicaciones",E,Productos de Uso Final
+432115,Computadores,4321,Equipo informático y accesorios,E,Productos de Uso Final
+432116,Accesorios de computador,4321,Equipo informático y accesorios,E,Productos de Uso Final
+432117,Dispositivos informáticos de entrada de datos,4321,Equipo informático y accesorios,E,Productos de Uso Final
+432118,Accesorios de dispositivos de entrada de datos de computador,4321,Equipo informático y accesorios,E,Productos de Uso Final
+432119,Monitores y pantallas de computador,4321,Equipo informático y accesorios,E,Productos de Uso Final
+432121,Impresoras de computador,4321,Equipo informático y accesorios,E,Productos de Uso Final
+432122,Sistemas de manejo de almacenamiento de datos de computador,4321,Equipo informático y accesorios,E,Productos de Uso Final
+432215,Sistemas de gestión de llamadas o accesorios,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432217,Equipo fijo de red y componentes,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432225,Equipo de seguridad de red,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432226,Equipo de servicio de red,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432228,Equipo de telefonía,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432229,Accesorios de equipo de telefonía,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432231,Componentes y equipo de infraestructura de redes móviles y digitales,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432232,Plataformas de mensajería por móvil,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432233,Dispositivos y equipos para instalación de conectividad de redes y Datacom,4322,Equipos o plataformas y accesorios de redes multimedia o de voz y datos,E,Productos de Uso Final
+432315,Software funcional específico de la empresa,4323,Software,E,Productos de Uso Final
+432316,Software de planificación de recursos empresariales (ERP) y contabilidad financiera,4323,Software,E,Productos de Uso Final
+432320,Software de entretenimiento o juegos de computador,4323,Software,E,Productos de Uso Final
+432321,Software de edición y creación de contenidos,4323,Software,E,Productos de Uso Final
+432322,Software de gestión de contenidos,4323,Software,E,Productos de Uso Final
+432323,Software de consultas y gestión de datos,4323,Software,E,Productos de Uso Final
+432324,Programas de desarrollo,4323,Software,E,Productos de Uso Final
+432325,Software educativo o de referencia,4323,Software,E,Productos de Uso Final
+432326,Software específico para la industria,4323,Software,E,Productos de Uso Final
+432327,Software de aplicaciones de red,4323,Software,E,Productos de Uso Final
+432328,Software de administración de redes,4323,Software,E,Productos de Uso Final
+432329,Software para trabajo en redes,4323,Software,E,Productos de Uso Final
+432330,Software de entorno operativo,4323,Software,E,Productos de Uso Final
+432332,Software de seguridad y protección,4323,Software,E,Productos de Uso Final
+432334,Software de controladores de dispositivos y utilidades,4323,Software,E,Productos de Uso Final
+432335,Software de intercambio de información,4323,Software,E,Productos de Uso Final
+432336,Software de equipo eléctrico,4323,Software,E,Productos de Uso Final
+432337,Software de administración de sistemas,4323,Software,E,Productos de Uso Final
+441015,Máquinas de duplicación,4410,"Maquinaria, suministros y accesorios de oficina",E,Productos de Uso Final
+441016,Máquinas para procesamiento de papel y accesorios,4410,"Maquinaria, suministros y accesorios de oficina",E,Productos de Uso Final
+441017,"Accesorios para impresoras, fotocopiadoras y aparatos de fax",4410,"Maquinaria, suministros y accesorios de oficina",E,Productos de Uso Final
+441024,Etiquetadoras,4410,"Maquinaria, suministros y accesorios de oficina",E,Productos de Uso Final
+441029,Accesorios de máquinas de oficina,4410,"Maquinaria, suministros y accesorios de oficina",E,Productos de Uso Final
+441031,"Suministros para impresora, fax y fotocopiadora",4410,"Maquinaria, suministros y accesorios de oficina",E,Productos de Uso Final
+441115,Agendas y accesorios,4411,Accesorios de oficina y escritorio,E,Productos de Uso Final
+441116,Suministros para el manejo de efectivo,4411,Accesorios de oficina y escritorio,E,Productos de Uso Final
+441119,Tableros,4411,Accesorios de oficina y escritorio,E,Productos de Uso Final
+441120,Sistemas de planificación,4411,Accesorios de oficina y escritorio,E,Productos de Uso Final
+441215,Suministros de correo,4412,Suministros de oficina,E,Productos de Uso Final
+441216,Suministros de escritorio,4412,Suministros de oficina,E,Productos de Uso Final
+441217,Instrumentos de escritura,4412,Suministros de oficina,E,Productos de Uso Final
+441218,Medios de corrección,4412,Suministros de oficina,E,Productos de Uso Final
+441219,Repuestos de tinta y minas de lápices,4412,Suministros de oficina,E,Productos de Uso Final
+441220,"Carpetas de archivo, carpetas y separadores",4412,Suministros de oficina,E,Productos de Uso Final
+441221,Suministros de sujeción,4412,Suministros de oficina,E,Productos de Uso Final
+451015,Maquinaria y equipo de imprenta,4510,Equipo de imprenta y publicación,E,Productos de Uso Final
+451017,Accesorios de imprenta,4510,Equipo de imprenta y publicación,E,Productos de Uso Final
+451019,Equipo y accesorios de laboratorio de imprenta,4510,Equipo de imprenta y publicación,E,Productos de Uso Final
+451115,"Atriles, sistemas de sonido y accesorios",4511,Equipos de audio y video para presentación y composición,E,Productos de Uso Final
+451116,Proyectores y suministros,4511,Equipos de audio y video para presentación y composición,E,Productos de Uso Final
+451117,"Equipo de composición y presentación de sonido, hardware y controladores",4511,Equipos de audio y video para presentación y composición,E,Productos de Uso Final
+451118,"Equipo de presentación de vídeo y de mezcla de vídeo y sonido, hardware y controladores",4511,Equipos de audio y video para presentación y composición,E,Productos de Uso Final
+451215,Cámaras,4512,"Equipo de vídeo, filmación o fotografía",E,Productos de Uso Final
+461015,Armas de fuego,4610,Armas ligeras y munición,E,Productos de Uso Final
+461016,Munición,4610,Armas ligeras y munición,E,Productos de Uso Final
+461516,Equipo de seguridad y control,4615,Protección del Orden Público,E,Productos de Uso Final
+461517,Equipo forense y accesorios y suministros,4615,Protección del Orden Público,E,Productos de Uso Final
+461615,Control de tráfico,4616,Seguridad y control público,E,Productos de Uso Final
+461616,Seguridad del Agua,4616,Seguridad y control público,E,Productos de Uso Final
+461617,Equipo y accesorios de rescate,4616,Seguridad y control público,E,Productos de Uso Final
+461715,"Cerraduras, elementos de seguridad y accesorios",4617,"Seguridad, vigilancia y detección",E,Productos de Uso Final
+461716,Equipo de vigilancia y detección,4617,"Seguridad, vigilancia y detección",E,Productos de Uso Final
+461815,Ropa de seguridad,4618,Seguridad y protección personal,E,Productos de Uso Final
+461816,Calzado de protección,4618,Seguridad y protección personal,E,Productos de Uso Final
+461817,Protectores de cara y cabeza,4618,Seguridad y protección personal,E,Productos de Uso Final
+461818,Protección y accesorios para la visión,4618,Seguridad y protección personal,E,Productos de Uso Final
+461819,Protectores auditivos,4618,Seguridad y protección personal,E,Productos de Uso Final
+461820,Protección de la respiración,4618,Seguridad y protección personal,E,Productos de Uso Final
+461822,Equipo de apoyo ergonómico,4618,Seguridad y protección personal,E,Productos de Uso Final
+461823,Protección anti caída y equipo de rescate,4618,Seguridad y protección personal,E,Productos de Uso Final
+461824,Equipo de limpieza de seguridad y materiales de descontaminación,4618,Seguridad y protección personal,E,Productos de Uso Final
+461915,Prevención contra incendios,4619,Protección contra incendios,E,Productos de Uso Final
+461916,Equipo contra incendios,4619,Protección contra incendios,E,Productos de Uso Final
+462010,Equipo de entrenamiento en seguridad pública,4620,"Equipo de entrenamiento de seguridad física e industrial, defensa y orden público",E,Productos de Uso Final
+471015,Equipo para el tratamiento y suministro de agua,4710,"Tratamiento, suministros y eliminación de agua y aguas residuales",E,Productos de Uso Final
+471016,Consumibles para el tratamiento de agua,4710,"Tratamiento, suministros y eliminación de agua y aguas residuales",E,Productos de Uso Final
+471116,Equipo de planchado,4711,Equipo industrial de lavandería y lavado en seco,E,Productos de Uso Final
+471216,Máquinas y accesorios para pisos,4712,Equipo de aseo,E,Productos de Uso Final
+471217,Envases y accesorios para residuos,4712,Equipo de aseo,E,Productos de Uso Final
+471218,Equipo de limpieza,4712,Equipo de aseo,E,Productos de Uso Final
+471219,Accesorios de equipo de limpieza,4712,Equipo de aseo,E,Productos de Uso Final
+471315,Trapos y paños de limpieza,4713,Suministros de aseo y limpieza,E,Productos de Uso Final
+471316,"Escobas, traperos, cepillos y accesorios",4713,Suministros de aseo y limpieza,E,Productos de Uso Final
+471317,Suministros para aseos,4713,Suministros de aseo y limpieza,E,Productos de Uso Final
+471318,Soluciones de limpieza y desinfección,4713,Suministros de aseo y limpieza,E,Productos de Uso Final
+471319,Absorbentes,4713,Suministros de aseo y limpieza,E,Productos de Uso Final
+471321,Kits de limpieza,4713,Suministros de aseo y limpieza,E,Productos de Uso Final
+481015,Equipo para cocinar o calentar,4810,Equipos de servicios de alimentación para instituciones,E,Productos de Uso Final
+481016,Equipos para preparado de alimentos,4810,Equipos de servicios de alimentación para instituciones,E,Productos de Uso Final
+481017,Distribuidores automáticos de comida y bebida,4810,Equipos de servicios de alimentación para instituciones,E,Productos de Uso Final
+481111,Máquinas expendedoras de piezas/unidades,4811,Máquinas expendedoras,E,Productos de Uso Final
+481315,Productos de entierro o tumbas,4813,Equipo y materiales funerarios,E,Productos de Uso Final
+491016,Coleccionables,4910,Coleccionables y condecoraciones,E,Productos de Uso Final
+491017,Premios,4910,Coleccionables y condecoraciones,E,Productos de Uso Final
+491215,Equipos para camping y exteriores,4912,Equipos y accesorios para acampada y exteriores,E,Productos de Uso Final
+491415,Escafandras autónomas y tubos de respiración,4914,Equipos para deportes acuáticos,E,Productos de Uso Final
+491615,Equipos para deportes de campo,4916,Equipos deportivos para campos y canchas,E,Productos de Uso Final
+491616,Equipos para deportes de raqueta y pista,4916,Equipos deportivos para campos y canchas,E,Productos de Uso Final
+492015,Equipo de entrenamiento para aeróbicos,4920,Equipo para entrenamiento físico,E,Productos de Uso Final
+492016,Equipo de entrenamiento de pesas y resistencia,4920,Equipo para entrenamiento físico,E,Productos de Uso Final
+492118,Equipo de clase de educación física,4921,Otros deportes,E,Productos de Uso Final
+492215,Accesorios para deporte,4922,Equipo y accesorios para deportes,E,Productos de Uso Final
+492415,Equipo de parques infantiles,4924,"Equipo de recreo, parques infantiles y equipo y suministros de natación y de spa",E,Productos de Uso Final
+492416,Equipo de recreo,4924,"Equipo de recreo, parques infantiles y equipo y suministros de natación y de spa",E,Productos de Uso Final
+492417,Equipo y suministros de piscina y spa,4924,"Equipo de recreo, parques infantiles y equipo y suministros de natación y de spa",E,Productos de Uso Final
+501017,Frutos secos,5010,Frutos secos,E,Productos de Uso Final
+501115,Carne y aves de corral,5011,Productos de carne y aves de corral,E,Productos de Uso Final
+501120,Carnes procesadas y preparadas,5011,Productos de carne y aves de corral,E,Productos de Uso Final
+501219,Pescados y mariscos preservados en sal,5012,Pescados y mariscos,E,Productos de Uso Final
+501316,Huevos y sustitutos,5013,Productos lácteos y huevos,E,Productos de Uso Final
+501317,Productos de leche y mantequilla,5013,Productos lácteos y huevos,E,Productos de Uso Final
+501318,Queso,5013,Productos lácteos y huevos,E,Productos de Uso Final
+501515,Grasas y aceites vegetales comestibles,5015,Aceites y grasas comestibles,E,Productos de Uso Final
+501516,Grasas y aceites animales comestibles,5015,Aceites y grasas comestibles,E,Productos de Uso Final
+501615,"Chocolates, azúcares, edulcorantes productos",5016,"Chocolates, azúcares, edulcorantes y productos de confitería",E,Productos de Uso Final
+501618,Productos de confitería,5016,"Chocolates, azúcares, edulcorantes y productos de confitería",E,Productos de Uso Final
+501715,Hierbas y especias y extractos,5017,Condimentos y conservantes,E,Productos de Uso Final
+501719,Salmuera y salsa y aceitunas,5017,Condimentos y conservantes,E,Productos de Uso Final
+501817,Suministros y mezclas para hornear,5018,Productos de panadería,E,Productos de Uso Final
+501819,Pan y galletas y pastelitos dulces,5018,Productos de panadería,E,Productos de Uso Final
+501921,Pasabocas y snacks,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+501923,Postres y decoraciones de postres,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+501924,Mermeladas y gelatinas y pastas de untar de nuez y dulce y conservas de fruta,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+501925,Sándwiches y panecillos con relleno,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+501926,Acompañamientos preparados,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+501927,Platos combinados empaquetados,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+501929,Pasta o tallarines natural,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+501930,Bebidas y Comidas Infantiles,5019,Alimentos preparados y conservados,E,Productos de Uso Final
+502017,Café y té,5020,Bebidas,E,Productos de Uso Final
+502023,Bebidas no alcohólicas,5020,Bebidas,E,Productos de Uso Final
+502115,Tabaco y substitutos,5021,Tabaco y productos de fumar y substitutos,E,Productos de Uso Final
+502210,Legumbres,5022,Productos de cereales y legumbres,E,Productos de Uso Final
+502211,Cereales,5022,Productos de cereales y legumbres,E,Productos de Uso Final
+502213,Harina y productos de molinos,5022,Productos de cereales y legumbres,E,Productos de Uso Final
+503015,Manzanas,5030,Fruta fresca,E,Productos de Uso Final
+503044,Mandarinas,5030,Fruta fresca,E,Productos de Uso Final
+503049,Nectarinas,5030,Fruta fresca,E,Productos de Uso Final
+503050,Naranjas,5030,Fruta fresca,E,Productos de Uso Final
+503070,Frutas Nominant,5030,Fruta fresca,E,Productos de Uso Final
+503075,Subproductos de frutas frescas,5030,Fruta fresca,E,Productos de Uso Final
+503234,Uvas de mesa secas,5032,Fruta seca,E,Productos de Uso Final
+504017,Aguacates,5040,Vegetales frescos,E,Productos de Uso Final
+504035,Berenjenas,5040,Vegetales frescos,E,Productos de Uso Final
+504040,Guisantes,5040,Vegetales frescos,E,Productos de Uso Final
+504054,Alverjas,5040,Vegetales frescos,E,Productos de Uso Final
+504065,Tomates,5040,Vegetales frescos,E,Productos de Uso Final
+504618,Fríjoles en lata o en frasco,5046,Vegetales en lata o en frasco,E,Productos de Uso Final
+511015,Antibióticos,5110,Medicamentos antiinfecciosos,E,Productos de Uso Final
+511016,"Amebicidas, Tricomonacidas y Antiprotozoarios",5110,Medicamentos antiinfecciosos,E,Productos de Uso Final
+511017,Antihelmínticos y otros antiparasitarios,5110,Medicamentos antiinfecciosos,E,Productos de Uso Final
+511018,Fungicidas,5110,Medicamentos antiinfecciosos,E,Productos de Uso Final
+511023,Medicamentos antivirales,5110,Medicamentos antiinfecciosos,E,Productos de Uso Final
+511027,Antisépticos,5110,Medicamentos antiinfecciosos,E,Productos de Uso Final
+511420,Analgésicos no narcóticos/antipiréticos,5114,Medicamentos para el sistema nervioso central,E,Productos de Uso Final
+511421,Fármacos antiinflamatorios no esteroideos (NSAID),5114,Medicamentos para el sistema nervioso central,E,Productos de Uso Final
+511618,"Productos para tos, resfriados y antialérgicos",5116,Medicamentos que afectan al sistema respiratorio,E,Productos de Uso Final
+511619,Descongestionantes nasales,5116,Medicamentos que afectan al sistema respiratorio,E,Productos de Uso Final
+511715,Antiácidos y antiflatulentos,5117,Medicamentos que afectan al sistema gastrointestinal,E,Productos de Uso Final
+511716,Laxantes,5117,Medicamentos que afectan al sistema gastrointestinal,E,Productos de Uso Final
+511919,Suplementos dietéticos y productos de terapia alimenticia,5119,Agentes que afectan el agua y los electrolitos,E,Productos de Uso Final
+512016,"Vacunas, antígenos y toxoides",5120,Medicamentos inmunomoduladores,E,Productos de Uso Final
+512115,Medicamentos antigota,5121,Categorías de medicamentos varios,E,Productos de Uso Final
+512116,Antídotos y eméticos,5121,Categorías de medicamentos varios,E,Productos de Uso Final
+512120,Fármacos herbales,5121,Categorías de medicamentos varios,E,Productos de Uso Final
+521015,Alfombras y felpudos,5210,Revestimientos de suelos,E,Productos de Uso Final
+521215,Ropa de cama,5212,"Ropa de cama, mantelerías, paños de cocina y toallas",E,Productos de Uso Final
+521216,Mantelerías de cocina y mesa y accesorios,5212,"Ropa de cama, mantelerías, paños de cocina y toallas",E,Productos de Uso Final
+521217,Toallas,5212,"Ropa de cama, mantelerías, paños de cocina y toallas",E,Productos de Uso Final
+521315,Cortinas y ropaje,5213,Tratamientos de ventanas,E,Productos de Uso Final
+521316,Persianas,5213,Tratamientos de ventanas,E,Productos de Uso Final
+521415,Electrodomésticos para cocina,5214,Aparatos electrodomésticos,E,Productos de Uso Final
+521416,Lavadoras y suministros de uso doméstico,5214,Aparatos electrodomésticos,E,Productos de Uso Final
+521418,Otros electrodomésticos,5214,Aparatos electrodomésticos,E,Productos de Uso Final
+521515,Utensilios de cocina desechables domésticos,5215,Utensilios de cocina domésticos,E,Productos de Uso Final
+521516,Utensilios de cocina domésticos,5215,Utensilios de cocina domésticos,E,Productos de Uso Final
+521519,Utensilios para hornear domésticos,5215,Utensilios de cocina domésticos,E,Productos de Uso Final
+521520,"Platos, utensilios para servir y recipientes para almacenar",5215,Utensilios de cocina domésticos,E,Productos de Uso Final
+521615,Equipos audiovisuales,5216,Electrónica de consumo,E,Productos de Uso Final
+521616,Accesorios de equipo audiovisual,5216,Electrónica de consumo,E,Productos de Uso Final
+531015,"Pantalones de deporte, pantalones y pantalones cortos",5310,Ropa,E,Productos de Uso Final
+531016,Camisas y blusas,5310,Ropa,E,Productos de Uso Final
+531017,Suéteres,5310,Ropa,E,Productos de Uso Final
+531019,Trajes,5310,Ropa,E,Productos de Uso Final
+531020,"Vestidos, faldas, saris y kimonos",5310,Ropa,E,Productos de Uso Final
+531021,Batas y monos,5310,Ropa,E,Productos de Uso Final
+531022,Ropa folclórica,5310,Ropa,E,Productos de Uso Final
+531023,Ropa interior,5310,Ropa,E,Productos de Uso Final
+531025,Accesorios de vestir,5310,Ropa,E,Productos de Uso Final
+531027,Uniformes,5310,Ropa,E,Productos de Uso Final
+531029,Prendas de deporte,5310,Ropa,E,Productos de Uso Final
+531030,Camisetas,5310,Ropa,E,Productos de Uso Final
+531031,Chalecos,5310,Ropa,E,Productos de Uso Final
+531115,Botas,5311,Calzado,E,Productos de Uso Final
+531116,Zapatos,5311,Calzado,E,Productos de Uso Final
+531120,Accesorios para el calzado,5311,Calzado,E,Productos de Uso Final
+531215,Maletas,5312,"Maletas, bolsos de mano, mochilas y estuches",E,Productos de Uso Final
+531216,"Monederos, bolsos de mano y bolsas",5312,"Maletas, bolsos de mano, mochilas y estuches",E,Productos de Uso Final
+531217,Carteras,5312,"Maletas, bolsos de mano, mochilas y estuches",E,Productos de Uso Final
+531315,Dentales,5313,Artículos de tocador y cuidado personal,E,Productos de Uso Final
+531316,Baño y cuerpo,5313,Artículos de tocador y cuidado personal,E,Productos de Uso Final
+531416,Suministros de costura variados,5314,Fuentes y accesorios de costura,E,Productos de Uso Final
+541016,Bisutería,5410,Joyería,E,Productos de Uso Final
+551015,Publicaciones impresas,5510,Medios impresos,E,Productos de Uso Final
+551115,Publicaciones electrónicas y música,5511,Material electrónico de referencia,E,Productos de Uso Final
+551216,Etiquetas,5512,Etiquetado y accesorios,E,Productos de Uso Final
+551217,Señalización,5512,Etiquetado y accesorios,E,Productos de Uso Final
+551218,Documentos de identificación,5512,Etiquetado y accesorios,E,Productos de Uso Final
+551219,Señalizaciones,5512,Etiquetado y accesorios,E,Productos de Uso Final
+561015,Muebles,5610,Muebles de alojamiento,E,Productos de Uso Final
+561017,Muebles de oficina,5610,Muebles de alojamiento,E,Productos de Uso Final
+561018,Accesorios y muebles de bebé y niño,5610,Muebles de alojamiento,E,Productos de Uso Final
+561019,Piezas de mobiliario y accesorios,5610,Muebles de alojamiento,E,Productos de Uso Final
+561115,Sitios de trabajo y paquetes para la oficina,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561116,Sistemas de paneles,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561117,Casegood y sistemas no modulares,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561118,Muebles independientes,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561119,Muebles industriales,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561120,Muebles de apoyo de la computadora,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561121,Asientos,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561122,Sistemas de escritorios,5611,Muebles comerciales e industriales,E,Productos de Uso Final
+561210,Mobiliario de biblioteca,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561211,Mobiliario de clase de arte,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561212,Mobiliario de sala de primeros auxilios,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561213,Accesorios de instalaciones educativas generales,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561214,Mobiliario de cafetería y comedor,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561215,Mobiliario general de aula,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561217,Módulos de almacenamiento general y de libros para las aulas,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561218,Mobiliario y accesorios de aulas vocacionales,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561220,Muebles de laboratorio,5612,"Mobiliario institucional, escolar y educativo y accesorios",E,Productos de Uso Final
+561316,Exhibidores y accesorios auto soportados para mercancías,5613,Muebles y accesorios para merchandising,E,Productos de Uso Final
+561416,Adornos de vidrio para el hogar,5614,Adornos para el hogar,E,Productos de Uso Final
+601011,Materiales electrónicos de aprendizaje,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601012,Incentivos educativos,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601013,Adhesivos educativos y suministros,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601014,Premios de la clase,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601016,Diplomas o certificados educativos,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601017,Materiales de recursos del profesor,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601023,Libros de lectura y recursos,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601027,"Materiales de recursos del profesor de pensamiento lógico, percepción espacial, identificación de coincidencias y patrones",6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601029,Materiales de recursos del profesor del dinero y la hora,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601036,Recursos y actividades multiculturales,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601039,"Organismos vivos, especímenes conservados y materiales relacionados",6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601042,"Pruebas del agua, conservación y ecología",6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601045,"Química, electroquímica y microquímica",6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601047,Materiales de física de energía y electricidad,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601049,Materiales de física de electricidad,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601052,Materiales educativos de recursos de aptitudes de vida,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601056,"Materiales educativos de preparación de alimentos, nutrición y educación sobre la salud",6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601057,Álbumes de recuerdos y suministros,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601058,Materiales educativos de diseño textil y de ropa,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601059,"Materiales educativos sobre las relaciones y el sexo, el embarazo de adolescentes, aptitudes de crianza y desarrollo del niño",6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601061,Materiales de enseñanza vocacional,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601062,Materiales de enseñanza de tecnología,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601064,Equipo de enseñanza de electrónica y suministros,6010,Materiales didácticos profesionales y de desarrollo y accesorios y suministros,E,Productos de Uso Final
+601210,Arte,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601211,"Lienzos, películas, tableros y papeles de artista",6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601212,"Pintura del aula y de bellas artes, medios, aplicadores y accesorios",6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601213,Productos de corte de manualidades y arte,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601214,Enmarcado de cuadro,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601215,"Utensilios de dibujo, suministros y accesorios",6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601216,Materiales de estudio,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601217,Suministros y accesorios de grabados,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601218,Tintas de dibujo e impresión,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601219,Materiales de decoración de telas y arte textil y suministros,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601222,Ebanistería,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601225,Manualidades de papel y papel artesanal,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601235,Materiales de artesanía de cuero,6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601243,"Compuestos de modelado y arcilla, equipo de cerámica y accesorios",6012,"Equipo, accesorios y suministros de arte y manualidades",E,Productos de Uso Final
+601310,Instrumentos de teclado,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601311,Instrumentos de metal,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601312,Instrumentos de viento de madera,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601313,Instrumentos de cuerda,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601314,Instrumentos de percusión,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601315,Piezas y accesorios de instrumentos musicales,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601316,Sets de instrumentos musicales,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601318,Accesorios de música y danza,6013,"Instrumentos musicales, piezas y accesorios",E,Productos de Uso Final
+601410,Juguetes,6014,Juguetes y juegos,E,Productos de Uso Final
+601411,Juegos,6014,Juguetes y juegos,E,Productos de Uso Final
+701015,Explotaciones pesqueras,7010,Pesquerías y acuicultura,F,Servicios
+701017,Industria y tecnología pesquera,7010,Pesquerías y acuicultura,F,Servicios
+701019,Acuicultura,7010,Pesquerías y acuicultura,F,Servicios
+701115,Plantas y árboles ornamentales,7011,Horticultura,F,Servicios
+701117,"Parques, jardines y huertos",7011,Horticultura,F,Servicios
+701215,Industria lechera,7012,Servicios de animales vivos,F,Servicios
+701216,Industria ganadera,7012,Servicios de animales vivos,F,Servicios
+701220,Salud animal,7012,Servicios de animales vivos,F,Servicios
+701315,Protección del terreno y del suelo,7013,"Preparación, gestión y protección del terreno y del suelo",F,Servicios
+701317,Gestión del terreno y del suelo,7013,"Preparación, gestión y protección del terreno y del suelo",F,Servicios
+701415,Producción de cultivos,7014,"Producción, gestión y protección de cultivos",F,Servicios
+701416,Protección de cultivos,7014,"Producción, gestión y protección de cultivos",F,Servicios
+701417,Gestión de cultivos,7014,"Producción, gestión y protección de cultivos",F,Servicios
+701418,Plantación y cultivo de cultivos,7014,"Producción, gestión y protección de cultivos",F,Servicios
+701420,Elaboración de cultivos posterior a la cosecha,7014,"Producción, gestión y protección de cultivos",F,Servicios
+701515,Gestión de cultivos forestales,7015,Silvicultura,F,Servicios
+701516,Industria forestal,7015,Silvicultura,F,Servicios
+701517,Cosecha forestal,7015,Silvicultura,F,Servicios
+701518,Servicios de conservación forestal,7015,Silvicultura,F,Servicios
+701519,Recursos forestales,7015,Silvicultura,F,Servicios
+701615,Fauna,7016,Fauna y flora silvestres,F,Servicios
+701617,Ecosistemas,7016,Fauna y flora silvestres,F,Servicios
+701715,Desarrollo,7017,Desarrollo y vigilancia de recursos hidráulicos,F,Servicios
+701716,Vigilancia,7017,Desarrollo y vigilancia de recursos hidráulicos,F,Servicios
+701717,Riego,7017,Desarrollo y vigilancia de recursos hidráulicos,F,Servicios
+701718,Servicios de drenaje,7017,Desarrollo y vigilancia de recursos hidráulicos,F,Servicios
+711215,Servicios de medida de perforación,7112,Servicios de construcción y perforación de pozos,F,Servicios
+711223,Servicios de pozo submarino,7112,Servicios de construcción y perforación de pozos,F,Servicios
+711225,Servicios de control de gas o agua,7112,Servicios de construcción y perforación de pozos,F,Servicios
+711227,Servicios de mantenimiento del pozo,7112,Servicios de construcción y perforación de pozos,F,Servicios
+711230,Servicios integrados,7112,Servicios de construcción y perforación de pozos,F,Servicios
+711510,Servicios de comunicación de datos del campo petrolífero,7115,Servicios de procesamiento y gestión de datos de petróleo y gas,F,Servicios
+711612,Gerencia de las operaciones de producción del campo petrolífero,7116,Servicios de gerencia de proyectos en pozos de petróleo y gas,F,Servicios
+711613,Servicios de manejo de proyectos del campo,7116,Servicios de gerencia de proyectos en pozos de petróleo y gas,F,Servicios
+721015,Servicios de apoyo para la construcción,7210,Servicios de mantenimiento y reparaciones de construcciones e instalaciones,F,Servicios
+721021,Control de plagas,7210,Servicios de mantenimiento y reparaciones de construcciones e instalaciones,F,Servicios
+721029,Servicios de mantenimiento y reparación de instalaciones,7210,Servicios de mantenimiento y reparaciones de construcciones e instalaciones,F,Servicios
+721033,Servicios de mantenimiento y reparación de infraestructura,7210,Servicios de mantenimiento y reparaciones de construcciones e instalaciones,F,Servicios
+721110,Servicios de construcción de unidades unifamiliares,7211,Servicios de construcción de edificaciones residenciales,F,Servicios
+721210,Servicios de construcción de edificios industriales y bodegas nuevas,7212,Servicios de construcción de edificaciones no residenciales,F,Servicios
+721211,Servicios de construcción de edificios comerciales y de oficina,7212,Servicios de construcción de edificaciones no residenciales,F,Servicios
+721212,Servicios de construcción de edificios agrícolas,7212,Servicios de construcción de edificaciones no residenciales,F,Servicios
+721214,Servicios de construcción de edificios públicos especializados,7212,Servicios de construcción de edificaciones no residenciales,F,Servicios
+721215,Servicios de construcción de plantas industriales,7212,Servicios de construcción de edificaciones no residenciales,F,Servicios
+721410,Servicios de construcción de autopistas y carreteras,7214,Servicios de construcción pesada,F,Servicios
+721411,Servicios de pavimentación y superficies de edificios de infraestructura,7214,Servicios de construcción pesada,F,Servicios
+721412,Servicios de construcción marina,7214,Servicios de construcción pesada,F,Servicios
+721413,Servicio de construcción de facilidades atléticas y recreativas,7214,Servicios de construcción pesada,F,Servicios
+721415,Servicios de preparación de tierras,7214,Servicios de construcción pesada,F,Servicios
+721416,Servicios de construcción de sistemas de tránsito masivo,7214,Servicios de construcción pesada,F,Servicios
+721417,Servicios de alquiler o arrendamiento de equipo y maquinaria de construcción,7214,Servicios de construcción pesada,F,Servicios
+721510,Servicios de construcción y mantenimiento de calderas y hornos,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721511,Servicios de construcción de plomería,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721512,Servicios de construcción y mantenimiento de HVAC calefacción y enfriamiento y aire acondicionado,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721513,Servicios de pintura e instalación de papel de colgadura,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721514,Servicios de construcción de recubrimientos de muros,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721515,Servicios de sistemas eléctricos,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721516,Servicios de sistemas especializados de comunicación,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721517,Servicios de instalación de sistemas de seguridad física e industrial,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721518,Servicios de mantenimiento y reparación de instalación de máquinas,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721519,Servicios de albañilería y mampostería,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721520,Servicios de pañetado y drywall,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721523,Servicios de carpintería,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721524,Servicios de montaje e instalación de ventanas y puertas,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721525,Servicios de instalación de pisos,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721526,Servicios de techado y paredes externas y láminas de metal,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721527,Servicios de instalación y reparación de concreto,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721529,Servicios de montaje de acero estructural,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721530,Servicios de vidrios y ventanería,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721531,Servicios de construcción de facilidades atléticas y recreativas,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721532,"Servicios de recubrimiento, impermeabilización protección contra clima y fuego",7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721535,Servicios de limpieza estructural externa,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721536,"Servicios de terminado interior, dotación y remodelación",7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721539,Servicio de preparación de obras de construcción,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721540,Servicios de edificios especializados y comercios,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721541,Servicios de mantenimiento y reparación de equipo de sistemas de distribución y acondicionamiento,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721543,Servicios de mantenimiento y reparación de equipo motivo y generación de energía eléctrica,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721544,Servicios de mantenimiento y fabricación de accesorios para tuberías,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+721545,Servicios de mantenimiento e instalación de equipo pesado,7215,Servicios de mantenimiento y construcción de comercio especializado,F,Servicios
+731016,Producción de químicos y fertilizantes,7310,Industrias de plásticos y productos químicos,F,Servicios
+731017,Producción farmacéutica,7310,Industrias de plásticos y productos químicos,F,Servicios
+731215,Procesos de fundición y refinación y formado de metales,7312,Industrias del metal y de minerales,F,Servicios
+731318,Procesamiento de lácteos y huevos,7313,Industrias de alimentos y bebidas,F,Servicios
+731417,Producción de telas y cuero,7314,"Industrias de fibras, textiles y de tejidos",F,Servicios
+731515,Servicios de ensamble,7315,Servicios de apoyo a la fabricación,F,Servicios
+731517,Tratamiento de materiales,7315,Servicios de apoyo a la fabricación,F,Servicios
+731520,Servicios de llenado,7315,Servicios de apoyo a la fabricación,F,Servicios
+731521,Servicios de mantenimiento y reparación de equipo de manufactura,7315,Servicios de apoyo a la fabricación,F,Servicios
+731615,Manufactura de maquinaria,7316,Fabricación de maquinaria y equipo de transporte,F,Servicios
+731616,Manufactura de equipo de transporte,7316,Fabricación de maquinaria y equipo de transporte,F,Servicios
+731715,Manufactura de bienes eléctricos,7317,Fabricación de productos eléctricos e instrumentos de precisión,F,Servicios
+731811,Servicios de revestimiento,7318,Servicios de maquinado y procesado,F,Servicios
+731819,Servicios de soldadura,7318,Servicios de maquinado y procesado,F,Servicios
+761015,Desinfección,7610,Servicios de descontaminación,F,Servicios
+761115,Servicios de limpieza y mantenimiento de edificios generales y de oficinas,7611,Servicios de aseo y limpieza,F,Servicios
+761116,Servicios de limpieza de componentes de edificios,7611,Servicios de aseo y limpieza,F,Servicios
+761118,Limpieza de vehículos de transporte,7611,Servicios de aseo y limpieza,F,Servicios
+761215,Recolección y disposición de basuras,7612,Eliminación y tratamiento de desechos,F,Servicios
+761216,Disposición de desechos no peligrosos,7612,Eliminación y tratamiento de desechos,F,Servicios
+761217,Tratamiento de desechos líquidos,7612,Eliminación y tratamiento de desechos,F,Servicios
+761219,Disposición de desechos peligrosos,7612,Eliminación y tratamiento de desechos,F,Servicios
+761222,Servicios de incineración de desechos,7612,Eliminación y tratamiento de desechos,F,Servicios
+761223,Servicios de reciclables,7612,Eliminación y tratamiento de desechos,F,Servicios
+761224,Honorarios de disposición y tratamiento de basuras,7612,Eliminación y tratamiento de desechos,F,Servicios
+761316,Limpieza de derrames tóxicos,7613,Limpieza de residuos tóxicos y peligrosos,F,Servicios
+771015,Evaluación de impacto ambiental,7710,Gestión medioambiental,F,Servicios
+771016,Planeación ambiental,7710,Gestión medioambiental,F,Servicios
+771017,Servicios de asesoría ambiental,7710,Gestión medioambiental,F,Servicios
+771018,Auditoría ambiental,7710,Gestión medioambiental,F,Servicios
+771019,Servicios de investigación de contaminación,7710,Gestión medioambiental,F,Servicios
+771020,Servicios de reporte ambiental,7710,Gestión medioambiental,F,Servicios
+771115,Servicios de seguridad ambiental,7711,Protección medioambiental,F,Servicios
+771116,Rehabilitación ambiental,7711,Protección medioambiental,F,Servicios
+771215,Contaminación del aire,7712,"Seguimiento, control y rehabilitación de la contaminación",F,Servicios
+771217,Contaminación del agua,7712,"Seguimiento, control y rehabilitación de la contaminación",F,Servicios
+771316,Contaminación auditiva,7713,"Servicios de seguimiento, control o rehabilitación de contaminantes",F,Servicios
+771317,Contaminación de sustancias tóxicas,7713,"Servicios de seguimiento, control o rehabilitación de contaminantes",F,Servicios
+781015,Transporte de carga aérea,7810,Transporte de correo y carga,F,Servicios
+781016,Transporte de carga por ferrocarril,7810,Transporte de correo y carga,F,Servicios
+781018,Transporte de carga por carretera,7810,Transporte de correo y carga,F,Servicios
+781019,Transporte de carga intermodal,7810,Transporte de correo y carga,F,Servicios
+781022,Servicios postales de paqueteo y courrier,7810,Transporte de correo y carga,F,Servicios
+781115,Transporte de pasajeros aérea,7811,Transporte de pasajeros,F,Servicios
+781116,Transporte de pasajeros por ferrocarril,7811,Transporte de pasajeros,F,Servicios
+781117,Transporte de pasajeros por mar,7811,Transporte de pasajeros,F,Servicios
+781118,Transporte de pasajeros por carretera,7811,Transporte de pasajeros,F,Servicios
+781119,Transporte espacial,7811,Transporte de pasajeros,F,Servicios
+781215,Empaque,7812,Manejo y embalaje de material,F,Servicios
+781216,Servicios de manejo de materiales,7812,Manejo y embalaje de material,F,Servicios
+781316,Almacenamiento de bienes generales,7813,Almacenaje,F,Servicios
+781318,Bodegaje y almacenamiento especializado,7813,Almacenaje,F,Servicios
+781415,Servicios de organización de transportes,7814,Servicios de transporte,F,Servicios
+781416,Inspección,7814,Servicios de transporte,F,Servicios
+781417,Servicios a la navegación,7814,Servicios de transporte,F,Servicios
+781418,Servicios al terminal,7814,Servicios de transporte,F,Servicios
+781815,Servicios de mantenimiento y reparación de vehículos,7818,Servicios de mantenimiento o reparaciones de transportes,F,Servicios
+781817,Servicios de soporte de llenado de combustible de vehículos y almacenamiento de vehículos,7818,Servicios de mantenimiento o reparaciones de transportes,F,Servicios
+781818,Servicios de mantenimiento y reparación de aeronaves,7818,Servicios de mantenimiento o reparaciones de transportes,F,Servicios
+781819,Servicios de mantenimiento y reparación de equipo de navegación,7818,Servicios de mantenimiento o reparaciones de transportes,F,Servicios
+801015,Servicios de consultoría de negocios y administración corporativa,8010,Servicios de asesoría de gestión,F,Servicios
+801016,Gerencia de proyectos,8010,Servicios de asesoría de gestión,F,Servicios
+801017,Gerencia industrial,8010,Servicios de asesoría de gestión,F,Servicios
+801115,Desarrollo de recursos humanos,8011,Servicios de recursos humanos,F,Servicios
+801116,Servicios de personal temporal,8011,Servicios de recursos humanos,F,Servicios
+801117,Reclutamiento de personal,8011,Servicios de recursos humanos,F,Servicios
+801215,Servicios de derecho penal,8012,Servicios legales,F,Servicios
+801216,Servicios de derecho comercial,8012,Servicios legales,F,Servicios
+801217,Servicios de responsabilidad civil,8012,Servicios legales,F,Servicios
+801218,Servicios de derecho de familia,8012,Servicios legales,F,Servicios
+801219,Servicios de participación compensada legal,8012,Servicios legales,F,Servicios
+801315,Alquiler y arrendamiento de propiedades o edificaciones,8013,Servicios inmobiliarios,F,Servicios
+801316,Ventas de propiedades y edificios,8013,Servicios inmobiliarios,F,Servicios
+801317,Servicios de custodia y título,8013,Servicios inmobiliarios,F,Servicios
+801318,Servicios de administración inmobiliaria,8013,Servicios inmobiliarios,F,Servicios
+801415,Investigación de mercados,8014,Comercialización y distribución,F,Servicios
+801416,Actividades de ventas y promoción de negocios,8014,Comercialización y distribución,F,Servicios
+801417,Distribución,8014,Comercialización y distribución,F,Servicios
+801418,Servicios de correo,8014,Comercialización y distribución,F,Servicios
+801419,Exhibiciones y ferias comerciales,8014,Comercialización y distribución,F,Servicios
+801515,Facilitación del comercio,8015,Política comercial y servicios,F,Servicios
+801516,Servicios de comercio internacional,8015,Política comercial y servicios,F,Servicios
+801615,Servicios de apoyo gerencial,8016,Servicios de administración de empresas,F,Servicios
+801616,Supervisión de instalaciones de negocios,8016,Servicios de administración de empresas,F,Servicios
+801617,Servicios de recuperación de activos,8016,Servicios de administración de empresas,F,Servicios
+801618,Servicios de alquiler o arrendamiento de equipo de oficina,8016,Servicios de administración de empresas,F,Servicios
+811015,Ingeniería civil,8110,Servicios profesionales de ingeniería,F,Servicios
+811016,Ingeniería mecánica,8110,Servicios profesionales de ingeniería,F,Servicios
+811017,Ingeniería eléctrica y electrónica,8110,Servicios profesionales de ingeniería,F,Servicios
+811018,Ingeniería química,8110,Servicios profesionales de ingeniería,F,Servicios
+811022,Ingeniería de transporte,8110,Servicios profesionales de ingeniería,F,Servicios
+811024,Ingeniería de transmisión de energía eléctrica,8110,Servicios profesionales de ingeniería,F,Servicios
+811026,Servicios de muestreo,8110,Servicios profesionales de ingeniería,F,Servicios
+811027,Servicios de diseño e ingeniería de sistemas instrumentados de control,8110,Servicios profesionales de ingeniería,F,Servicios
+811115,Ingeniería de software o hardware,8111,Servicios informáticos,F,Servicios
+811116,Programadores de computador,8111,Servicios informáticos,F,Servicios
+811117,Sistemas de manejo de información MIS,8111,Servicios informáticos,F,Servicios
+811118,Servicios de sistemas y administración de componentes de sistemas,8111,Servicios informáticos,F,Servicios
+811119,Sistemas de recuperación de información,8111,Servicios informáticos,F,Servicios
+811120,Servicios de datos,8111,Servicios informáticos,F,Servicios
+811121,Servicios de internet,8111,Servicios informáticos,F,Servicios
+811122,Mantenimiento y soporte de software,8111,Servicios informáticos,F,Servicios
+811123,Mantenimiento y soporte de hardware de computador,8111,Servicios informáticos,F,Servicios
+811124,Servicios de alquiler o arrendamiento de hardware de computador,8111,Servicios informáticos,F,Servicios
+811125,Servicios de alquiler o arrendamiento de licencias de software de computador,8111,Servicios informáticos,F,Servicios
+811215,Análisis económico,8112,Economía,F,Servicios
+811315,Metodología y Análisis,8113,Estadística,F,Servicios
+811415,Control de calidad,8114,Tecnologías de fabricación,F,Servicios
+811416,Manejo de cadena de suministros,8114,Tecnologías de fabricación,F,Servicios
+811418,Administración de instalaciones,8114,Tecnologías de fabricación,F,Servicios
+811419,Servicios de investigación y desarrollo de tecnología manufacturera,8114,Tecnologías de fabricación,F,Servicios
+811515,Meteorología,8115,Servicios de pedología,F,Servicios
+811516,Cartografía,8115,Servicios de pedología,F,Servicios
+811517,Geología,8115,Servicios de pedología,F,Servicios
+811518,Oceanografía e hidrología,8115,Servicios de pedología,F,Servicios
+811615,Servicios de administración de acceso,8116,Entrega de servicios de tecnología de información,F,Servicios
+811616,Servicios de correo electrónico y mensajería,8116,Entrega de servicios de tecnología de información,F,Servicios
+811617,Servicios de telecomunicaciones,8116,Entrega de servicios de tecnología de información,F,Servicios
+811618,Servicios de alquiler o arrendamiento de equipos o plataformas de voz y datos o multimedia,8116,Entrega de servicios de tecnología de información,F,Servicios
+821015,Publicidad impresa,8210,Publicidad,F,Servicios
+821016,Publicidad difundida,8210,Publicidad,F,Servicios
+821018,Servicios de agencia de publicidad,8210,Publicidad,F,Servicios
+821019,Colocación y cumplimiento de medios,8210,Publicidad,F,Servicios
+821117,Escritura creativa,8211,Escritura y traducciones,F,Servicios
+821118,Servicios editoriales y de soporte,8211,Escritura y traducciones,F,Servicios
+821119,Servicios de noticias y publicidad,8211,Escritura y traducciones,F,Servicios
+821120,Servicios de interpretación de idiomas de forma presencial,8211,Escritura y traducciones,F,Servicios
+821215,Impresión,8212,Servicios de reproducción,F,Servicios
+821217,Fotocopiado,8212,Servicios de reproducción,F,Servicios
+821218,Publicación,8212,Servicios de reproducción,F,Servicios
+821219,Empaste de libros,8212,Servicios de reproducción,F,Servicios
+821316,Fotógrafos y cinematógrafos,8213,Servicios fotográficos,F,Servicios
+821415,Servicios de diseño artístico,8214,Diseño gráfico,F,Servicios
+821416,Servicios de exhibición gráfica,8214,Diseño gráfico,F,Servicios
+821517,Profesionales de las artes escénicas,8215,Artistas e intérpretes profesionales,F,Servicios
+831015,Servicios de acueducto y alcantarillado,8310,Servicios públicos,F,Servicios
+831016,Servicios de petróleo y gas,8310,Servicios públicos,F,Servicios
+831115,Comunicaciones telefónicas locales y de larga distancia,8311,Servicios de medios de telecomunicaciones,F,Servicios
+831118,Servicios de televisión,8311,Servicios de medios de telecomunicaciones,F,Servicios
+831119,Servicios de radio,8311,Servicios de medios de telecomunicaciones,F,Servicios
+831122,Servicios mejorados de telecomunicaciones,8311,Servicios de medios de telecomunicaciones,F,Servicios
+831123,Servicios de telecomunicaciones por fibra,8311,Servicios de medios de telecomunicaciones,F,Servicios
+831215,Bibliotecas,8312,Servicios de información,F,Servicios
+831216,Centros de información,8312,Servicios de información,F,Servicios
+831217,Servicios de comunicación masiva,8312,Servicios de información,F,Servicios
+841015,Asistencia de desarrollo,8410,Finanzas de desarrollo,F,Servicios
+841016,Financiación de ayudas,8410,Finanzas de desarrollo,F,Servicios
+841017,Manejo de duda,8410,Finanzas de desarrollo,F,Servicios
+841115,Servicios contables,8411,Servicios de contabilidad y auditorias,F,Servicios
+841116,Servicios de auditoría,8411,Servicios de contabilidad y auditorias,F,Servicios
+841117,Finanzas corporativas,8411,Servicios de contabilidad y auditorias,F,Servicios
+841118,Asuntos y preparación de impuestos,8411,Servicios de contabilidad y auditorias,F,Servicios
+841215,Instituciones bancarias,8412,Banca e inversiones,F,Servicios
+841216,Servicios de transferencia de fondos y canje y cambios,8412,Banca e inversiones,F,Servicios
+841217,Asesoría de inversiones,8412,Banca e inversiones,F,Servicios
+841218,Servicios de mercados de títulos valores y commodities,8412,Banca e inversiones,F,Servicios
+841315,Servicios de seguros para estructuras y propiedades y posesiones,8413,Servicios de seguros y pensiones,F,Servicios
+841316,"Seguros de vida, salud y accidentes",8413,Servicios de seguros y pensiones,F,Servicios
+841415,Agencias de crédito gubernamental,8414,Agencias de crédito,F,Servicios
+841417,Agencias de crédito comercial,8414,Agencias de crédito,F,Servicios
+851015,Centros de salud,8510,Servicios integrales de salud,F,Servicios
+851016,Personas de soporte de prestación de servicios de salud,8510,Servicios integrales de salud,F,Servicios
+851017,Servicios de administración de salud,8510,Servicios integrales de salud,F,Servicios
+851115,Prevención y control de enfermedades contagiosas,8511,Prevención y control de enfermedades,F,Servicios
+851116,Prevención y control de enfermedades no contagiosas,8511,Prevención y control de enfermedades,F,Servicios
+851117,Manejo y control de vectores de enfermedad,8511,Prevención y control de enfermedades,F,Servicios
+851215,Servicios de prestadores de cuidado primario,8512,Práctica médica,F,Servicios
+851216,Servicios médicos de doctores especialistas,8512,Práctica médica,F,Servicios
+851217,Servicios de prestadores especialistas de servicios de salud,8512,Práctica médica,F,Servicios
+851218,Laboratorios médicos,8512,Práctica médica,F,Servicios
+851219,Farmacéuticos,8512,Práctica médica,F,Servicios
+851220,Servicios dentales,8512,Práctica médica,F,Servicios
+851221,Servicios de rehabilitación,8512,Práctica médica,F,Servicios
+851222,Servicios de evaluación y valoración de salud individual,8512,Práctica médica,F,Servicios
+851317,Ciencia e investigación médica,8513,"Ciencia médica, investigación y experimentación",F,Servicios
+851515,Tecnología de alimentos,8515,Servicios alimenticios y de nutrición,F,Servicios
+851516,Asuntos nutricionales,8515,Servicios alimenticios y de nutrición,F,Servicios
+851517,Planeación y ayuda de política de alimentos,8515,Servicios alimenticios y de nutrición,F,Servicios
+851615,Reparación de equipo médico o quirúrgico,8516,"Servicios de mantenimiento, renovación y reparación de equipo médico quirúrgico",F,Servicios
+851715,Servicios funerarios y asociados,8517,Servicios de muerte y soporte al fallecimiento,F,Servicios
+861015,Servicios de entrenamiento en Agricultura y silvicultura y otros recursos naturales,8610,Formación profesional,F,Servicios
+861016,Servicios de capacitación vocacional científica,8610,Formación profesional,F,Servicios
+861017,Servicios de capacitación vocacional no - científica,8610,Formación profesional,F,Servicios
+861018,Entrenamiento en servicio y desarrollo de mano de obra,8610,Formación profesional,F,Servicios
+861115,Servicios de aprendizaje a distancia,8611,Sistemas educativos alternativos,F,Servicios
+861116,Educación de adultos,8611,Sistemas educativos alternativos,F,Servicios
+861117,Educación de idiomas,8611,Sistemas educativos alternativos,F,Servicios
+861118,Intercambios estudiantiles,8611,Sistemas educativos alternativos,F,Servicios
+861215,Escuelas elementales y secundarias,8612,Instituciones educativas,F,Servicios
+861216,Colegios Menores,8612,Instituciones educativas,F,Servicios
+861217,Universidades y politécnicos,8612,Instituciones educativas,F,Servicios
+861218,Escuelas profesionales,8612,Instituciones educativas,F,Servicios
+861315,Bellas Artes,8613,Servicios educativos especializados,F,Servicios
+861316,Música y drama,8613,Servicios educativos especializados,F,Servicios
+861317,"Conducción de vehículos, buques y aeronaves",8613,Servicios educativos especializados,F,Servicios
+861318,Educación militar,8613,Servicios educativos especializados,F,Servicios
+861319,Escuelas para gente con discapacidades,8613,Servicios educativos especializados,F,Servicios
+861320,Servicios de educación y capacitación en administración,8613,Servicios educativos especializados,F,Servicios
+861415,Servicios de guía educativa,8614,Instalaciones educativas,F,Servicios
+861416,Organizaciones de estudiantes,8614,Instalaciones educativas,F,Servicios
+861417,Tecnología educacional,8614,Instalaciones educativas,F,Servicios
+901015,Establecimientos para comer y beber,9010,Restaurantes y catering (servicios de comidas y bebidas),F,Servicios
+901016,Servicios de banquetes y catering,9010,Restaurantes y catering (servicios de comidas y bebidas),F,Servicios
+901017,Servicios de cafetería,9010,Restaurantes y catering (servicios de comidas y bebidas),F,Servicios
+901018,Servicios de comida para llevar y a domicilio,9010,Restaurantes y catering (servicios de comidas y bebidas),F,Servicios
+901115,Hoteles y moteles y pensiones,9011,"Instalaciones hoteleras, alojamientos y centros de encuentros",F,Servicios
+901116,Facilidades para encuentros,9011,"Instalaciones hoteleras, alojamientos y centros de encuentros",F,Servicios
+901118,Cuartos de hotel,9011,"Instalaciones hoteleras, alojamientos y centros de encuentros",F,Servicios
+901215,Agentes de viajes,9012,Facilitación de viajes,F,Servicios
+901217,Guías e intérpretes,9012,Facilitación de viajes,F,Servicios
+901315,Actuaciones en vivo,9013,Artes interpretativas,F,Servicios
+901415,Eventos profesionales deportivos,9014,Deportes comerciales,F,Servicios
+901416,Promoción y patrocinio de eventos deportivos,9014,Deportes comerciales,F,Servicios
+901417,Deportes aficionados y recreacionales,9014,Deportes comerciales,F,Servicios
+901515,Atracciones turísticas,9015,Servicios de entretenimiento,F,Servicios
+901518,Carnavales y ferias,9015,Servicios de entretenimiento,F,Servicios
+901521,Servicios de conserjería,9015,Servicios de entretenimiento,F,Servicios
+911115,Servicios de lavandería,9111,Asistencia doméstica y personal,F,Servicios
+911116,Asistencia y cuidado del hogar,9111,Asistencia doméstica y personal,F,Servicios
+911117,Servicios de compra y trueque de consumo,9111,Asistencia doméstica y personal,F,Servicios
+911119,Servicios de cuidado temporal,9111,Asistencia doméstica y personal,F,Servicios
+921015,Servicios de policía,9210,Orden público y seguridad,F,Servicios
+921016,Servicios de bomberos,9210,Orden público y seguridad,F,Servicios
+921017,Sistemas de cárceles y prisiones,9210,Orden público y seguridad,F,Servicios
+921018,Sistemas judiciales,9210,Orden público y seguridad,F,Servicios
+921019,Servicios de rescate,9210,Orden público y seguridad,F,Servicios
+921115,Mantenimiento de la paz y seguridad internacionales,9211,Servicios militares o defensa nacional,F,Servicios
+921120,Zonas militares,9211,Servicios militares o defensa nacional,F,Servicios
+921215,Servicios de guardias,9212,Seguridad y protección personal,F,Servicios
+921217,Servicios de sistemas de seguridad,9212,Seguridad y protección personal,F,Servicios
+921218,Servicios de Carros blindados y transporte de valores,9212,Seguridad y protección personal,F,Servicios
+931015,Cuerpos políticos,9310,Sistemas e instituciones políticas,F,Servicios
+931116,Representación y participación política,9311,Condiciones sociopolíticas,F,Servicios
+931216,Relaciones internacionales y cooperación,9312,Relaciones internacionales,F,Servicios
+931217,Organizaciones internacionales,9312,Relaciones internacionales,F,Servicios
+931315,Programas de refugiados,9313,Ayuda y asistencia humanitaria,F,Servicios
+931316,Planeación y programas de políticas de alimentación y nutrición,9313,Ayuda y asistencia humanitaria,F,Servicios
+931317,Programas de salud,9313,Ayuda y asistencia humanitaria,F,Servicios
+931318,Preparación y alivio de desastres,9313,Ayuda y asistencia humanitaria,F,Servicios
+931415,Desarrollo y servicios sociales,9314,Servicios comunitarios y sociales,F,Servicios
+931416,Población,9314,Servicios comunitarios y sociales,F,Servicios
+931417,Cultura,9314,Servicios comunitarios y sociales,F,Servicios
+931418,Empleo,9314,Servicios comunitarios y sociales,F,Servicios
+931419,Desarrollo rural,9314,Servicios comunitarios y sociales,F,Servicios
+931420,Desarrollo urbano,9314,Servicios comunitarios y sociales,F,Servicios
+931421,Desarrollo regional,9314,Servicios comunitarios y sociales,F,Servicios
+931515,Administración pública,9315,Servicios de administración y financiación pública,F,Servicios
+931516,Finanzas públicas,9315,Servicios de administración y financiación pública,F,Servicios
+941215,Clubes deportivos,9412,Clubes,F,Servicios
+941315,Organizaciones no gubernamentales,9413,"Organizaciones, asociaciones y movimientos cívicos",F,Servicios
+941316,Organizaciones de caridad,9413,"Organizaciones, asociaciones y movimientos cívicos",F,Servicios
+941318,Movimientos,9413,"Organizaciones, asociaciones y movimientos cívicos",F,Servicios
+941319,Asociaciones protectoras de animales,9413,"Organizaciones, asociaciones y movimientos cívicos",F,Servicios
+951016,Lotes comerciales,9510,Parcelas de tierra,G,"Terrenos, Edificios, Estructuras y vías"
+951018,Lotes de terrenos gubernamentales,9510,Parcelas de tierra,G,"Terrenos, Edificios, Estructuras y vías"
+951019,Tierras agrícolas,9510,Parcelas de tierra,G,"Terrenos, Edificios, Estructuras y vías"
+951115,Vías de tráfico limitado,9511,Vías,G,"Terrenos, Edificios, Estructuras y vías"
+951116,Vías de tráfico abierto,9511,Vías,G,"Terrenos, Edificios, Estructuras y vías"
+951215,Edificios y estructuras comerciales y de entretenimiento,9512,Estructuras y edificios permanentes,G,"Terrenos, Edificios, Estructuras y vías"
+951217,Edificios y estructuras públicos,9512,Estructuras y edificios permanentes,G,"Terrenos, Edificios, Estructuras y vías"
+951218,Edificios y estructuras utilitarios,9512,Estructuras y edificios permanentes,G,"Terrenos, Edificios, Estructuras y vías"
+951219,Edificios y estructuras educacionales y de administración,9512,Estructuras y edificios permanentes,G,"Terrenos, Edificios, Estructuras y vías"
+951220,Edificios y estructuras hospitalarias,9512,Estructuras y edificios permanentes,G,"Terrenos, Edificios, Estructuras y vías"
+951223,Edificios y estructuras de salud y deportivas,9512,Estructuras y edificios permanentes,G,"Terrenos, Edificios, Estructuras y vías"
+951227,Edificios y estructuras de defensa,9512,Estructuras y edificios permanentes,G,"Terrenos, Edificios, Estructuras y vías"
+951316,Edificios y estructuras comerciales e industriales portátiles,9513,Estructuras y edificios móviles,G,"Terrenos, Edificios, Estructuras y vías"
+951415,Edificios y estructuras prefabricados para fincas,9514,Estructuras y edificios prefabricados,G,"Terrenos, Edificios, Estructuras y vías"
+951417,Edificios y estructuras prefabricados comerciales e industriales,9514,Estructuras y edificios prefabricados,G,"Terrenos, Edificios, Estructuras y vías"
+951419,Edificios y estructuras prefabricados médicos,9514,Estructuras y edificios prefabricados,G,"Terrenos, Edificios, Estructuras y vías"

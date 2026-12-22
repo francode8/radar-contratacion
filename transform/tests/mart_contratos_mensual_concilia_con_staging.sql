@@ -1,28 +1,50 @@
--- El mart suma lo mismo que los contratos firmados del staging: ni contratos ni pesos de más o
--- de menos.
--- Devuelve una fila si algo no cuadra. Con cero contratos, los dos lados dan 0 y nulo.
-with mart as (
+-- El mart suma lo mismo que los contratos firmados del staging: ni contratos ni pesos de más o de
+-- menos. Se compara grupo por grupo, porque el total puede cuadrar aunque un contrato haya cambiado
+-- de mes o de modalidad. Devuelve los grupos que solo están en un lado.
+with staging as (
     select
-        coalesce(sum(contratos), 0) as contratos,
-        sum(valor_contratos) as valor
+        cast(date_trunc('month', fecha_de_firma) as date) as mes,
+        departamento,
+        coalesce(modalidad_de_contratacion, 'No Definido') as modalidad_de_contratacion,
+        count(*) as contratos,
+        sum(valor_del_contrato) as valor_contratos,
+        fecha_extraccion
+    from {{ ref('stg_secop__contratos') }}
+    where fecha_de_firma is not null
+    group by all
+),
+
+mart as (
+    select
+        mes,
+        departamento,
+        modalidad_de_contratacion,
+        contratos,
+        valor_contratos,
+        fecha_extraccion
     from {{ ref('mart_contratos_mensual') }}
 ),
 
-staging as (
-    select
-        count(*) as contratos,
-        sum(valor_del_contrato) as valor
-    from {{ ref('stg_secop__contratos') }}
-    where fecha_de_firma is not null
+-- except all compara en un solo sentido, y hacen falta los dos.
+diferencias as (
+    (
+        select * from staging
+        except all
+        select * from mart
+    )
+    union all
+    (
+        select * from mart
+        except all
+        select * from staging
+    )
 )
 
 select
-    mart.contratos as contratos_mart,
-    staging.contratos as contratos_staging,
-    mart.valor as valor_mart,
-    staging.valor as valor_staging
-from mart
-cross join staging
-where
-    mart.contratos is distinct from staging.contratos
-    or mart.valor is distinct from staging.valor
+    mes,
+    departamento,
+    modalidad_de_contratacion,
+    contratos,
+    valor_contratos,
+    fecha_extraccion
+from diferencias

@@ -117,7 +117,7 @@ git switch main && git pull
 | F1 | Conocer la fuente: perfilamiento y diccionario | `docs/f1-perfilamiento` | — | 1–2 |
 | F2 | Corte vertical: un hilo de punta a punta hasta Power BI | `feat/f2-corte-vertical` | v0.1.0 | 2 |
 | F3 | Extracción robusta de las 5 fuentes | `feat/f3-extraccion` | — | 3 |
-| F4 | Staging y calidad de datos | `feat/f4-staging` · `test/f4-calidad` | v0.2.0 | 4 |
+| F4 | Staging y calidad de datos | `feat/f4-staging-y-calidad` | v0.2.0 | 4 |
 | F5 | Modelo en estrella | `feat/f5-dimensiones` · `feat/f5-hechos` | v0.3.0 | 5 |
 | F6 | Actualización semanal automática | `ci/f6-actualizacion-semanal` | v0.4.0 | 5–6 |
 | F7 | Indicadores | `feat/f7-indicadores` | — | 6 |

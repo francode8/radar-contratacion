@@ -5,6 +5,8 @@ config-version: 2
 profile: radar
 
 model-paths: ["models"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
 test-paths: ["tests"]
 
 flags:
@@ -14,5 +16,7 @@ models:
   radar:
     staging:
       +materialized: view
+    intermediate:
+      +materialized: table
     marts:
       +materialized: table

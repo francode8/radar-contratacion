@@ -1,6 +1,6 @@
 [project]
 name = "radar-contratacion"
-version = "0.1.0"
+version = "0.2.0"
 description = "Radar de contratación pública con datos abiertos de SECOP II (Atlántico y Caribe)"
 readme = "README.md"
 license = "MIT"

@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil extract build export pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil extract unspsc frescura build build-sintetico calidad export pipeline clean
 
 # Si existe .env, uv lo carga (ahí va SOCRATA_APP_TOKEN); si no, se trabaja sin token.
 ENV_FILE := $(if $(wildcard .env),--env-file .env)
@@ -10,10 +10,13 @@ ENV_FILE := $(if $(wildcard .env),--env-file .env)
 # lee la fecha más reciente, y una prueba en la misma carpeta taparía la foto completa.
 ANIO ?=
 DATOS := $(if $(ANIO),data/prueba,data)
+# make build deja esta marca solo si dbt termina bien, y make export la exige: así no se publica un
+# mart que las pruebas rechazaron.
+APROBADO := $(DATOS)/warehouse/build_aprobado
 CARPETAS := $(if $(ANIO),RADAR_RAW=$(DATOS)/raw RADAR_WAREHOUSE=$(DATOS)/warehouse/radar.duckdb RADAR_EXPORT=$(DATOS)/export)
 
 help: ## Muestra esta ayuda
-	@grep -E '^[a-z_-]+:.*## ' Makefile | awk 'BEGIN {FS = ":.*## "}; {printf "  %-8s %s\n", $$1, $$2}'
+	@grep -E '^[a-z_-]+:.*## ' Makefile | awk 'BEGIN {FS = ":.*## "}; {printf "  %-15s %s\n", $$1, $$2}'
 
 setup: ## Instala dependencias (uv sync --locked) y activa los hooks de git
 	uv sync --locked
@@ -33,7 +36,7 @@ test: ## Corre las pruebas
 hooks: ## Corre todos los hooks de pre-commit sobre el repo
 	uv run --locked pre-commit run --all-files --show-diff-on-failure
 
-check: hooks test ## Lo mismo que el CI: hooks + pruebas
+check: hooks test build-sintetico ## Lo mismo que el CI: hooks, pruebas y dbt sobre datos inventados
 
 muestra: ## Descarga la muestra de la F1 (Atlántico, 2025) a data/exploracion/
 	uv run --locked $(ENV_FILE) python -m radar.exploracion.muestra
@@ -44,16 +47,39 @@ perfil: ## Corre sql/exploracion/ sobre la muestra (resultados en data/exploraci
 extract: ## Baja la foto de las cinco fuentes a data/raw/ (unos 40 minutos; con ANIO=2025, solo ese año)
 	$(CARPETAS) uv run --locked $(ENV_FILE) python -m radar.extract $(if $(ANIO),--anio $(ANIO))
 
+unspsc: ## Agrega al seed unspsc los nombres de las clases que falten (después de extract)
+	$(CARPETAS) uv run --locked $(ENV_FILE) python -m radar.semillas.unspsc
+
+frescura: ## Avisa si la fuente lleva más de diez días sin datos nuevos (después de extract)
+	@mkdir -p $(DATOS)/warehouse
+	$(CARPETAS) uv run --locked dbt source freshness --project-dir transform --profiles-dir transform
+
 build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
+	@rm -f $(APROBADO)
 	@mkdir -p $(DATOS)/warehouse
 	$(CARPETAS) uv run --locked dbt build --project-dir transform --profiles-dir transform
+	@touch $(APROBADO)
+
+build-sintetico: ## Corre dbt sobre la muestra inventada de las pruebas, como en el CI (en data/ci/)
+	uv run --locked python tests/muestra_sintetica.py data/ci/raw
+	@mkdir -p data/ci/warehouse
+	RADAR_RAW=data/ci/raw RADAR_WAREHOUSE=data/ci/warehouse/radar.duckdb uv run --locked dbt build --project-dir transform --profiles-dir transform
+
+calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
+	@$(CARPETAS) uv run --locked python -m radar.calidad
 
 export: ## Exporta los marts publicables a data/export/ (Parquet)
+	@test -f $(APROBADO) || { \
+		echo "Error: el último make build no terminó bien o no se ha corrido." >&2; \
+		exit 1; \
+	}
 	$(CARPETAS) uv run --locked python -m radar.export.parquet
 
 # Un paso por línea: si uno falla, make no corre los siguientes (también con make -j).
-pipeline: ## Todo: extract → build → export (con ANIO=2025, una prueba rápida en data/prueba/)
+# Con ANIO no se mira la frescura: los contratos de un año pasado son viejos a propósito.
+pipeline: ## Todo: extract → frescura → build → export (con ANIO=2025, una prueba rápida en data/prueba/)
 	$(MAKE) extract
+	$(if $(ANIO),,$(MAKE) frescura)
 	$(MAKE) build
 	$(MAKE) export
 

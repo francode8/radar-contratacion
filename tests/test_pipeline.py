@@ -1,17 +1,19 @@
-"""El corte vertical completo: extracción → dbt → exportación, y el objetivo ``make pipeline``."""
+"""El corte vertical completo: extracción → dbt → exportación, y los objetivos de make y del CI."""
 
 import os
 import re
 import shlex
 import shutil
 import subprocess
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
+from muestra_sintetica import adicion, contrato, escribir_raw, modificacion, proceso, proveedor
 from radar.export import parquet
 from radar.export.parquet import exportar
 from radar.extract import foto, manifiesto
@@ -20,7 +22,12 @@ from radar.extract.foto import extraer_foto
 
 RAIZ = Path(__file__).resolve().parents[1]
 DIA = date(2026, 12, 21)
-PASOS = ("python -m radar.extract", "dbt build", "python -m radar.export.parquet")
+PASOS = (
+    "python -m radar.extract",
+    "dbt source freshness",
+    "dbt build",
+    "python -m radar.export.parquet",
+)
 necesita_make = pytest.mark.skipif(shutil.which("make") is None, reason="make no está disponible")
 
 
@@ -87,19 +94,72 @@ def _comandos(plan: list[str]) -> list[str]:
 
 
 @necesita_make
-def test_make_pipeline_corre_los_tres_pasos_en_orden():
+def test_make_pipeline_corre_los_pasos_en_orden():
     plan = _plan_de_make("pipeline")
     comandos = _comandos(plan)
-    assert len(comandos) == 3
+    assert len(comandos) == 4
     assert all(paso in comando for paso, comando in zip(PASOS, comandos, strict=True))
     assert not [linea for linea in plan if "--anio" in linea or "RADAR_" in linea]
+
+
+@necesita_make
+@pytest.mark.parametrize("rechazado", [False, True], ids=["sin build", "último build fallido"])
+def test_make_export_exige_el_ultimo_build_aprobado(tmp_path, rechazado):
+    shutil.copy2(RAIZ / "Makefile", tmp_path)
+    uv = tmp_path / "uv"
+    uv.write_text('#!/bin/sh\necho "$@" >> llamadas\nexit "$CODIGO"\n', encoding="utf-8")
+    uv.chmod(0o755)
+    llamadas = tmp_path / "llamadas"
+    llamadas.touch()
+
+    def correr(objetivo, codigo=0):
+        return subprocess.run(
+            ["make", objetivo],
+            cwd=tmp_path,
+            env={"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "CODIGO": str(codigo)},
+            capture_output=True,
+            text=True,
+        )
+
+    if rechazado:
+        assert correr("pipeline").returncode == 0
+        comandos = llamadas.read_text(encoding="utf-8").splitlines()
+        assert len(comandos) == len(PASOS)
+        assert all(paso in comando for paso, comando in zip(PASOS, comandos, strict=True))
+        assert correr("build", codigo=1).returncode != 0
+        assert "dbt build" in llamadas.read_text(encoding="utf-8").splitlines()[-1]
+
+    anterior = tmp_path / "data" / "export" / "mart_contratos_mensual.parquet"
+    anterior.parent.mkdir(parents=True, exist_ok=True)
+    anterior.write_bytes(b"anterior")
+    antes = llamadas.read_bytes()
+    resultado = correr("export")
+    assert resultado.returncode != 0
+    assert "el último make build no terminó bien o no se ha corrido" in resultado.stderr.lower()
+    assert llamadas.read_bytes() == antes
+    assert anterior.read_bytes() == b"anterior"
+
+
+@necesita_make
+def test_con_un_anio_no_mira_la_frescura():
+    """Los contratos firmados en 2024 son viejos a propósito: avisaría siempre."""
+    comandos = _comandos(_plan_de_make("pipeline", "ANIO=2024"))
+    assert len(comandos) == 3
+    assert not [comando for comando in comandos if "freshness" in comando]
+
+
+@necesita_make
+@pytest.mark.parametrize(("argumentos", "datos"), [((), "data"), (("ANIO=2024",), "data/prueba")])
+def test_make_pipeline_crea_la_carpeta_antes_de_abrir_la_base(argumentos, datos):
+    plan = _plan_de_make("pipeline", *argumentos)
+    primero = next(linea for linea in plan if "dbt " in linea)
+    assert f"mkdir -p {datos}/warehouse" in plan[: plan.index(primero)]
 
 
 @necesita_make
 def test_make_con_un_anio_trabaja_en_data_prueba():
     plan = _plan_de_make("pipeline", "ANIO=2024")
     comandos = _comandos(plan)
-    assert len(comandos) == 3
     assert comandos[0].endswith("--anio 2024")
     for comando in comandos:
         assert dict(re.findall(r"\b(RADAR_\w+)=(\S+)", comando)) == {
@@ -107,7 +167,6 @@ def test_make_con_un_anio_trabaja_en_data_prueba():
             "RADAR_WAREHOUSE": "data/prueba/warehouse/radar.duckdb",
             "RADAR_EXPORT": "data/prueba/export",
         }
-    assert "mkdir -p data/prueba/warehouse" in plan
 
 
 @necesita_make
@@ -161,7 +220,82 @@ def test_un_anio_posterior_no_cambia_lo_que_lee_make_build(
     assert correr_dbt(rutas["RADAR_RAW"], rutas["RADAR_WAREHOUSE"]).success
     for nombre, valor in re.findall(r"\b(RADAR_\w+)=(\S+)", publicar):
         monkeypatch.setenv(nombre, valor)
-    assert parquet.main(shlex.split(publicar.split(PASOS[2])[1])) == 0
+    assert parquet.main(shlex.split(publicar.split(PASOS[-1])[1])) == 0
     assert _archivos_de_produccion() == originales
     assert (datos / "prueba" / "export" / resumen.archivo.name).is_file()
     assert _anios_del_mart() == antes
+
+
+def test_la_frescura_avisa_y_no_detiene(correr_dbt, tmp_path):
+    """Avisa a los diez días sin datos nuevos. Una fecha del futuro es un error y no lo tapa."""
+
+    def hace(dias: int) -> str:
+        return (datetime.now() - timedelta(days=dias)).isoformat()
+
+    raw = tmp_path / "raw"
+    escribir_raw(
+        raw,
+        {
+            "contratos": [
+                contrato(1, ultima_actualizacion=hace(9)),
+                contrato(2, ultima_actualizacion=hace(300)),
+            ],
+            "procesos": [
+                proceso(1, fecha_de_ultima_publicaci=hace(11)),
+                proceso(2, fecha_de_ultima_publicaci=hace(-300)),
+            ],
+            "adiciones": [adicion(1, 1, fecharegistro=hace(9))],
+            "modificaciones": [modificacion(1, 1, fecha_version=hace(11))],
+            "proveedores": [proveedor(1, fecha_creacion=hace(9))],
+        },
+    )
+    resultado = correr_dbt(raw, tmp_path / "radar.duckdb", "source", "freshness")
+    assert resultado.success
+    assert {r.node.name: str(r.status) for r in resultado.result} == {
+        "contratos": "pass",
+        "procesos": "warn",
+        "adiciones": "pass",
+        "modificaciones": "warn",
+        "proveedores": "pass",
+    }
+
+
+def _trabajo_del_ci() -> dict:
+    flujo = yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    return flujo["jobs"]["calidad"]
+
+
+@necesita_make
+def test_make_check_corre_lo_mismo_que_el_ci():
+    pasos = [paso.get("run", "") for paso in _trabajo_del_ci()["steps"]]
+    objetivos = [paso.removeprefix("make ") for paso in pasos if paso.startswith("make ")]
+    assert _plan_de_make("check") == [
+        linea for objetivo in objetivos for linea in _plan_de_make(objetivo)
+    ]
+
+
+def test_ningun_paso_del_ci_se_salta_ni_falla_en_silencio():
+    """Con ``if`` o ``continue-on-error``, el check quedaría en verde sin haber revisado nada."""
+    trabajo = _trabajo_del_ci()
+    for parte in (trabajo, *trabajo["steps"]):
+        assert not {"if", "continue-on-error"} & parte.keys(), parte["name"]
+
+
+@necesita_make
+def test_el_ci_corre_dbt_build():
+    """La foto real no se versiona: en el CI, dbt corre sobre la muestra inventada."""
+    trabajo = _trabajo_del_ci()
+    # Con este nombre lo exige la protección de main: si cambia, ningún PR se puede fusionar.
+    assert trabajo["name"] == "Hooks y pruebas"
+    assert "make build-sintetico" in [paso.get("run") for paso in trabajo["steps"]]
+
+    escribir, construir = (
+        linea
+        for linea in _plan_de_make("build-sintetico")
+        if "muestra_sintetica.py" in linea or "dbt build" in linea
+    )
+    assert escribir.endswith("tests/muestra_sintetica.py data/ci/raw")
+    assert dict(re.findall(r"\b(RADAR_\w+)=(\S+)", construir)) == {
+        "RADAR_RAW": "data/ci/raw",
+        "RADAR_WAREHOUSE": "data/ci/warehouse/radar.duckdb",
+    }

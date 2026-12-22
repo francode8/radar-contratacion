@@ -3,9 +3,11 @@
 import re
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from radar.alcance import cargar_alcance
+from test_staging import NOMBRES
 
 DICCIONARIO = Path(__file__).resolve().parents[1] / "docs" / "diccionario_datos.md"
 ENCABEZADO = [
@@ -80,6 +82,20 @@ def test_los_tipos_coinciden_con_el_diccionario(diccionario):
             for fila in diccionario[clave]["filas"]
         }
         assert dataset.tipos == documentados, clave
+
+
+@pytest.mark.parametrize("tabla", list(NOMBRES))
+def test_los_tipos_del_diccionario_coinciden_con_el_staging(diccionario, build_sintetico, tabla):
+    documentados = {
+        fila["Columna"].strip("`"): fila["Tipo (fuente → radar)"].split(" → ")[1]
+        for fila in diccionario[tabla]["filas"]
+    }
+    with duckdb.connect(str(build_sintetico.warehouse), read_only=True) as con:
+        columnas = con.execute(f"DESCRIBE main.stg_secop__{tabla}").fetchall()
+    tipos = {nombre: tipo for nombre, tipo, *_ in columnas}
+    assert documentados == {
+        columna: tipos[NOMBRES[tabla].get(columna, columna)] for columna in documentados
+    }
 
 
 def test_datos_personales_y_texto_libre_sin_ejemplos(diccionario):

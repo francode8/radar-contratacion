@@ -21,7 +21,8 @@
 
   Cómo se armó la muestra: [perfilamiento](perfilamiento.md) §2. Estas cifras no describen a todo SECOP II.
 - **Tipo (fuente → radar).**
-  - A la izquierda va el tipo de la columna en Socrata. A la derecha va el tipo de la vista tipada de [`sql/exploracion/00_tipos.sql`](../sql/exploracion/00_tipos.sql), que anticipa el staging de la F4.
+  - A la izquierda va el tipo de la columna en Socrata. A la derecha va el tipo en el staging de dbt ([`transform/models/staging/secop/`](../transform/models/staging/secop/)).
+  - Algunas columnas cambian de nombre en el staging: ver «Nombres en el staging», al final.
   - Los identificadores se guardan como texto aunque Socrata los declare `number`.
   - Los enteros pasan por la macro `entero()`, que deja nulo lo que no es entero en vez de redondearlo.
 - **% nulos.**
@@ -81,11 +82,11 @@ Cada fila es un contrato y la clave es `id_contrato`. La descarga filtra por `de
 | `documento_proveedor` | Número de documento del contratista: cédula si es persona natural, NIT si es jurídica. | text → VARCHAR | 0 | sí | — | Q06: 37 contratos no traen un documento válido (vacío, «No Definido» o con letras; uno trae un correo electrónico). Trae puntos y guiones. En la F5 se seudonimiza para las personas naturales. |
 | `proveedor_adjudicado` | Nombre del contratista. | text → VARCHAR | 0 | sí | — | Para una persona natural es su nombre propio. El tablero solo muestra el de las personas jurídicas (diseño §11). |
 | `codigo_proveedor` | Código del contratista en SECOP II. | text → VARCHAR | 0 | sí | — | Identifica a una persona natural igual que su cédula. Cruza con `proveedores.codigo` en 31.037 contratos. N02: 756 contratos traen un código que no está en el registro de proveedores. |
-| `es_grupo` | Si el contratista es un consorcio o una unión temporal. | text → VARCHAR | 0 | no | No | Tiene 2 valores (Si/No). R07 lo usa para excluir los grupos. |
-| `es_pyme` | Si el contratista es una pyme. | text → VARCHAR | 0 | no | No | Aquí viene como Si/No; en proveedores, `espyme` viene como SI/NO. |
-| `habilita_pago_adelantado` | Si el contrato permite pagar un anticipo. | text → VARCHAR | 0 | no | No | Hay 77 «Si» y 1 «No Definido». |
-| `liquidaci_n` | Si el contrato tiene liquidación. «Si» no quiere decir que ya se liquidó. | text → VARCHAR | 0 | no | No | El nombre es «liquidación»: Socrata cambia la «ó» por «_». Hay 2.859 «Si»: 983 siguen «En ejecución» y 990 están «Modificado», y en 118 la liquidación empieza después del 21-dic-2026. |
-| `el_contrato_puede_ser_prorrogado` | Si el contrato admite prórroga. | text → VARCHAR | 0 | no | No | Tiene 2 valores. |
+| `es_grupo` | Si el contratista es un consorcio o una unión temporal. | text → BOOLEAN | 0 | no | No | Tiene 2 valores (Si/No). R07 lo usa para excluir los grupos. |
+| `es_pyme` | Si el contratista es una pyme. | text → BOOLEAN | 0 | no | No | Aquí viene como Si/No; en proveedores, `espyme` viene como SI/NO. |
+| `habilita_pago_adelantado` | Si el contrato permite pagar un anticipo. | text → BOOLEAN | 0 | no | No | Hay 77 «Si» y 1 «No Definido». |
+| `liquidaci_n` | Si el contrato tiene liquidación. «Si» no quiere decir que ya se liquidó. | text → BOOLEAN | 0 | no | No | El nombre es «liquidación»: Socrata cambia la «ó» por «_». Hay 2.859 «Si»: 983 siguen «En ejecución» y 990 están «Modificado», y en 118 la liquidación empieza después del 21-dic-2026. |
+| `el_contrato_puede_ser_prorrogado` | Si el contrato admite prórroga. | text → BOOLEAN | 0 | no | No | Tiene 2 valores. |
 | `valor_del_contrato` | Valor **actual** del contrato, en pesos, con las adiciones ya sumadas. | number → DECIMAL(18,2) | 0 | no | 12000000.00 | La definición oficial dice «valor total». La F1 midió que incluye las adiciones (pregunta a): 150 de 156 contratos con adición en valor superan el valor adjudicado. Q02: 109 contratos valen ≤ 0. Q05: 32 valores extremos. |
 | `valor_de_pago_adelantado` | Valor del anticipo pactado. | number → DECIMAL(18,2) | 0 | no | 0.00 | Casi siempre vale 0 (hay 79 valores distintos). Lo usa R09. |
 | `valor_facturado` | Valor facturado a la fecha de la descarga. | number → DECIMAL(18,2) | 0 | no | 0.00 | Cambia sin mover `ultima_actualizacion` (ADR-003). Lo usa I11. |
@@ -93,7 +94,7 @@ Cada fila es un contrato y la clave es `id_contrato`. La descarga filtra por `de
 | `valor_pagado` | Valor pagado a la fecha. | number → DECIMAL(18,2) | 0 | no | 0.00 | En 15 contratos lo pagado supera el valor del contrato. Lo usa I11. |
 | `valor_pendiente_de_ejecucion` | Parte del valor del contrato que falta pagar. | number → DECIMAL(18,2) | 0 | no | 0.00 | Es `valor_del_contrato − valor_pagado` en los 31.793 contratos: es una columna derivada. |
 | `dias_adicionados` | Días de prórroga acumulados del contrato. | number → BIGINT | 0 | no | 0 | Se parece más a los `dias_extendidos` de la última modificación publicada (13.227 de 14.309) que a su suma (11.394). Por eso parece un total acumulado, no un evento. |
-| `duraci_n_del_contrato` | Duración del contrato, como texto: un número y una unidad. No hay una regla única sobre si ya trae las prórrogas. | text → VARCHAR | 0 | no | 3 Mes(es) | Hay que separar el número de la unidad (Dia(s), Semana(s), Mes(es), Año(s) y, en un contrato, Hora(s)); hay 517 valores. En 3.121 de 5.426 contratos con días adicionados, la duración de inicio a fin se parece a esta, y en 1.179 a esta más lo adicionado. De 3.480 con duración en días, restarle los días adicionados da 0 en 13 y un número negativo en 127. Lo usa R02. |
+| `duraci_n_del_contrato` | Duración del contrato, como texto: un número y una unidad. No hay una regla única sobre si ya trae las prórrogas. | text → BIGINT | 0 | no | 3 Mes(es) | Hay que separar el número de la unidad (Dia(s), Semana(s), Mes(es), Año(s) y, en un contrato, Hora(s)); hay 517 valores. En 3.121 de 5.426 contratos con días adicionados, la duración de inicio a fin se parece a esta, y en 1.179 a esta más lo adicionado. De 3.480 con duración en días, restarle los días adicionados da 0 en 13 y un número negativo en 127. Lo usa R02. |
 | `origen_de_los_recursos` | Origen presupuestal de los recursos. | text → VARCHAR | 0 | no | Distribuido | Tiene 2 valores: Distribuido y Recursos Propios. |
 
 ## procesos · p6dx-8zbt · SECOP II - Procesos de Contratación
@@ -115,7 +116,7 @@ Cada fila es un proceso (un requerimiento) y la clave es `id_del_proceso`. Un po
 | `fase` | Fase en la que va el proceso. | text → VARCHAR | 0 | no | Presentación de oferta | Casi toda la contratación directa (13.993 de 14.000 procesos) se queda en «Presentación de oferta», aunque el portafolio ya tenga contrato. Mezcla idiomas («Clarification submission», «Pré-Calificación de competidores») y mayúsculas («Presentación de Observaciones»). |
 | `estado_del_procedimiento` | Estado del procedimiento de compra. | text → VARCHAR | 0 | no | Seleccionado | Tiene 4 valores. |
 | `estado_resumen` | Estado resumido del proceso. | text → VARCHAR | 0 | no | Presentación de oferta | Tiene 11 valores; 1.596 procesos vienen como «Adjudicado». |
-| `adjudicado` | Si el proceso se adjudicó. | text → VARCHAR | 0 | no | No | N04: 14.002 procesos de contratación directa dicen «No» aunque son el proceso de un contrato. Solo es confiable en los procesos competitivos. |
+| `adjudicado` | Si el proceso se adjudicó. | text → BOOLEAN | 0 | no | No | N04: 14.002 procesos de contratación directa dicen «No» aunque son el proceso de un contrato. Solo es confiable en los procesos competitivos. |
 | `fecha_de_publicacion_del` | Fecha de la primera publicación del proceso. | calendar_date → TIMESTAMP | 0 | no | 2025-01-27 09:02:40 | Viene en hora de Colombia: solo 281 publicaciones caen entre las 0 y las 5 h. Para contratos de 2025 empieza en 2022-08, por eso los procesos se bajan por portafolio y no por año de publicación. La usan I09 y R04. |
 | `fecha_de_ultima_publicaci` | Fecha de la última publicación del proceso. | calendar_date → TIMESTAMP | 0,01 | no | 2025-01-27 09:02:40 | Es igual a la primera en 20.756 de 20.758 procesos. |
 | `fecha_de_recepcion_de` | Fecha límite para recibir las respuestas de los proveedores. | calendar_date → TIMESTAMP | 89,03 | no | 2025-04-03 10:00:00 | Está vacía en toda la contratación directa (14.000 procesos) y en 4.481 de los 6.758 procesos restantes. La usan I09 y R04. |
@@ -159,7 +160,7 @@ Cada fila es una versión del contrato y la clave es `identificador_modificacion
 | `fecha_inicio_contrato` | Fecha de inicio del contrato en esta versión. | calendar_date → TIMESTAMP | 0 | no | 2025-02-10 13:00:00 | Viene en UTC. Menos 5 h, coincide con el inicio del contrato en 14.309 de 14.309. |
 | `fecha_fin_contrato` | Fecha de fin del contrato en esta versión. | calendar_date → TIMESTAMP | 0 | no | 2025-12-23 23:00:00 | Viene en UTC: el fin más común es a las 04:59, que son las 23:59 en Colombia. La de la última publicada coincide con el fin del contrato en 13.825 de 14.309. |
 | `dias_extendidos` | Días de prórroga del contrato en esta versión. | number → BIGINT | 0 | no | 0 | Parece un total acumulado, como `valor_modificacion`: ver `contratos.dias_adicionados`. |
-| `valor_modificacion` | Valor **total** del contrato en esta versión. No es el valor que se adiciona. | number → DECIMAL(18,2) | 0 | no | 15000000.00 | La definición oficial dice «valor de la modificación»; la F1 midió que es el total (pregunta b). El de la última publicada coincide con el valor del contrato en 13.819 de 14.309. Sumarlo no tiene sentido. |
+| `valor_modificacion` | Valor **total** del contrato en esta versión. No es el valor que se adiciona. | number → DECIMAL(24,2) | 0 | no | 15000000.00 | La definición oficial dice «valor de la modificación»; la F1 midió que es el total (pregunta b). El de la última publicada coincide con el valor del contrato en 13.819 de 14.309. Sumarlo no tiene sentido. |
 | `version_anterior_del_contrato` | Número de la versión que se modifica. | number → BIGINT | 0 | no | 2 | Tiene 13 valores. |
 | `numero_version` | Número de esta versión. | number → BIGINT | 0 | no | 9 | No crece con el tiempo: en `CO1.PCCNTR.7334578` baja de 24 a 14. Para ordenar se usa `fecha_de_aprobacion`. |
 | `fecha_version` | Fecha de esta versión del contrato. | calendar_date → TIMESTAMP | 0 | no | 2025-05-29 23:13:45 | Viene en UTC y queda décimas de segundo antes de `fecha_de_aprobacion` (mediana: 0,21 s). Menos 5 h, es la `ultima_actualizacion` del contrato en 13.181 de 14.295. |
@@ -174,4 +175,31 @@ Cada fila es un proveedor registrado y la clave es `codigo`. Se baja por el cód
 | `fecha_creacion` | Fecha del primer registro del proveedor en la plataforma. | calendar_date → TIMESTAMP | 0 | no | 2019-12-21 16:02:34 | La usa R07 (proveedor recién registrado). La zona horaria no se verificó: el 17 % cae entre las 0 y las 5 h, lo que sugiere UTC. Para R07, que cuenta días, eso pesa poco. No se convierte hasta verificarla. |
 | `departamento` | Departamento de la sede principal, si el proveedor es colombiano. | text → VARCHAR | 0 | no | Atlántico | Tiene 35 valores, y 20,89 % viene como «No Provisto», que es el relleno de esta columna. |
 | `tipo_empresa` | Tipo de persona o de empresa que declaró el proveedor al registrarse. | text → VARCHAR | 0 | no | Persona Natural colombiana | Tiene 29 valores; 2.755 proveedores vienen como «Otro». R07 lo usa para quedarse con las personas jurídicas. Decide si un nombre se puede mostrar: solo cuando dice que no es persona natural (diseño §11). 24 contratos con NIT tienen aquí «Persona Natural colombiana». |
-| `espyme` | Si el proveedor se registró como pyme. | text → VARCHAR | 0 | no | NO | Viene como SI/NO, en mayúsculas, a diferencia de `contratos.es_pyme` (Si/No). |
+| `espyme` | Si el proveedor se registró como pyme. | text → BOOLEAN | 0 | no | NO | Viene como SI/NO, en mayúsculas, a diferencia de `contratos.es_pyme` (Si/No). |
+
+## Nombres en el staging
+
+El staging conserva los nombres de la fuente, salvo los que están cortados, abreviados o dicen otra cosa.
+
+| Tabla | En la fuente | En el staging |
+|---|---|---|
+| contratos | `proceso_de_compra` | `id_del_portafolio`, como se llama en procesos |
+| contratos | `urlproceso` | `url_proceso` y `aviso`, el `noticeUID` que trae la URL |
+| contratos | `codigo_de_categoria_principal` | `codigo_unspsc` (ocho dígitos) y `clase_unspsc` (los seis primeros) |
+| contratos | `justificacion_modalidad_de` | `justificacion_modalidad` |
+| contratos | `tipodocproveedor` | `tipo_documento_proveedor` |
+| contratos | `liquidaci_n` | `tiene_liquidacion` |
+| contratos | `el_contrato_puede_ser_prorrogado` | `puede_ser_prorrogado` |
+| contratos | `duraci_n_del_contrato` | `duracion` (BIGINT) y `unidad_de_duracion` (VARCHAR) |
+| procesos | `entidad` | `nombre_entidad` |
+| procesos | `departamento_entidad` | `departamento` |
+| procesos | `urlproceso` | `url_proceso` y `aviso` |
+| procesos | `fecha_de_publicacion_del` | `fecha_de_publicacion` |
+| procesos | `fecha_de_ultima_publicaci` | `fecha_de_ultima_publicacion` |
+| procesos | `fecha_de_recepcion_de` | `fecha_de_recepcion_de_respuestas` |
+| procesos | `proveedores_unicos_con` | `proveedores_unicos_con_respuestas` |
+| adiciones | `fecharegistro` | `fecha_registro` |
+| proveedores | `codigo` | `codigo_proveedor` |
+| proveedores | `espyme` | `es_pyme` |
+
+Además, todas las tablas traen `fecha_extraccion`, el día en que se bajó la foto.
