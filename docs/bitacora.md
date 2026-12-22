@@ -48,6 +48,7 @@ Formato fijo:
 - El raw se particiona por fecha de extracción, en hora de Colombia, y el staging lee solo la más reciente: repetir el mismo día no duplica nada.
 - Power BI corre en un PC con Windows. El Parquet le llega desde un pre-release de prueba y, al cerrar la fase, desde la v0.1.0.
 - Fusioné la F2 antes de la prueba en Power BI, porque no tenía acceso al PC. El pre-release quedó publicado para hacerla después, y la v0.1.0 sale con la prueba ya hecha.
+- La v0.1.0 sale sin captura del visual, solo con el Parquet. La prueba salió bien, pero no alcancé a tomar la captura y por ahora no tengo acceso al PC con Windows. Tampoco anoté la versión de Power BI ni el total de la tarjeta. Las capturas del tablero llegan en la F9.
 
 **El flujo, con mis palabras:**
 

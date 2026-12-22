@@ -69,3 +69,4 @@ Prueba en Power BI Desktop, en un PC con Windows, con el Parquet del pre-release
 - **Cargas:** funcionaron las dos, la del archivo local y la directa desde GitHub. Cada una trajo 119 filas y 6 columnas.
 - **Tipos:** `mes` como fecha, `contratos` como número entero y `valor_contratos` como número decimal.
 - **Visual:** un gráfico de contratos por mes, con una barra para cada mes de 2025.
+- **Lo que no quedó registrado:** no hay captura del visual, y no se anotaron la versión de Power BI Desktop ni el total de la tarjeta.

@@ -47,7 +47,7 @@ Instálalo desde Microsoft Store (busca «Power BI Desktop») o desde la página
 
 ## 4. El visual de la F2
 
-El visual con que la F2 probó la cadena está en el release [v0.1.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.1.0), en `captura_visual_f2.png`. Para armarlo:
+La F2 probó la cadena con un gráfico de contratos por mes. Así se arma, con una tarjeta para comprobar el total:
 
 1. Un **gráfico de columnas agrupadas** con `mes` en el eje X y `contratos` como valor (suma). Si Power BI convierte `mes` en una jerarquía (Año, Trimestre, Mes…), abre la flecha del campo en el eje y elige `mes` en lugar de **Jerarquía de fechas**: así queda una columna por mes.
 2. Una **tarjeta** con la suma de `contratos`. En la v0.1.0 debe dar 31.793, las filas que concilió el extractor con la API.
