@@ -1,6 +1,6 @@
 # Power BI · leer los Parquet del proyecto
 
-Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, el Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). El tablero completo, como proyecto PBIP, llega en la F9.
+Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, los Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas con el mart mensual ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La sección 5 explica cómo armar el modelo en estrella de la F5. El tablero completo, como proyecto PBIP, llega en la F9.
 
 El archivo es `mart_contratos_mensual.parquet`: contratos y valor por mes de firma, departamento y modalidad. El de la v0.1.0 trae los contratos del Atlántico firmados en 2025: 119 filas, sin datos personales. Desde la F3, `make pipeline` produce ese archivo con todos los años. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
 
@@ -39,7 +39,7 @@ Instálalo desde Microsoft Store (busca «Power BI Desktop») o desde la página
 3. Si pregunta cómo conectarse a `https://github.com/`, elige **Anónimo**: el release es público.
 4. Revisa los tipos como en el paso anterior. Si también cargaste el archivo local, cambia el nombre de esta consulta para distinguirlas. Luego **Cerrar y aplicar.**
 
-**Qué trae cada release.** La v0.1.0 trae el Atlántico de 2025: 119 filas y 31.793 contratos. Desde la v0.2.0 el archivo trae todos los años, de noviembre de 2016 a diciembre de 2026: 904 filas y 191.548 contratos. Con `"latest"`, el informe pasa solo de la una a la otra. Entonces cambian el total de la tarjeta y el título del visual, que hablan de 2025.
+**Qué trae cada release.** La v0.1.0 trae el Atlántico de 2025: 119 filas y 31.793 contratos. Desde la v0.2.0 el archivo trae todos los años, de noviembre de 2016 a diciembre de 2026: 904 filas y 191.548 contratos. Con `"latest"`, el informe pasa solo de la una a la otra. Entonces cambian el total de la tarjeta y el título del visual, que hablan de 2025. Desde la v0.3.0 hay siete archivos más, los de la estrella, y este conserva sus columnas y sus tipos.
 
 **Por qué lleva `Binary.Buffer`.** Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Un archivo pequeño de otra fuente, como GitHub, se lee si antes se carga completo en memoria con `Binary.Buffer`. Sin eso aparece el error *«Parquet.Document cannot be used with streamed binary values»*.
 
@@ -55,3 +55,67 @@ La F2 probó la cadena con un gráfico de contratos por mes. Así se arma, con u
 2. Una **tarjeta** con la suma de `contratos`. En la v0.1.0 debe dar 31.793, las filas que concilió el extractor con la API.
 3. Título: **Contratos firmados por mes · Atlántico 2025**.
 4. Un cuadro de texto con la fuente: **Fuente: SECOP II (datos.gov.co), CC BY-SA 4.0**.
+
+## 5. El modelo en estrella
+
+> **Sin probar todavía en Power BI.** Esta sección sale de la documentación de Microsoft y se comprueba en la F9.
+
+Desde la v0.3.0 cada release trae también las siete tablas de la estrella. En el centro están los hechos, que se cuentan y se suman; alrededor, las dimensiones, por las que se filtra.
+
+| Archivo | Una fila por |
+|---|---|
+| `fct_contratos` | contrato |
+| `fct_modificaciones` | modificación publicada de un contrato |
+| `dim_entidad` | entidad que compra |
+| `dim_proveedor` | proveedor; las personas salen con un seudónimo ([ADR-005](../docs/decisiones/ADR-005-seudonimos-para-las-personas.md)) |
+| `dim_modalidad` | modalidad de contratación |
+| `dim_categoria` | clase UNSPSC: qué se compra |
+| `dim_fecha` | día, de 2015 a 2027 |
+
+### Cargar las tablas
+
+1. Crea una **consulta en blanco**, llámala `LeerTabla` y pega esto en el **Editor avanzado**:
+
+   ```m
+   (tabla as text) as table =>
+       let
+           Ruta = "francode8/radar-contratacion/releases/latest/download/" & tabla & ".parquet"
+       in
+           Parquet.Document(Binary.Buffer(Web.Contents("https://github.com", [RelativePath = Ruta])))
+   ```
+
+2. Por cada archivo, crea otra consulta en blanco con su nombre y esta línea: `= LeerTabla("fct_contratos")`.
+3. En `dim_fecha`, agrega un paso que deje solo las filas con `fecha_key` mayor que 0. Las otras dos, -1 y -2, no son un día: son «Sin información» y «Fuera del calendario».
+4. **Cerrar y aplicar.** Luego marca `dim_fecha` como **tabla de fechas**, con la columna `fecha`. Power BI [pide](https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-date-tables) que esa columna no tenga nulos ni días faltantes; por eso se quitan antes las dos filas sin día.
+
+Un contrato sin fecha no se pierde: en los visuales por fecha sale como «(En blanco)».
+
+### Relacionar las tablas
+
+Todas las relaciones son de varios a uno, con filtro en una sola dirección: de la dimensión hacia los hechos.
+
+| Desde | Hacia | Activa |
+|---|---|---|
+| `fct_contratos[entidad_key]` | `dim_entidad[entidad_key]` | Sí |
+| `fct_contratos[proveedor_key]` | `dim_proveedor[proveedor_key]` | Sí |
+| `fct_contratos[modalidad_key]` | `dim_modalidad[modalidad_key]` | Sí |
+| `fct_contratos[categoria_key]` | `dim_categoria[categoria_key]` | Sí |
+| `fct_contratos[fecha_firma_key]` | `dim_fecha[fecha_key]` | Sí |
+| `fct_contratos[fecha_inicio_key]` | `dim_fecha[fecha_key]` | No |
+| `fct_contratos[fecha_fin_key]` | `dim_fecha[fecha_key]` | No |
+| `fct_modificaciones[id_contrato]` | `fct_contratos[id_contrato]` | Sí |
+| `fct_modificaciones[fecha_aprobacion_key]` | `dim_fecha[fecha_key]` | No |
+
+Entre dos tablas [solo puede haber un camino activo](https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-relationships-understand). Por eso `dim_fecha` filtra por la fecha de firma, y las otras fechas se usan dentro de una medida:
+
+```dax
+Contratos que terminan =
+CALCULATE (
+    COUNTROWS ( fct_contratos ),
+    USERELATIONSHIP ( fct_contratos[fecha_fin_key], dim_fecha[fecha_key] )
+)
+```
+
+### Comprobar que quedó bien
+
+Con la foto del 22 de diciembre de 2026, `COUNTROWS(fct_contratos)` da 193.681. Con un filtro en `dim_fecha` que quite «(En blanco)» da 191.548, los contratos firmados: lo mismo que suma `contratos` en el mart mensual.

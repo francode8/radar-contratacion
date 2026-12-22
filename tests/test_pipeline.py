@@ -46,8 +46,8 @@ def test_corte_vertical_sin_internet(alcance, crear_api, correr_dbt, tmp_path):
     extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA)
     resultado = correr_dbt(raw, warehouse)
     assert resultado.success
-    [resumen] = exportar(warehouse, carpeta / "export")
-    assert resumen.filas == 3
+    resumen, *_ = exportar(warehouse, carpeta / "export")
+    assert (resumen.tabla, resumen.filas) == ("mart_contratos_mensual", 3)
     with duckdb.connect() as con:
         filas = con.execute(
             "SELECT * FROM read_parquet(?) ORDER BY mes", [str(resumen.archivo)]
@@ -246,7 +246,7 @@ def test_un_anio_posterior_no_cambia_lo_que_lee_make_build(
     extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA)
     antes = _anios_del_mart()
     assert antes == [(2024, 1), (2025, 2)]
-    [resumen] = exportar(warehouse, datos / "export")
+    exportados = exportar(warehouse, datos / "export")
     originales = _archivos_de_produccion()
 
     # Las opciones de cada comando pueden cambiar la carpeta que indica el entorno.
@@ -265,7 +265,8 @@ def test_un_anio_posterior_no_cambia_lo_que_lee_make_build(
         monkeypatch.setenv(nombre, valor)
     assert parquet.main(shlex.split(publicar.split(PASOS[-1])[1])) == 0
     assert _archivos_de_produccion() == originales
-    assert (datos / "prueba" / "export" / resumen.archivo.name).is_file()
+    for tabla in exportados:
+        assert (datos / "prueba" / "export" / tabla.archivo.name).is_file()
     assert _anios_del_mart() == antes
 
 
