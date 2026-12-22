@@ -76,7 +76,9 @@ adiciones as (
         not exists (
             select 1
             from {{ ref('stg_secop__modificaciones') }} as modificaciones
-            where modificaciones.identificador_modificacion = adiciones.identificador
+            where
+                modificaciones.identificador_modificacion = adiciones.identificador
+                and modificaciones.id_contrato = adiciones.id_contrato
         ) as n08,
         adiciones.tipo is null as n12
     from {{ ref('stg_secop__adiciones') }} as adiciones

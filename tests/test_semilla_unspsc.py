@@ -56,9 +56,15 @@ def test_pide_solo_las_clases_que_faltan(archivo):
 
     cliente, api = _api([SERVICIOS, OBRA])
     assert unspsc.completar(cliente, ["801116", "721411", "721411"], archivo) == 1
-    assert _clases_pedidas(api) == ["id_clase = '721411'"]
+    assert _clases_pedidas(api) == ["(id_clase = '721411') AND (nombre_clase IS NOT NULL)"]
     assert [peticion.url.params["$limit"] for peticion in api.peticiones] == ["1"]
     assert [fila["clase"] for fila in _leer(archivo)] == ["721411", "801116"]
+
+
+def test_pide_una_fila_con_nombre_antes_de_limitar_a_una(archivo):
+    cliente, _ = _api([{**OBRA, "nombre_clase": ""}, OBRA])
+    assert unspsc.completar(cliente, ["721411"], archivo) == 1
+    assert [fila["clase"] for fila in _leer(archivo)] == ["721411"]
 
 
 def test_quita_la_letra_del_nombre_del_grupo(archivo):
@@ -88,6 +94,30 @@ def test_una_clase_sin_nombre_no_se_inventa(archivo, filas, caplog):
     assert "721411" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("original", "cambio"),
+    [
+        ('"721411"', '"721412"'),
+        ('"7214"', '"7215"'),
+        (OBRA["nombre_familia"], " "),
+        ('"F"', '""'),
+        (OBRA["nombre_grupo"], "[F]"),
+        (',"[F] Servicios"', ""),
+    ],
+)
+def test_vuelve_a_pedir_la_clase_si_la_respuesta_no_sirve(archivo, caplog, original, cambio):
+    cliente, api = _api([OBRA])
+    # La respuesta puede traer otra clase aunque la consulta pida la correcta.
+    api.alterar_csv[unspsc.DATASET] = lambda texto: texto.replace(original, cambio)
+    assert unspsc.completar(cliente, ["721411"], archivo) == 0
+    assert not archivo.exists()
+    assert "721411" in caplog.text
+
+    cliente, _ = _api([OBRA])
+    assert unspsc.completar(cliente, ["721411"], archivo) == 1
+    assert [fila["clase"] for fila in _leer(archivo)] == ["721411"]
+
+
 def test_si_la_api_falla_guarda_lo_que_ya_trajo(archivo):
     """Son unas mil consultas: al repetir, pide solo las que faltan."""
     cliente, api = _api([SERVICIOS, OBRA])
@@ -96,7 +126,10 @@ def test_si_la_api_falla_guarda_lo_que_ya_trajo(archivo):
         unspsc.completar(cliente_que_falla, ["721411", "801116"], archivo)
     assert [fila["clase"] for fila in _leer(archivo)] == ["721411"]
     assert unspsc.completar(cliente, ["721411", "801116"], archivo) == 1
-    assert _clases_pedidas(api) == ["id_clase = '721411'", "id_clase = '801116'"]
+    assert _clases_pedidas(api) == [
+        "(id_clase = '721411') AND (nombre_clase IS NOT NULL)",
+        "(id_clase = '801116') AND (nombre_clase IS NOT NULL)",
+    ]
 
 
 def test_sin_nada_nuevo_no_escribe(archivo):
@@ -106,13 +139,26 @@ def test_sin_nada_nuevo_no_escribe(archivo):
     assert list(archivo.parent.iterdir()) == []
 
 
-def test_las_clases_son_las_mismas_del_staging(build_sintetico):
+def test_las_clases_son_las_mismas_del_staging(build_sintetico, tmp_path):
     with duckdb.connect(str(build_sintetico.warehouse), read_only=True) as con:
         filas = con.execute(
             "SELECT DISTINCT clase_unspsc FROM main.stg_secop__contratos "
             "WHERE clase_unspsc IS NOT NULL ORDER BY clase_unspsc"
         ).fetchall()
-    assert unspsc.clases_de_los_contratos(build_sintetico.raw) == [clase for (clase,) in filas]
+    esperadas = ["721411", "801116", "999999"]
+    assert [clase for (clase,) in filas] == esperadas
+    assert unspsc.clases_de_los_contratos(build_sintetico.raw) == esperadas
+
+    # Por separado, porque el código largo acabaría en la misma clase que el válido.
+    for codigo, clases in [
+        ("V1.980111600", []),
+        ("V1.80111600\xa0", ["801116"]),
+        ("72141100", []),
+        ("V1X72141100", []),
+    ]:
+        fila = contrato(1, codigo_de_categoria_principal=codigo)
+        escribir_raw(tmp_path, {"contratos": [fila]})
+        assert unspsc.clases_de_los_contratos(tmp_path) == clases
 
 
 def test_las_clases_salen_de_la_foto_mas_reciente(tmp_path):

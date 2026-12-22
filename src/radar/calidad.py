@@ -67,7 +67,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.base.is_file():
         print(f"Error: no existe {args.base}; corre make build", file=sys.stderr)
         return 1
-    print(tabla_de_resultados(args.base))
+    try:
+        print(tabla_de_resultados(args.base))
+    except duckdb.CatalogException:
+        print(f"Error: a {args.base} le falta dq_resultados; corre make build", file=sys.stderr)
+        return 1
     return 0
 
 

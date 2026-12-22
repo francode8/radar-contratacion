@@ -56,12 +56,12 @@ def clases_de_los_contratos(raw: Path) -> list[str]:
     if not fotos:
         raise SinFoto(f"no hay contratos en {raw}; corre make extract")
     with duckdb.connect() as con:
-        # La misma expresión que clase_unspsc en stg_secop__contratos.sql; una prueba las compara.
+        # La misma expresión que codigo_unspsc en stg_secop__contratos.sql; una prueba las compara.
         filas = con.execute(
             r"""
-            SELECT DISTINCT regexp_extract(
-                codigo_de_categoria_principal, '([0-9]{6})[0-9]{2}\s*$', 1
-            ) AS clase
+            SELECT DISTINCT left(regexp_extract(
+                codigo_de_categoria_principal, '^[\s\p{Z}]*V1\.([0-9]{8})[\s\p{Z}]*$', 1
+            ), 6) AS clase
             FROM read_parquet(?)
             WHERE clase <> ''
             ORDER BY clase
@@ -74,7 +74,7 @@ def clases_de_los_contratos(raw: Path) -> list[str]:
 def completar(cliente: ClienteSocrata, clases: Iterable[str], archivo: Path) -> int:
     """Agrega al archivo las clases que le faltan y devuelve cuántas agregó.
 
-    Una clase que SECOP I no nombra no se inventa: queda por fuera, con un aviso.
+    Si SECOP I no da una ficha completa de la clase, queda por fuera, con un aviso.
     """
     filas = _leer(archivo)
     antes = len(filas)
@@ -82,7 +82,7 @@ def completar(cliente: ClienteSocrata, clases: Iterable[str], archivo: Path) -> 
         for clase in sorted(set(clases) - filas.keys()):
             fila = _consultar(cliente, clase)
             if fila is None:
-                log.warning("La clase %s no tiene nombre en SECOP I.", clase)
+                log.warning("SECOP I no devolvió una fila válida para la clase %s.", clase)
             else:
                 filas[clase] = fila
     finally:
@@ -126,15 +126,18 @@ def _consultar(cliente: ClienteSocrata, clase: str) -> dict[str, str] | None:
         DATASET,
         {
             "$select": soql.seleccion(list(COLUMNAS.values())),
-            "$where": soql.igual("id_clase", clase),
+            "$where": soql.todas(soql.igual("id_clase", clase), "nombre_clase IS NOT NULL"),
             "$limit": "1",
         },
     )
     for fuente in csv.DictReader(io.StringIO(texto)):
-        fila = {nuestra: " ".join(fuente[suya].split()) for nuestra, suya in COLUMNAS.items()}
+        fila = {
+            nuestra: " ".join((fuente.get(suya) or "").split())
+            for nuestra, suya in COLUMNAS.items()
+        }
         # SECOP I repite la letra del grupo en su nombre: «[F] Servicios».
-        fila["nombre_grupo"] = re.sub(r"^\[\w+\] ", "", fila["nombre_grupo"])
-        if fila["nombre_clase"]:
+        fila["nombre_grupo"] = re.sub(r"^\[\w+\](?: |$)", "", fila["nombre_grupo"])
+        if all(fila.values()) and fila["clase"] == clase and fila["familia"] == clase[:4]:
             return fila
     return None
 

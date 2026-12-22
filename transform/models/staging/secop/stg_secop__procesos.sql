@@ -21,7 +21,7 @@ select
 
     -- Entidad que compra
     {{ texto('fuente.entidad') }} as nombre_entidad,
-    {{ nit('fuente.nit_entidad') }} as nit_entidad,
+    {{ nit_entidad('fuente.nit_entidad') }} as nit_entidad,
     {{ texto('fuente.codigo_entidad') }} as codigo_entidad,
     {{ texto('fuente.departamento_entidad') }} as departamento,
 

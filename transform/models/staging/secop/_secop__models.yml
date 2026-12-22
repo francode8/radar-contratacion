@@ -166,7 +166,7 @@ models:
   - name: stg_secop__adiciones
     description: >-
       Grano: una fila por evento de modificación de un contrato, en la foto más reciente. Se une a
-      modificaciones con identificador = identificador_modificacion.
+      modificaciones con identificador = identificador_modificacion y el mismo id_contrato.
     columns:
       - name: identificador
         description: Identificador del evento.

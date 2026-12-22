@@ -5,8 +5,9 @@ aparte los modelos, sin pruebas de dbt, con todas las formas de escribir un dato
 """
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import permutations
 from pathlib import Path
 
 import duckdb
@@ -15,6 +16,8 @@ import yaml
 
 from conftest import RAIZ
 from muestra_sintetica import (
+    AVISO,
+    DIA,
     adicion,
     contrato,
     escribir_raw,
@@ -96,6 +99,7 @@ RELLENOS = [
     "\xa0No\xa0Definido",  # con espacios duros, que se ven igual
 ]
 SI_NO_ESCRITOS = {"Si": True, "SI": True, "Sí": True, "No": False, "NO": False, "No Definido": None}
+FINES_DE_AVISO = ("&otro=1", "#tab", '"}', "'", " ", "\xa0texto")
 DURACIONES = {
     "180 Dia(s)": (180, "Días"),
     "6 Mes(es)": (6, "Meses"),
@@ -103,9 +107,28 @@ DURACIONES = {
     "2 Semana(s)": (2, "Semanas"),
     "8 Hora(s)": (8, "Horas"),
     "Dia(s)": (None, "Días"),
+    "  180\xa0  día(s) ": (180, "Días"),
+    "1 000 Dia(s)": (None, None),
+    "3 Mes(es) 2 Dia(s)": (None, None),
+    "diez Dia(s)": (None, None),
+    "3 Mes(s)": (None, None),
     "No definido": (None, None),
 }
-ENTEROS = {"30": 30, "30.000000": 30, "30.5": None, "No Definido": None}
+ENTEROS = {
+    "30": 30,
+    " 30 ": 30,
+    "30.": 30,
+    "30.000000": 30,
+    "-30.00": -30,
+    "+30": None,
+    "3e1": None,
+    "30.5": None,
+    "30.0000001": None,
+    "1.9999999": None,
+    "9223372036854775807.0": 9223372036854775807,
+    "9223372036854775808": None,
+    "No Definido": None,
+}
 FASES = {
     "Presentación de oferta": "Presentación de oferta",
     "Presentación de Observaciones": "Presentación de observaciones",
@@ -116,6 +139,16 @@ FASES = {
 }
 # Casi las cinco de la mañana del 1 de marzo en UTC es todavía 28 de febrero en Colombia.
 EN_UTC = "2026-03-01T04:59:00.000"
+FIRMAS = {
+    "2025-03-04": datetime(2025, 3, 4),
+    " 2025-03-04 ": datetime(2025, 3, 4),
+    "2025-03-04 10:15": datetime(2025, 3, 4, 10, 15),
+    "2025-03-04T10:15:12": datetime(2025, 3, 4, 10, 15, 12),
+    "2025-03-04 10:15:12.123456": datetime(2025, 3, 4, 10, 15, 12, 123456),
+    "2025-03-04T10:15:12Z": None,
+    "2025-03-04 10:15-05:00": None,
+    "2025/03/04": None,
+}
 FECHAS_DE_MODIFICACIONES = (
     "fecha_de_aprobacion",
     "fecha_creacion",
@@ -141,6 +174,9 @@ DOCUMENTOS = {
     ("Cédula de Ciudadanía", "persona1@ejemplo.test"): None,
     ("NIT", "No Definido"): None,
     ("No Definido", "900000001"): None,
+    ("No  Definido", "00000"): None,
+    ("No\xa0Definido", "00000"): None,
+    ("Cédula  de Ciudadanía", "PRUEBA00000"): None,
     # Con signos de más, el número se lee igual.
     ("Cédula de Ciudadanía", "10,000,001"): "10000001",
     ("Cédula de Ciudadanía", "10000001,"): "10000001",
@@ -192,7 +228,80 @@ def _contratos_con_formatos() -> list[dict[str, str]]:
             for i, (tipo, documento) in enumerate(DOCUMENTOS)
         ),
         *(contrato(500 + i, dias_adicionados=texto) for i, texto in enumerate(ENTEROS)),
+        *(contrato(600 + i, fecha_de_firma=texto) for i, texto in enumerate(FIRMAS)),
+        contrato(700, nit_entidad="8900000017"),
+        contrato(701, nit_entidad="890000001.0"),
+        contrato(702, nit_entidad="8.90000001E8"),
+        contrato(703, nit_entidad=" 890000001 "),
+        contrato(800, codigo_de_categoria_principal="V1.980111600"),
+        contrato(801, codigo_de_categoria_principal="V1.80111600\xa0"),
+        contrato(802, codigo_de_categoria_principal="72141100"),
+        contrato(803, codigo_de_categoria_principal="V1X72141100"),
+        *(
+            contrato(900 + i, urlproceso=f"{AVISO}CO1.NTC.900{fin}")
+            for i, fin in enumerate(FINES_DE_AVISO)
+        ),
     ]
+
+
+# Cada columna tiene su propio valor. Para distinguir los cinco Sí/No hacen falta tres filas.
+FILAS_DISTINTAS = {
+    "contratos": [
+        contrato(
+            1000 + i,
+            fecha_inicio_liquidacion="2025-10-01",
+            fecha_fin_liquidacion="2025-11-01",
+            tipodocproveedor="NIT",
+            documento_proveedor="000000000",
+            proveedor_adjudicado="Proveedor Ficticio S.A.S.",
+            valor_pagado="3000000",
+            valor_pendiente_de_pago="2000000",
+            dias_adicionados="12",
+            es_grupo=("Sí", "No", "No")[i],
+            es_pyme=("No", "Sí", "No")[i],
+            habilita_pago_adelantado=("No", "No", "Sí")[i],
+            liquidaci_n=("Sí", "Sí", "No")[i],
+            el_contrato_puede_ser_prorrogado=("Sí", "No", "Sí")[i],
+        )
+        for i in range(3)
+    ],
+    "procesos": [
+        proceso(
+            1000,
+            id_contrato="CO1.PCCNTR.1001000",
+            estado_resumen="Fase de ofertas",
+            fecha_de_ultima_publicaci="2025-02-21",
+            fecha_de_recepcion_de="2025-02-22",
+            fecha_de_apertura_de_respuesta="2025-02-23",
+            fecha_de_apertura_efectiva="2025-02-24",
+            fecha_adjudicacion="2025-02-25",
+            proveedores_invitados="5",
+            proveedores_con_invitacion="4",
+            respuestas_al_procedimiento="3",
+            proveedores_unicos_con="2",
+            numero_de_lotes="1",
+        )
+    ],
+    "adiciones": [adicion(1, del_contrato=1, fecharegistro=EN_UTC)],
+    "modificaciones": [modificacion(2, del_contrato=1, valor_modificacion="287977824202578611")],
+    "proveedores": [proveedor(1, fecha_creacion=EN_UTC, tipo_empresa="Sociedad de prueba")],
+}
+
+
+# Dos registros del mismo día que solo difieren en una columna. Queda el primero de cada par.
+EMPATES = (
+    ({"departamento": "Bolívar"}, {"departamento": "Sucre"}),
+    ({"tipo_empresa": "Otro"}, {"tipo_empresa": "Sociedad de prueba"}),
+    ({"espyme": "NO"}, {"espyme": "SI"}),
+)
+ORDENES = 6
+
+
+def _proveedores_empatados() -> list[dict[str, str]]:
+    """Cada empate, con un tercer registro sin fecha, en los seis órdenes posibles de las filas."""
+    sin_fecha = {"fecha_creacion": None, "departamento": "Antioquia"}
+    casos = [orden for empate in EMPATES for orden in permutations((*empate, sin_fecha))]
+    return [proveedor(100 + i, **fila) for i, orden in enumerate(casos) for fila in orden]
 
 
 @pytest.fixture(scope="module")
@@ -204,20 +313,21 @@ def formatos(correr_dbt, tmp_path_factory) -> Callable[..., list[tuple]]:
         "procesos": [
             proceso(i, fase=fase, estado_resumen=fase) for i, fase in enumerate(FASES, start=1)
         ],
-        "adiciones": [adicion(1, del_contrato=1, fecharegistro=EN_UTC)],
         "modificaciones": [
             modificacion(1, del_contrato=1, **dict.fromkeys(FECHAS_DE_MODIFICACIONES, EN_UTC)),
-            modificacion(2, del_contrato=1, valor_modificacion="287977824202578611"),
         ],
         "proveedores": [
-            proveedor(1, fecha_creacion=EN_UTC),
-            # Dos veces cada uno: el más viejo viene después en el 2, y antes en el 3.
+            # Dos veces cada uno. El más viejo viene después en el 2 y antes en el 3, donde además
+            # su departamento va después en orden alfabético.
             proveedor(2, fecha_creacion="2024-05-01T00:00:00.000", departamento="Bolívar"),
             proveedor(2, fecha_creacion="2020-01-01T00:00:00.000"),
-            proveedor(3, fecha_creacion="2020-01-01T00:00:00.000"),
+            proveedor(3, fecha_creacion="2020-01-01T00:00:00.000", departamento="Sucre"),
             proveedor(3, fecha_creacion="2024-05-01T00:00:00.000", departamento="Bolívar"),
+            *_proveedores_empatados(),
         ],
     }
+    for tabla, distintas in FILAS_DISTINTAS.items():
+        filas.setdefault(tabla, []).extend(distintas)
     escribir_raw(carpeta / "raw", filas)
     warehouse = carpeta / "radar.duckdb"
     resultado = correr_dbt(carpeta / "raw", warehouse, "build", "--exclude-resource-type", "test")
@@ -252,6 +362,53 @@ def test_cada_columna_del_alcance_llega_con_su_tipo(alcance, build_sintetico, ta
     assert {c: t for c, t, *_ in columnas} == {**esperadas, "fecha_extraccion": "DATE"}
 
 
+@pytest.mark.parametrize(
+    ("tabla", "clave"),
+    [
+        ("contratos", "id_contrato"),
+        ("procesos", "id_del_proceso"),
+        ("adiciones", "identificador"),
+        ("modificaciones", "identificador"),
+        ("proveedores", "codigo"),
+    ],
+)
+def test_cada_columna_trae_el_valor_de_su_fuente(alcance, formatos, tabla, clave):
+    tipos = alcance.datasets[tabla].tipos
+    filas = FILAS_DISTINTAS[tabla]
+    assert len({tuple(f[c] for f in filas) for c in tipos}) == len(tipos)
+    nombres = NOMBRES[tabla]
+    for fila in filas:
+        esperada = {"fecha_extraccion": date.fromisoformat(DIA)}
+        for columna, origen in tipos.items():
+            valor = fila[columna]
+            tipo = _tipo(columna, origen)
+            if tipo == "TIMESTAMP":
+                valor = datetime.fromisoformat(valor)
+                if tabla in ("adiciones", "modificaciones") and columna != "fecha_de_carga":
+                    valor -= timedelta(hours=5)
+            elif tipo == "BOOLEAN":
+                valor = SI_NO_ESCRITOS[valor]
+            elif tipo.startswith("DECIMAL"):
+                valor = Decimal(valor)
+            elif columna == "duraci_n_del_contrato":
+                valor, esperada["unidad_de_duracion"] = DURACIONES[valor]
+            elif tipo == "BIGINT":
+                valor = int(valor)
+            elif columna == "unidad_de_duracion":
+                valor = "Meses"
+            elif columna == "codigo_de_categoria_principal":
+                valor = "80111600"
+                esperada["clase_unspsc"] = "801116"
+            elif columna == "urlproceso":
+                esperada["aviso"] = valor.split("noticeUID=")[1].split("&")[0]
+            esperada[nombres.get(columna, columna)] = valor
+        ((leida,),) = formatos(
+            f"SELECT registro FROM main.stg_secop__{tabla} AS registro "
+            f"WHERE {nombres.get(clave, clave)} = '{fila[clave]}'"
+        )
+        assert leida == esperada
+
+
 def test_cada_columna_con_tipo_tiene_su_prueba_de_conversion(alcance):
     """Sin ella, un valor que no se entiende quedaría nulo en el staging sin que nadie lo note."""
     conversion = {
@@ -273,7 +430,7 @@ def test_cada_columna_con_tipo_tiene_su_prueba_de_conversion(alcance):
         ("contratos", "duraci_n_del_contrato", "duracion"),
         ("contratos", "duraci_n_del_contrato", "unidad_de_duracion"),
         ("procesos", "unidad_de_duracion", "unidad_de_duracion"),
-        # Es texto, pero también se interpreta: se le quitan los puntos y el dígito.
+        # El NIT de la entidad solo admite dígitos.
         ("contratos", "nit_entidad", "nit"),
         ("procesos", "nit_entidad", "nit"),
     }
@@ -301,6 +458,8 @@ def test_limpia_espacios(formatos):
 
 
 def test_la_firma_conserva_la_hora(formatos):
+    leidas = _contratos(formatos, "fecha_de_firma", 600, len(FIRMAS))
+    assert dict(zip(FIRMAS, (fecha for (fecha,) in leidas), strict=True)) == FIRMAS
     assert formatos(
         "SELECT fecha_de_firma FROM main.stg_secop__contratos WHERE id_contrato = 'CO1.PCCNTR.1'"
     ) == [(datetime(2025, 3, 31, 23, 59, 59, 999000),)]
@@ -344,6 +503,8 @@ def test_nit_sin_digito_de_verificacion(formatos):
     assert formatos(
         "SELECT nit_entidad FROM main.stg_secop__contratos WHERE id_contrato = 'CO1.PCCNTR.1'"
     ) == [("890000000",)]
+    leidos = _contratos(formatos, "nit_entidad", 700, 4)
+    assert leidos == [("890000001",), (None,), (None,), ("890000001",)]
 
 
 @pytest.mark.parametrize("tipo", ["NIT", "Cédula de Ciudadanía"])
@@ -356,7 +517,8 @@ def test_un_documento_que_no_lo_es_queda_nulo(formatos):
     """La fuente trae nombres y correos en ese campo: no deben pasar a las capas siguientes."""
     documentos = _documentos(formatos)
     assert documentos == DOCUMENTOS
-    assert sum(documento is None for documento in documentos.values()) == 15
+    assert sum(documento is None for documento in documentos.values()) == 18
+    assert formatos("SELECT count(*) FROM main.int_contratos__calidad WHERE q06") == [(18,)]
 
 
 def test_el_estado_empieza_con_mayuscula(formatos):
@@ -367,6 +529,8 @@ def test_el_estado_empieza_con_mayuscula(formatos):
 
 
 def test_el_aviso_y_la_clase_salen_de_su_columna(formatos):
+    avisos = _contratos(formatos, "aviso", 900, len(FINES_DE_AVISO))
+    assert avisos == [("CO1.NTC.900",)] * len(FINES_DE_AVISO)
     columnas = "aviso, codigo_unspsc, clase_unspsc"
     assert _contratos(formatos, columnas, 2, 1) == [("CO1.NTC.2", "80111600", "801116")]
     assert formatos(
@@ -374,9 +538,21 @@ def test_el_aviso_y_la_clase_salen_de_su_columna(formatos):
     ) == [(None, None, None)]
 
 
+def test_el_codigo_unspsc_exige_prefijo_y_ocho_digitos(formatos):
+    assert _contratos(formatos, "codigo_unspsc, clase_unspsc", 800, 4) == [
+        (None, None),
+        ("80111600", "801116"),
+        (None, None),
+        (None, None),
+    ]
+
+
 def test_la_fase_queda_en_espanol(formatos):
     """También en ``estado_resumen``, que repite la fase cuando el proceso no se ha adjudicado."""
-    filas = formatos("SELECT fase, estado_resumen FROM main.stg_secop__procesos ORDER BY aviso")
+    filas = formatos(
+        "SELECT fase, estado_resumen FROM main.stg_secop__procesos "
+        "WHERE id_del_proceso <> 'CO1.REQ.3001000' ORDER BY aviso"
+    )
     assert dict(zip(FASES, filas, strict=True)) == {
         en_la_fuente: (fase, fase) for en_la_fuente, fase in FASES.items()
     }
@@ -412,10 +588,31 @@ def test_un_proveedor_repetido_queda_una_vez(formatos):
     """Queda su primer registro, sin importar en qué orden vienen las filas."""
     assert formatos(
         "SELECT codigo_proveedor, fecha_creacion, departamento FROM main.stg_secop__proveedores "
-        "WHERE codigo_proveedor <> '700000001' ORDER BY codigo_proveedor"
+        "WHERE codigo_proveedor IN ('700000002', '700000003') ORDER BY codigo_proveedor"
     ) == [
         ("700000002", datetime(2020, 1, 1), "Atlántico"),
-        ("700000003", datetime(2020, 1, 1), "Atlántico"),
+        ("700000003", datetime(2020, 1, 1), "Sucre"),
+    ]
+
+
+def test_un_empate_no_depende_del_orden_de_las_filas(formatos):
+    """Si dependiera, dos corridas sobre la misma foto podrían dar resultados distintos."""
+    usual = proveedor(1)
+    esperadas = [
+        (queda["departamento"], queda["tipo_empresa"], SI_NO_ESCRITOS[queda["espyme"]])
+        for queda in (usual | primero for primero, _ in EMPATES)
+        for _ in range(ORDENES)
+    ]
+    assert (
+        formatos(
+            "SELECT departamento, tipo_empresa, es_pyme FROM main.stg_secop__proveedores "
+            "WHERE codigo_proveedor >= '700000100' ORDER BY codigo_proveedor"
+        )
+        == esperadas
+    )
+    # Cada fila que sale queda contada: una por cada par, y dos por cada empate.
+    assert formatos("SELECT registros FROM main.dq_resultados WHERE regla = 'N03'") == [
+        (2 + 2 * len(esperadas),)
     ]
 
 

@@ -14,7 +14,7 @@ import duckdb
 import pytest
 
 from conftest import RAIZ, BuildSintetico
-from muestra_sintetica import contrato, escribir_raw, proceso, proveedor
+from muestra_sintetica import adicion, contrato, escribir_raw, modificacion, proceso, proveedor
 from radar import calidad
 
 DOCUMENTO = RAIZ / "docs" / "calidad_datos.md"
@@ -33,14 +33,14 @@ CONTEOS_DE_LA_MUESTRA = {
     "N01": (1, 23),
     "N02": (1, 23),
     "N03": (1, 5),
-    "N04": (19, 24),
-    "N06": (2, 4),
+    "N04": (18, 24),
+    "N06": (2, 5),
     "N07": (2, 23),
-    "N08": (1, 5),
-    "N09": (1, 4),
+    "N08": (2, 6),
+    "N09": (1, 5),
     "N10": (1, 23),
     "N11": (1, 23),
-    "N12": (1, 5),
+    "N12": (1, 6),
     "N13": (1, 4),
 }
 
@@ -130,15 +130,29 @@ def test_cada_regla_tiene_su_resultado(build_sintetico):
     assert sorted(regla for (regla,) in resultados) == sorted(_reglas_del_seed())
 
 
-def test_q03_solo_mira_estados_que_deberian_tener_firma(build_sintetico):
-    """Los dos salen del mart. Pero solo uno es raro: el otro todavía espera la firma."""
+def test_q03_solo_mira_estados_que_deberian_tener_firma(correr_dbt, tmp_path):
+    """Ninguno trae firma, y solo unos son raros: los demás todavía la esperan."""
+    firmados = ("En ejecución", "Modificado", "Cerrado", "Terminado", "Cedido", "Suspendido")
+    pendientes = ("Aprobado", "Enviado Proveedor", "En aprobación")
+    esperados = {
+        variante: estado in firmados
+        for estado in (*firmados, *pendientes)
+        for variante in (estado, estado.upper())
+    }
+    contratos = [
+        contrato(numero, estado_contrato=estado, fecha_de_firma=None)
+        for numero, estado in enumerate(esperados, 1)
+    ]
+    raw, warehouse = tmp_path / "raw", tmp_path / "radar.duckdb"
+    escribir_raw(raw, {"contratos": contratos})
+    resultado = correr_dbt(raw, warehouse, "run", "--select", "+int_contratos__calidad")
+    assert resultado.success, _estados(resultado)
     sin_firma = _consultar(
-        build_sintetico.warehouse,
+        warehouse,
         "SELECT estado_contrato, q03 FROM main.stg_secop__contratos "
-        "JOIN main.int_contratos__calidad USING (id_contrato) "
-        "WHERE fecha_de_firma IS NULL ORDER BY estado_contrato",
+        "JOIN main.int_contratos__calidad USING (id_contrato)",
     )
-    assert sin_firma == [("Enviado Proveedor", False), ("Modificado", True)]
+    assert dict(sin_firma) == esperados
 
 
 def test_q05_usa_el_percentil_y_el_monto_fijo(build_sintetico, mil_contratos):
@@ -157,13 +171,43 @@ def test_una_regla_sobre_su_tope_detiene_el_build(build_sintetico, mil_contratos
 
 
 @pytest.mark.parametrize(
+    ("registros", "total", "estado"),
+    [(10, 1000, "pass"), (11, 1000, "fail"), (11, 999, "pass")],
+)
+def test_el_tope_de_q04_en_el_limite_y_con_menos_de_mil_filas(
+    build_sintetico, correr_dbt, tmp_path, registros, total, estado
+):
+    warehouse = tmp_path / build_sintetico.warehouse.name
+    shutil.copy2(build_sintetico.warehouse, warehouse)
+    with duckdb.connect(str(warehouse)) as con:
+        tope = con.execute(
+            "UPDATE main.dq_resultados SET registros = ?, total = ? "
+            "WHERE regla = 'Q04' RETURNING tope_porcentaje",
+            [registros, total],
+        ).fetchone()
+    assert tope == (1,)
+    resultado = correr_dbt(
+        build_sintetico.raw, warehouse, "test", "--select", "dq_resultados_bajo_su_tope"
+    )
+    assert _estados(resultado) == {"dq_resultados_bajo_su_tope": estado}
+
+
+@pytest.mark.parametrize(
     "dano",
     [
         "DELETE FROM main.mart_contratos_mensual WHERE mes = DATE '2025-12-01'",
         "UPDATE main.dq_resultados SET registros = 0 WHERE regla = 'N03'",
         "DELETE FROM main.dq_resultados WHERE regla = 'E01'",
+        "DELETE FROM main.int_contratos__proceso WHERE id_contrato = 'CO1.PCCNTR.1000001'",
+        "DELETE FROM main.int_contratos__calidad WHERE id_contrato = 'CO1.PCCNTR.1000001'",
     ],
-    ids=["falta un contrato en el mart", "una repetición sin contar", "falta la regla E01"],
+    ids=[
+        "falta un contrato en el mart",
+        "una repetición sin contar",
+        "falta la regla E01",
+        "falta un contrato en proceso",
+        "falta un contrato en calidad",
+    ],
 )
 def test_una_exclusion_sin_contar_detiene_el_build(build_sintetico, correr_dbt, tmp_path, dano):
     warehouse = tmp_path / build_sintetico.warehouse.name
@@ -177,7 +221,13 @@ def test_una_exclusion_sin_contar_detiene_el_build(build_sintetico, correr_dbt, 
 
 
 def test_una_tabla_vacia_no_rompe_la_calidad(correr_dbt, tmp_path):
-    """Un alcance pequeño puede no tener adiciones: 0 de 0 es 0 %, no un error."""
+    """Si hoy no hay adiciones ni modificaciones, cuentan 0 de 0 aunque ayer sí hubiera."""
+    ayer = {
+        "contratos": [contrato(1)],
+        "adiciones": [adicion(1, 1, tipo="No definido")],
+        "modificaciones": [modificacion(1, 1)],
+    }
+    escribir_raw(tmp_path / "raw", ayer, "2026-12-20")
     escribir_raw(tmp_path / "raw", {"contratos": [contrato(1)]})
     warehouse = tmp_path / "radar.duckdb"
     resultado = correr_dbt(tmp_path / "raw", warehouse)
@@ -208,6 +258,18 @@ def test_make_calidad_imprime_la_tabla_en_markdown(build_sintetico, capsys):
 def test_make_calidad_sin_base_dice_que_hacer(tmp_path, capsys):
     assert calidad.main(["--base", str(tmp_path / "no_existe.duckdb")]) == 1
     assert "corre make build" in capsys.readouterr().err
+
+
+def test_make_calidad_sin_dq_resultados_pide_reconstruir_la_base(tmp_path, capsys):
+    base = tmp_path / "radar.duckdb"
+    with duckdb.connect(str(base)) as con:
+        con.execute("CREATE TABLE mart_contratos_mensual (mes DATE)")
+
+    assert calidad.main(["--base", str(base)]) == 1
+    salida = capsys.readouterr()
+    assert salida.out == ""
+    assert "corre make build" in salida.err
+    assert "Traceback" not in salida.err
 
 
 def test_el_documento_explica_cada_regla():

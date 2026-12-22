@@ -14,7 +14,7 @@ select
 
     -- Entidad que contrata
     {{ texto('nombre_entidad') }} as nombre_entidad,
-    {{ nit('nit_entidad') }} as nit_entidad,
+    {{ nit_entidad('nit_entidad') }} as nit_entidad,
     {{ texto('codigo_entidad') }} as codigo_entidad,
     {{ texto('departamento') }} as departamento,
     {{ texto('ciudad') }} as ciudad,
@@ -28,9 +28,15 @@ select
     {{ texto('tipo_de_contrato') }} as tipo_de_contrato,
     {{ texto('modalidad_de_contratacion') }} as modalidad_de_contratacion,
     {{ texto('justificacion_modalidad_de') }} as justificacion_modalidad,
-    nullif(regexp_extract(codigo_de_categoria_principal, '([0-9]{8})\s*$', 1), '') as codigo_unspsc,
-    nullif(regexp_extract(codigo_de_categoria_principal, '([0-9]{6})[0-9]{2}\s*$', 1), '')
-        as clase_unspsc,
+    nullif(
+        regexp_extract(
+            codigo_de_categoria_principal,
+            '^[\s\p{Z}]*V1\.([0-9]{8})[\s\p{Z}]*$',
+            1
+        ),
+        ''
+    ) as codigo_unspsc,
+    left(codigo_unspsc, 6) as clase_unspsc,
     {{ texto('origen_de_los_recursos') }} as origen_de_los_recursos,
 
     -- Proveedor

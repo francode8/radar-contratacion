@@ -213,7 +213,8 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(23, codigo_de_categoria_principal="UNSPECIFIED", ciudad="No Definido"),
     ],
     "procesos": [
-        proceso(1),
+        # Directo y con contrato, pero adjudicado: no cuenta en N04.
+        proceso(1, adjudicado="Si"),
         proceso(2, modalidad_de_contratacion="Licitación pública Obra Publica", adjudicado="Si"),
         # Otro proceso en los portafolios de los contratos 10 y 12. El del 10 va primero en orden
         # alfabético: solo el aviso dice que no es el suyo.
@@ -231,6 +232,8 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         adicion(3, del_contrato=2, tipo="No definido"),
         adicion(4, del_contrato=2),
         adicion(5, del_contrato=2),
+        # El identificador coincide, pero el detalle es de otro contrato.
+        adicion(6, del_contrato=2),
     ],
     "modificaciones": [
         modificacion(1, del_contrato=2),
@@ -239,6 +242,7 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         modificacion(4, del_contrato=2, estado_modificacion="Cancelado"),
         # Un valor imposible, que no cabe en DECIMAL(18,2).
         modificacion(5, del_contrato=2, valor_modificacion="287977824202578611"),
+        modificacion(6, del_contrato=1),
     ],
     "proveedores": [
         proveedor(1),

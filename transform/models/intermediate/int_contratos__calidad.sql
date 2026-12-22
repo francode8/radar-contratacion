@@ -24,8 +24,8 @@ select
     -- Q03: sin firma en un estado al que solo se llega firmado.
     contratos.fecha_de_firma is null
     and coalesce(
-        contratos.estado_contrato in (
-            'En ejecución', 'Modificado', 'Cerrado', 'Terminado', 'Cedido', 'Suspendido'
+        lower(contratos.estado_contrato) in (
+            'en ejecución', 'modificado', 'cerrado', 'terminado', 'cedido', 'suspendido'
         ),
         false
     ) as q03,

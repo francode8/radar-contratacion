@@ -32,8 +32,15 @@
     upper(substr({{ texto(x) }}, 1, 1)) || substr({{ texto(x) }}, 2)
 {%- endmacro %}
 
+{#- Solo AAAA-MM-DD, con hora o sin ella. DuckDB leería «…T10:15:12-05:00» sin tener en cuenta la
+    zona y sin avisar. -#}
 {% macro fecha(x) -%}
-    try_cast(trim({{ x }}) as timestamp)
+    case
+        when regexp_full_match(
+            trim({{ x }}),
+            '\d{4}-\d{2}-\d{2}([T ]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?)?'
+        ) then try_cast(trim({{ x }}) as timestamp)
+    end
 {%- endmacro %}
 
 {#- Para las columnas que la fuente publica en UTC (docs/diccionario_datos.md). Colombia es
@@ -49,9 +56,9 @@
 
 {#- Solo si el valor es entero: DuckDB redondearía «30.5» a 31 sin avisar. -#}
 {% macro entero(x) -%}
-    {%- set numero = "try_cast(trim(" ~ x ~ ") as decimal(38, 6))" -%}
     case
-        when {{ numero }} = trunc({{ numero }}) then cast({{ numero }} as bigint)
+        when regexp_full_match(trim({{ x }}), '-?[0-9]+(\.0*)?')
+            then try_cast(trim({{ x }}) as bigint)
     end
 {%- endmacro %}
 
@@ -59,19 +66,29 @@
     case strip_accents(lower(trim({{ x }}))) when 'si' then true when 'no' then false end
 {%- endmacro %}
 
+{#- Una duración es un número entero y una unidad, o solo la unidad. Se lee completa: de
+    «3 Mes(es) 2 Dia(s)» no se toma una parte. -#}
+{% macro parte_de_duracion(x, grupo) -%}
+    regexp_extract(
+        strip_accents(lower({{ sin_espacios_de_mas(x) }})),
+        '^(?:([0-9]+) )?((?:hora|dia|semana|ano)\(s\)|mes\(es\))$',
+        {{ grupo }}
+    )
+{%- endmacro %}
+
 {#- «180 Dia(s)» → 180. «Dia(s)», sin número, queda nulo. -#}
 {% macro duracion(x) -%}
-    {{ entero("regexp_extract(" ~ x ~ ", '^\\s*([0-9.,]+)\\s', 1)") }}
+    try_cast({{ parte_de_duracion(x, 1) }} as bigint)
 {%- endmacro %}
 
 {#- «180 Dia(s)», «Dia(s)» y «día(s)» → Días. -#}
 {% macro unidad_de_duracion(x) -%}
-    case regexp_extract(strip_accents(lower({{ x }})), '([a-z]+)\(', 1)
-        when 'hora' then 'Horas'
-        when 'dia' then 'Días'
-        when 'semana' then 'Semanas'
-        when 'mes' then 'Meses'
-        when 'ano' then 'Años'
+    case {{ parte_de_duracion(x, 2) }}
+        when 'hora(s)' then 'Horas'
+        when 'dia(s)' then 'Días'
+        when 'semana(s)' then 'Semanas'
+        when 'mes(es)' then 'Meses'
+        when 'ano(s)' then 'Años'
     end
 {%- endmacro %}
 
@@ -115,14 +132,21 @@
     end
 {%- endmacro %}
 
+{#- El NIT de una entidad llega siempre sin separadores. Un punto sería un decimal
+    («890000001.0»), y no un separador de miles como en el documento del proveedor. -#}
+{% macro nit_entidad(x) -%}
+    case when regexp_full_match(trim({{ x }}), '[0-9]+') then {{ nit(x) }} end
+{%- endmacro %}
+
 {#- El documento del proveedor, o nulo si no lo parece: la fuente trae ahí nombres, correos y
     fechas. Vale un número (macro nit) o, si el tipo no es cédula de ciudadanía ni NIT, letras y
     números juntos con al menos cinco dígitos, como un pasaporte. -#}
 {% macro documento(tipo, x) -%}
+    {%- set tipo_limpio = sin_espacios_de_mas(tipo) -%}
     case
-        when lower(trim({{ tipo }})) = 'no definido' then null
+        when lower({{ tipo_limpio }}) = 'no definido' then null
         when
-            lower(trim({{ tipo }})) not in ('nit', 'cédula de ciudadanía')
+            lower({{ tipo_limpio }}) not in ('nit', 'cédula de ciudadanía')
             and regexp_full_match(trim({{ x }}), '[0-9]*[A-Za-z][A-Za-z0-9]*')
             and length(regexp_replace({{ x }}, '[^0-9]', '', 'g')) >= 5
             then upper(trim({{ x }}))
@@ -133,16 +157,17 @@
 {#- El aviso (noticeUID) de una URL de SECOP II. El contrato y el proceso tienen URL distintas,
     pero comparten el aviso. -#}
 {% macro aviso(url) -%}
-    nullif(regexp_extract({{ url }}, '[?&]noticeUID=([^&"]+)', 1, 'i'), '')
+    nullif(regexp_extract({{ url }}, '[?&]noticeUID=([^&#"''\s\p{Z}]+)', 1, 'i'), '')
 {%- endmacro %}
 
-{#- La foto más reciente de una tabla de la fuente. -#}
+{#- La foto más reciente de una tabla de la fuente. La fecha es la de contratos, que siempre trae
+    filas: una tabla que hoy venga vacía traería, con su propia fecha, las filas de ayer. -#}
 {% macro ultima_foto(tabla) -%}
     select *
     from {{ source('secop', tabla) }}
     where
         cast(fecha_extraccion as date)
-        = (select max(cast(fecha_extraccion as date)) from {{ source('secop', tabla) }})
+        = (select max(cast(fecha_extraccion as date)) from {{ source('secop', 'contratos') }})
 {%- endmacro %}
 
 {#- La conversión que corresponde a cada tipo de columna, para la prueba `convierte`. En una
@@ -159,11 +184,14 @@
     {%- elif tipo == 'si_no' -%}
         {{ si_no(x) }}
     {%- elif tipo == 'duracion' -%}
-        if(regexp_matches({{ x }}, '[0-9]'), {{ duracion(x) }}, 0)
+        case
+            when regexp_matches({{ x }}, '[0-9]') then {{ duracion(x) }}
+            when {{ unidad_de_duracion(x) }} is not null then 0
+        end
     {%- elif tipo == 'unidad_de_duracion' -%}
         {{ unidad_de_duracion(x) }}
     {%- elif tipo == 'nit' -%}
-        {{ nit(x) }}
+        {{ nit_entidad(x) }}
     {%- else -%}
         {{ exceptions.raise_compiler_error("convierte: tipo desconocido «" ~ tipo ~ "»") }}
     {%- endif -%}

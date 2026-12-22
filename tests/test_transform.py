@@ -199,13 +199,41 @@ def test_un_valor_escrito_que_no_convierte_detiene_el_build(correr_dbt, tmp_path
     """Quedaría nulo en el staging, y nadie sabría que la fuente cambió su forma de escribir."""
     filas = {
         "contratos": [
-            contrato(1, es_pyme="Tal vez", valor_facturado="5 millones", dias_adicionados="30.5"),
+            contrato(
+                1,
+                es_pyme="Tal vez",
+                valor_facturado="5 millones",
+                dias_adicionados="30.5",
+                nit_entidad="890000001.0",
+            ),
             contrato(2, duraci_n_del_contrato="1.5 Mes(es)", nit_entidad="89O000001"),
-            contrato(3, duraci_n_del_contrato="6 Lustro(s)"),
+            contrato(
+                3,
+                duraci_n_del_contrato="6 Lustro(s)",
+                fecha_de_firma="2025-04-01T01:00:00Z",
+                nit_entidad="8.90000001E8",
+            ),
+            contrato(4, duraci_n_del_contrato="1 000 Dia(s)", dias_adicionados="30.0000001"),
+            contrato(5, duraci_n_del_contrato="3 Mes(es) 2 Dia(s)", dias_adicionados="1.9999999"),
+            contrato(
+                6, duraci_n_del_contrato="diez Dia(s)", dias_adicionados="9223372036854775808"
+            ),
+            contrato(7, duraci_n_del_contrato="Dia(s)"),
         ],
-        "procesos": [proceso(1), proceso(2, nit_entidad="s/n"), proceso(3, precio_base="caro")],
+        "procesos": [
+            proceso(1, nit_entidad="890000001.0"),
+            proceso(2, nit_entidad="s/n"),
+            proceso(3, precio_base="caro", nit_entidad="8.90000001E8"),
+        ],
         "adiciones": [adicion(1, del_contrato=1, fecharegistro="ayer")],
-        "modificaciones": [modificacion(1, del_contrato=1, valor_modificacion="el doble")],
+        "modificaciones": [
+            modificacion(
+                1,
+                del_contrato=1,
+                valor_modificacion="el doble",
+                fecha_version="2025-05-29T18:13:44-05:00",
+            )
+        ],
         "proveedores": [proveedor(1, espyme="Tal vez")],
     }
     raw, warehouse = _carpetas(tmp_path)
@@ -216,6 +244,7 @@ def test_un_valor_escrito_que_no_convierte_detiene_el_build(correr_dbt, tmp_path
         f"source_convierte_secop_{columna}"
         for columna in (
             "contratos_es_pyme__si_no",
+            "contratos_fecha_de_firma__fecha",
             "contratos_valor_facturado__monto",
             "contratos_dias_adicionados__entero",
             "contratos_duraci_n_del_contrato__duracion",
@@ -224,10 +253,19 @@ def test_un_valor_escrito_que_no_convierte_detiene_el_build(correr_dbt, tmp_path
             "procesos_nit_entidad__nit",
             "procesos_precio_base__monto",
             "adiciones_fecharegistro__fecha",
+            "modificaciones_fecha_version__fecha",
             "modificaciones_valor_modificacion__monto_grande",
             "proveedores_espyme__si_no",
         )
     }
+    assert not _con_estado(resultado, "error")
+    rechazos = {r.node.name: r.failures for r in resultado.result if str(r.status) == "fail"}
+    assert rechazos["source_convierte_secop_contratos_nit_entidad__nit"] == 3
+    assert rechazos["source_convierte_secop_procesos_nit_entidad__nit"] == 3
+    duracion = "source_convierte_secop_contratos_duraci_n_del_contrato"
+    assert rechazos[f"{duracion}__duracion"] == 5
+    assert rechazos[f"{duracion}__unidad_de_duracion"] == 5
+    assert rechazos["source_convierte_secop_contratos_dias_adicionados__entero"] == 4
 
 
 def test_una_fecha_mala_de_una_extraccion_vieja_no_detiene_el_build(
@@ -236,7 +274,11 @@ def test_una_fecha_mala_de_una_extraccion_vieja_no_detiene_el_build(
     """La fuente la corrigió: solo cuenta lo que trae la extracción más reciente."""
     primero, *otros = filas_sinteticas["contratos"]
     raw, warehouse = _carpetas(tmp_path)
-    escribir_raw(raw, {"contratos": [{**primero, "fecha_de_firma": "31/12/2025"}]}, "2026-12-20")
+    ayer = {
+        "contratos": [{**primero, "fecha_de_firma": "31/12/2025"}],
+        "adiciones": [adicion(1, 1, fecharegistro="ayer")],
+    }
+    escribir_raw(raw, ayer, "2026-12-20")
     escribir_raw(raw, {"contratos": [{**primero, "fecha_de_firma": None}, *otros]}, "2026-12-21")
     resultado = correr_dbt(raw, warehouse)
     assert resultado.success, _fallidas(resultado)
@@ -317,6 +359,19 @@ def test_fotos_de_distinta_fecha_detienen_el_build(correr_dbt, tmp_path):
     shutil.rmtree(raw / "adiciones" / "fecha_extraccion=2026-12-21")
     resultado = correr_dbt(raw, warehouse)
     assert not resultado.success
+    assert _fallidas(resultado) == {"foto_de_una_sola_fecha"}
+
+
+def test_un_archivo_vacio_mas_nuevo_detiene_el_build(build_sintetico, correr_dbt, tmp_path):
+    raw, warehouse = _carpetas(tmp_path)
+    # Solo la carpeta que contiene el Parquet da la fecha.
+    raw = raw / "copia_fecha_extraccion=2026-12-21"
+    escribir_raw(raw, {"contratos": [contrato(1)]})
+    nueva = raw / "adiciones" / "fecha_extraccion=2026-12-22"
+    shutil.copytree(raw / "adiciones" / "fecha_extraccion=2026-12-21", nueva)
+    warehouse.parent.mkdir(parents=True)
+    shutil.copy2(build_sintetico.warehouse, warehouse)
+    resultado = correr_dbt(raw, warehouse, "test", "--select", "foto_de_una_sola_fecha")
     assert _fallidas(resultado) == {"foto_de_una_sola_fecha"}
 
 
@@ -416,12 +471,22 @@ def test_el_mart_separa_modalidades_y_cuenta_valores_iguales(build_sintetico):
             },
         ),
         (
+            "DELETE FROM main.mart_contratos_mensual WHERE mes = DATE '2025-12-01'",
+            {"mart_contratos_mensual_concilia_con_staging"},
+        ),
+        (
             "UPDATE main.mart_contratos_mensual SET valor_contratos = valor_contratos + 1 "
             "WHERE mes = DATE '2025-06-01' AND contratos = 1",
             {"mart_contratos_mensual_concilia_con_staging"},
         ),
+        (
+            "UPDATE main.mart_contratos_mensual SET valor_contratos = valor_contratos "
+            "+ CASE WHEN modalidad_de_contratacion = 'Mínima cuantía' THEN 1 ELSE -1 END "
+            "WHERE mes = DATE '2025-06-01'",
+            {"mart_contratos_mensual_concilia_con_staging"},
+        ),
     ],
-    ids=["fila repetida", "un peso de más"],
+    ids=["fila repetida", "falta un mes", "un peso de más", "un peso entre modalidades"],
 )
 def test_las_pruebas_del_mart_detectan_el_dano(build_sintetico, correr_dbt, tmp_path, dano, fallan):
     warehouse = tmp_path / build_sintetico.warehouse.name
