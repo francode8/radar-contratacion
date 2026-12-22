@@ -379,7 +379,7 @@ def test_una_modalidad_nueva_detiene_la_publicacion(correr_dbt, tmp_path):
     """En el staging solo avisa. En el mart detiene: Power BI la mostraría sin que nadie la vea."""
     contratos = [
         contrato(1, modalidad_de_contratacion="Una modalidad nueva"),
-        contrato(2, departamento="Un departamento lejano"),
+        contrato(2, codigo_entidad="70000002", departamento="Un departamento lejano"),
         contrato(3, modalidad_de_contratacion="No Definido"),
     ]
     raw, warehouse = _carpetas(tmp_path)
@@ -425,6 +425,7 @@ def test_lo_que_avisa_no_detiene(build_sintetico):
         "contratos_con_proceso",
         "contratos_valor_positivo",
         "contratos_fechas_en_rango",
+        "entidades_sin_cambios",
         "procesos_modalidad_conocida",
         "procesos_fase_conocida",
         "adiciones_tipo_conocido",

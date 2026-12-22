@@ -98,12 +98,14 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un registro perdido sin que una regla lo cuente | `exclusiones_contadas` |
 | Un problema conocido que pasa su tope | `dq_resultados_bajo_su_tope` |
 | Un departamento fuera de la región o una modalidad sin clasificar, a punto de publicarse | `mart_departamento_de_la_region`, `mart_modalidad_conocida` |
+| Un calendario con un día de menos, o con un año sin festivos | `dim_fecha_sin_huecos` |
 | Un mart que no suma lo mismo que el staging en cada mes, departamento y modalidad, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |
 
 | Avisa | Prueba |
 |---|---|
 | Una modalidad, un estado, un tipo de documento, una fase, un tipo de adición o un tipo de empresa que el proyecto no conoce | `contratos_modalidad_conocida`, `contratos_estado_conocido`, `contratos_tipo_de_documento_conocido`, `procesos_modalidad_conocida`, `procesos_fase_conocida`, `adiciones_tipo_conocido`, `modificaciones_estado_conocido`, `proveedores_tipo_conocido` |
 | Una clase UNSPSC sin nombre | `contratos_clase_con_nombre` |
+| Una entidad que cambia de NIT, nombre, departamento, ciudad, orden, sector o rama | `entidades_sin_cambios` |
 | Un contrato sin su proveedor en el registro o sin su proceso | `contratos_proveedor_registrado`, `contratos_con_proceso` |
 | Un valor cero o negativo, o una fecha fuera de rango (antes de 2015, o más de diez años después de la foto) | `contratos_valor_positivo`, `contratos_fechas_en_rango` |
 | Una tabla con más de diez días sin datos nuevos | `make frescura` |

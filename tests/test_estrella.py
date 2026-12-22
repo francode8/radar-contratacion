@@ -5,6 +5,7 @@ sirve para ver la estrella completa, con todas sus pruebas de dbt.
 """
 
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -16,6 +17,7 @@ SAS = "Sociedad por acciones simplificada"
 JURIDICA, NATURAL = "Persona jurídica", "Persona natural"
 CONSORCIO, SIN_CLASIFICAR = "Consorcio o unión temporal", "Sin clasificar"
 CEDULA = "Cédula de Ciudadanía"
+DIMENSIONES = ("entidad", "proveedor", "modalidad", "categoria", "fecha")
 
 # caso → (tipo en el registro, tipo de documento, documento, es_grupo, tipo de proveedor esperado).
 # Cada uno es un proveedor distinto, con su código y su nombre. Solo el primero muestra el nombre.
@@ -202,3 +204,138 @@ def test_queda_el_nombre_del_contrato_mas_reciente(proveedores):
 def test_una_empresa_sin_nombre_lleva_etiqueta(proveedores):
     ((clave, *resto),) = proveedores(405, 405).values()
     assert resto == [f"{JURIDICA} · {clave[:10].upper()}", JURIDICA, False]
+
+
+@pytest.fixture(scope="module")
+def dimensiones(correr_dbt, tmp_path_factory) -> tuple[Path, dict[str, str]]:
+    """Entidades que cambian y clases sin nombre: la base y el estado de cada prueba de dbt."""
+    contratos = [
+        contrato(1, nombre_entidad="ENTIDAD VIEJA", fecha_de_firma="2024-01-02"),
+        contrato(2, nombre_entidad="ENTIDAD NUEVA", fecha_de_firma="2025-01-02"),
+        contrato(3, nombre_entidad="ENTIDAD NUEVA", fecha_de_firma="2025-06-07", ciudad=""),
+        contrato(4, nombre_entidad="ENTIDAD VIEJA", fecha_de_firma=None),
+        # El mismo NIT con otro código es otra entidad. Nunca trae su ciudad.
+        contrato(5, codigo_entidad="70000005", nombre_entidad="UNA SEDE", ciudad="No Definido"),
+        # Sin código no se sabe cuál es. Su clase no está en el seed, y la familia de esa clase, sí.
+        contrato(
+            6,
+            codigo_entidad="No Definido",
+            nombre_entidad="SIN CÓDIGO",
+            codigo_de_categoria_principal="V1.80119900",
+        ),
+    ]
+    carpeta = tmp_path_factory.mktemp("dimensiones")
+    warehouse = carpeta / "radar.duckdb"
+    escribir_raw(carpeta / "raw", {"contratos": contratos})
+    modelos = ("+dim_entidad", "+dim_modalidad", "+dim_categoria")
+    seleccion = ("--select", *modelos, "--indirect-selection", "cautious")
+    resultado = correr_dbt(carpeta / "raw", warehouse, "build", *seleccion)
+    assert resultado.success, resultado.exception
+    return warehouse, {r.node.name: str(r.status) for r in resultado.result}
+
+
+@pytest.mark.parametrize("dimension", DIMENSIONES)
+def test_cada_dimension_tiene_su_fila_sin_informacion(build_sintetico, dimension):
+    """Un contrato al que le falta el dato apunta a esa fila, y no se pierde al unir."""
+    filas = _consultar(
+        build_sintetico.warehouse,
+        f"SELECT * FROM main.dim_{dimension} WHERE {dimension}_key::varchar = '-1'",
+    )
+    assert len(filas) == 1
+    assert "Sin información" in filas[0]
+
+
+def test_el_calendario(build_sintetico):
+    def dias(donde: str) -> int:
+        ((cuantos,),) = _consultar(
+            build_sintetico.warehouse, f"SELECT count(*) FROM main.dim_fecha WHERE {donde}"
+        )
+        return cuantos
+
+    assert dias("fecha IS NOT NULL") == (date(2027, 12, 31) - date(2014, 12, 31)).days == 4748
+    assert dias("fecha IS NULL") == 2
+    assert dias("es_festivo") == 234
+    assert dias("es_cierre_vigencia") == 13 * 31
+    # Los días de lunes a viernes de 2026 son 261; 18 de ellos son festivos.
+    assert dias("anio = 2026 AND dia_semana <= 5") == 261
+    entre_semana = dias("anio = 2026 AND es_festivo AND dia_semana <= 5")
+    assert dias("anio = 2026 AND es_dia_habil") == 261 - entre_semana
+    assert dias("es_dia_habil AND (es_festivo OR nombre_dia IN ('sábado', 'domingo'))") == 0
+
+
+def test_cada_dia_del_calendario(build_sintetico):
+    """Junio de 2026: un domingo de segunda vuelta, el último día de la Ley de Garantías."""
+    filas = _consultar(
+        build_sintetico.warehouse,
+        "SELECT * EXCLUDE (fecha) FROM main.dim_fecha "
+        "WHERE fecha_key IN (20260619, 20260620, 20260621, 20260622, 20260629) ORDER BY 1",
+    )
+    comun = (2026, 2, 6, "junio")
+    assert filas == [
+        (20260619, *comun, 5, "viernes", False, None, True, False, True, True),
+        (20260620, *comun, 6, "sábado", False, None, False, False, True, True),
+        (20260621, *comun, 7, "domingo", False, None, False, False, True, True),
+        (20260622, *comun, 1, "lunes", False, None, True, False, False, False),
+        (20260629, *comun, 1, "lunes", True, "San Pedro y San Pablo", False, False, False, False),
+    ]
+
+
+def test_la_clave_de_una_fecha(correr_dbt, tmp_path):
+    fechas = {
+        "null": -1,
+        "timestamp '2014-12-31 23:59:59'": -2,
+        "timestamp '2015-01-01 00:00:00'": 20150101,
+        "timestamp '2027-12-31 23:59:59'": 20271231,
+        "date '2028-01-01'": -2,
+    }
+    columnas = ", ".join(f'{{{{ fecha_key("{f}") }}}} as c{i}' for i, f in enumerate(fechas))
+    resultado = correr_dbt(
+        tmp_path / "raw", tmp_path / "radar.duckdb", "show", "--inline", f"select {columnas}"
+    )
+    assert resultado.success, resultado.exception
+    (fila,) = resultado.result.results[0].agate_table.rows
+    assert [int(clave) for clave in fila] == list(fechas.values())
+
+
+def test_una_entidad_que_cambia_avisa_y_deja_el_dato_mas_reciente(dimensiones):
+    warehouse, estados = dimensiones
+    assert estados["entidades_sin_cambios"] == "warn"
+    assert _consultar(
+        warehouse,
+        "SELECT nit_entidad, codigo_entidad, nombre_entidad, ciudad FROM main.dim_entidad "
+        "WHERE entidad_key <> '-1' ORDER BY codigo_entidad",
+    ) == [
+        ("890000001", "70000001", "ENTIDAD NUEVA", "Barranquilla"),
+        ("890000001", "70000005", "UNA SEDE", "Sin información"),
+    ]
+
+
+def test_una_clase_sin_nombre_conserva_su_familia(dimensiones, build_sintetico):
+    warehouse, _ = dimensiones
+    columnas = "nombre_clase, familia, nombre_familia, grupo, nombre_grupo"
+
+    def clase(base: Path, codigo: str) -> list[tuple]:
+        return _consultar(
+            base, f"SELECT {columnas} FROM main.dim_categoria WHERE clase = '{codigo}'"
+        )
+
+    ((_, *familia),) = clase(warehouse, "801116")
+    assert clase(warehouse, "801199") == [("Sin nombre", *familia)]
+    # Si tampoco se conoce la familia, queda el código.
+    assert clase(build_sintetico.warehouse, "999999") == [
+        ("Sin nombre", "9999", "Sin nombre", "Sin nombre", "Sin nombre")
+    ]
+
+
+def test_una_modalidad_nueva_queda_sin_clasificar(build_sintetico):
+    assert _consultar(
+        build_sintetico.warehouse,
+        "SELECT grupo_modalidad, count(*) FROM main.dim_modalidad GROUP BY ALL ORDER BY ALL",
+    ) == [
+        ("Competitiva", 7),
+        ("Directa", 2),
+        ("Otra", 2),
+        ("Régimen especial", 2),
+        ("Sin clasificar", 1),
+        ("Sin información", 1),
+    ]

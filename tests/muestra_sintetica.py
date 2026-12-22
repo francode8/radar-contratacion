@@ -179,9 +179,10 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(6, **FIRMADO_EN_JUNIO),
         contrato(7, **FIRMADO_EN_JUNIO),
         contrato(8, **FIRMADO_EN_JUNIO, modalidad_de_contratacion="Mínima cuantía"),
-        # Las cuatro formas en que un contrato encuentra, o no, su proceso: por el aviso, porque
-        # es el único de su portafolio, sin poder escoger entre dos, y sin ninguno.
-        contrato(10),
+        # La entidad con otro nombre. Es también la primera de las cuatro formas en que un contrato
+        # encuentra, o no, su proceso: por el aviso, porque es el único de su portafolio, sin poder
+        # escoger entre dos, y sin ninguno.
+        contrato(10, nombre_entidad="ALCALDÍA FICTICIA CON OTRO NOMBRE"),
         contrato(11, urlproceso="No Definido"),
         contrato(12, urlproceso=f"{AVISO}CO1.NTC.999"),
         contrato(13, proceso_de_compra="CO1.BDOS.2999999"),

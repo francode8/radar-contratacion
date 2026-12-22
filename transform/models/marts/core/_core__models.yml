@@ -3,6 +3,121 @@ version: 2
 # La estrella: cinco dimensiones y dos tablas de hechos. Se publica completa (`make export`).
 # Cada dimensión trae la fila -1, «Sin información»: un contrato nunca se pierde al unirlas.
 models:
+  - name: dim_entidad
+    description: >-
+      Grano: una fila por entidad compradora, que es un NIT y un código de SECOP II. Un NIT puede
+      tener varios códigos. Los datos son los de su contrato firmado más reciente.
+    columns:
+      - name: entidad_key
+        description: Hash del NIT y el código. Vale -1 si al contrato le falta uno de los dos.
+        data_tests: [unique, not_null]
+      - name: nit_entidad
+        description: NIT, sin puntos ni dígito de verificación.
+        data_tests: [not_null]
+      - name: codigo_entidad
+        description: Código de la entidad en SECOP II.
+        data_tests: [not_null]
+      - name: nombre_entidad
+        description: Nombre, como lo escribe la fuente.
+        data_tests: [not_null]
+      - name: departamento
+        description: Departamento de su sede.
+        data_tests: [not_null]
+      - name: ciudad
+        description: Ciudad de su sede, o «Sin información» si ningún contrato la trae.
+        data_tests: [not_null]
+      - name: orden
+        description: Territorial, Nacional o Corporación Autónoma.
+      - name: sector
+        description: Sector administrativo.
+      - name: rama
+        description: Rama del poder público.
+
+  - name: dim_modalidad
+    description: >-
+      Grano: una fila por modalidad de contratación, escrita como en la fuente, con su grupo.
+    columns:
+      - name: modalidad_key
+        description: Hash de la modalidad. Vale -1 si el contrato no la trae.
+        data_tests: [unique, not_null]
+      - name: modalidad
+        description: Modalidad, como la escribe la fuente.
+        data_tests: [unique, not_null]
+      - name: grupo_modalidad
+        description: >-
+          Competitiva, Directa, Régimen especial u Otra (seed mapa_modalidades). «Sin clasificar» si es
+          nueva: mart_modalidad_conocida detiene el build si ya tiene contratos firmados.
+        data_tests: [not_null]
+
+  - name: dim_categoria
+    description: >-
+      Grano: una fila por clase UNSPSC, con su familia y su grupo. Los nombres salen de SECOP I (seed
+      unspsc).
+    columns:
+      - name: categoria_key
+        description: Hash de la clase. Vale -1 si el contrato no trae un código UNSPSC.
+        data_tests: [unique, not_null]
+      - name: clase
+        description: Los seis primeros dígitos del código UNSPSC.
+        data_tests: [unique, not_null]
+      - name: nombre_clase
+        description: Nombre de la clase, o «Sin nombre» si SECOP I no lo trae.
+        data_tests: [not_null]
+      - name: familia
+        description: Los cuatro primeros dígitos.
+        data_tests: [not_null]
+      - name: nombre_familia
+        description: Nombre de la familia.
+        data_tests: [not_null]
+      - name: grupo
+        description: Letra del grupo.
+        data_tests: [not_null]
+      - name: nombre_grupo
+        description: Nombre del grupo, como «Servicios».
+        data_tests: [not_null]
+
+  - name: dim_fecha
+    description: >-
+      Grano: una fila por día, de 2015 a 2027, los años con festivos conocidos. Tiene dos filas sin
+      fecha: -1, si el contrato no la trae, y -2, si cae fuera de esos años. Power BI no las admite en
+      una tabla de fechas: allá se cargan solo las claves mayores que cero.
+    columns:
+      - name: fecha_key
+        description: La fecha como número, 20261222.
+        data_tests: [unique, not_null]
+      - name: fecha
+        description: El día. Nulo en las filas -1 y -2.
+        data_tests:
+          - not_null: {config: {where: fecha_key > 0}}
+      - name: anio
+        description: Año.
+      - name: trimestre
+        description: Trimestre, de 1 a 4.
+      - name: mes
+        description: Mes, de 1 a 12. Ordena a nombre_mes.
+      - name: nombre_mes
+        description: Nombre del mes. En las filas sin fecha dice por qué no la hay.
+        data_tests: [not_null]
+      - name: dia_semana
+        description: Día de la semana, de 1 (lunes) a 7. Ordena a nombre_dia.
+      - name: nombre_dia
+        description: Nombre del día.
+        data_tests: [not_null]
+      - name: es_festivo
+        description: Verdadero si es festivo en Colombia (seed festivos).
+      - name: nombre_festivo
+        description: Nombre del festivo; nulo en los demás días.
+      - name: es_dia_habil
+        description: De lunes a viernes, y no festivo.
+      - name: es_cierre_vigencia
+        description: Diciembre, cuando se cierra el presupuesto del año.
+      - name: ley_garantias_directa
+        description: Verdadero si ese día la Ley de Garantías restringe la contratación directa.
+      - name: ley_garantias_convenios
+        description: >-
+          Verdadero si ese día la Ley de Garantías restringe los convenios interadministrativos de las
+          entidades territoriales.
+
   - name: dim_proveedor
     description: >-
       Grano: una fila por proveedor, que es un documento o, si no trae uno válido, un código de SECOP

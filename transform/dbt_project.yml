@@ -9,6 +9,11 @@ macro-paths: ["macros"]
 seed-paths: ["seeds"]
 test-paths: ["tests"]
 
+vars:
+  # Los años de dim_fecha. Para ampliarlos hacen falta antes sus festivos (seed festivos).
+  calendario_desde: "2015-01-01"
+  calendario_hasta: "2027-12-31"
+
 flags:
   send_anonymous_usage_stats: false
 
