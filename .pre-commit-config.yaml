@@ -61,5 +61,5 @@ repos:
       - id: sin-archivos-de-datos
         name: Impedir que se versionen archivos de datos
         language: fail
-        files: (?i)(?:^data/(?!README\.md$)|\.duckdb|\.(?:parquet|pbix|abf)$)
+        files: (?i)(?:^data/(?!README\.md$)|\.duckdb|\.(?:parquet|pbix|abf)$|(?:^|/)_manifiesto\.json$)
         entry: Los datos no se versionan, viajan en GitHub Releases (ver data/README.md).

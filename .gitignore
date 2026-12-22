@@ -20,9 +20,11 @@ data/*
 !data/README.md
 *.duckdb*
 *.parquet
+_manifiesto.json
 # Lo que deja a medias una corrida que se corta a la fuerza, también fuera de data/.
 *.parcial
 .temporal-*/
+.anterior-*/
 
 # --- dbt ---
 transform/target/
