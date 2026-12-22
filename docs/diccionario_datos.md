@@ -21,7 +21,8 @@
 
   Cómo se armó la muestra: [perfilamiento](perfilamiento.md) §2. Estas cifras no describen a todo SECOP II.
 - **Tipo (fuente → radar).**
-  - A la izquierda va el tipo de la columna en Socrata. A la derecha va el tipo de la vista tipada de [`sql/exploracion/00_tipos.sql`](../sql/exploracion/00_tipos.sql), que anticipa el staging de la F4.
+  - A la izquierda va el tipo de la columna en Socrata. A la derecha va el tipo en el staging de dbt ([`transform/models/staging/secop/`](../transform/models/staging/secop/)).
+  - Algunas columnas cambian de nombre en el staging: ver «Nombres en el staging», al final.
   - Los identificadores se guardan como texto aunque Socrata los declare `number`.
   - Los enteros pasan por la macro `entero()`, que deja nulo lo que no es entero en vez de redondearlo.
 - **% nulos.**
@@ -159,7 +160,7 @@ Cada fila es una versión del contrato y la clave es `identificador_modificacion
 | `fecha_inicio_contrato` | Fecha de inicio del contrato en esta versión. | calendar_date → TIMESTAMP | 0 | no | 2025-02-10 13:00:00 | Viene en UTC. Menos 5 h, coincide con el inicio del contrato en 14.309 de 14.309. |
 | `fecha_fin_contrato` | Fecha de fin del contrato en esta versión. | calendar_date → TIMESTAMP | 0 | no | 2025-12-23 23:00:00 | Viene en UTC: el fin más común es a las 04:59, que son las 23:59 en Colombia. La de la última publicada coincide con el fin del contrato en 13.825 de 14.309. |
 | `dias_extendidos` | Días de prórroga del contrato en esta versión. | number → BIGINT | 0 | no | 0 | Parece un total acumulado, como `valor_modificacion`: ver `contratos.dias_adicionados`. |
-| `valor_modificacion` | Valor **total** del contrato en esta versión. No es el valor que se adiciona. | number → DECIMAL(18,2) | 0 | no | 15000000.00 | La definición oficial dice «valor de la modificación»; la F1 midió que es el total (pregunta b). El de la última publicada coincide con el valor del contrato en 13.819 de 14.309. Sumarlo no tiene sentido. |
+| `valor_modificacion` | Valor **total** del contrato en esta versión. No es el valor que se adiciona. | number → DECIMAL(24,2) | 0 | no | 15000000.00 | La definición oficial dice «valor de la modificación»; la F1 midió que es el total (pregunta b). El de la última publicada coincide con el valor del contrato en 13.819 de 14.309. Sumarlo no tiene sentido. |
 | `version_anterior_del_contrato` | Número de la versión que se modifica. | number → BIGINT | 0 | no | 2 | Tiene 13 valores. |
 | `numero_version` | Número de esta versión. | number → BIGINT | 0 | no | 9 | No crece con el tiempo: en `CO1.PCCNTR.7334578` baja de 24 a 14. Para ordenar se usa `fecha_de_aprobacion`. |
 | `fecha_version` | Fecha de esta versión del contrato. | calendar_date → TIMESTAMP | 0 | no | 2025-05-29 23:13:45 | Viene en UTC y queda décimas de segundo antes de `fecha_de_aprobacion` (mediana: 0,21 s). Menos 5 h, es la `ultima_actualizacion` del contrato en 13.181 de 14.295. |
@@ -175,3 +176,30 @@ Cada fila es un proveedor registrado y la clave es `codigo`. Se baja por el cód
 | `departamento` | Departamento de la sede principal, si el proveedor es colombiano. | text → VARCHAR | 0 | no | Atlántico | Tiene 35 valores, y 20,89 % viene como «No Provisto», que es el relleno de esta columna. |
 | `tipo_empresa` | Tipo de persona o de empresa que declaró el proveedor al registrarse. | text → VARCHAR | 0 | no | Persona Natural colombiana | Tiene 29 valores; 2.755 proveedores vienen como «Otro». R07 lo usa para quedarse con las personas jurídicas. Decide si un nombre se puede mostrar: solo cuando dice que no es persona natural (diseño §11). 24 contratos con NIT tienen aquí «Persona Natural colombiana». |
 | `espyme` | Si el proveedor se registró como pyme. | text → VARCHAR | 0 | no | NO | Viene como SI/NO, en mayúsculas, a diferencia de `contratos.es_pyme` (Si/No). |
+
+## Nombres en el staging
+
+El staging conserva los nombres de la fuente, salvo los que están cortados, abreviados o dicen otra cosa.
+
+| Tabla | En la fuente | En el staging |
+|---|---|---|
+| contratos | `proceso_de_compra` | `id_del_portafolio`, como se llama en procesos |
+| contratos | `urlproceso` | `url_proceso` y `aviso`, el `noticeUID` que trae la URL |
+| contratos | `codigo_de_categoria_principal` | `codigo_unspsc` (ocho dígitos) y `clase_unspsc` (los seis primeros) |
+| contratos | `justificacion_modalidad_de` | `justificacion_modalidad` |
+| contratos | `tipodocproveedor` | `tipo_documento_proveedor` |
+| contratos | `liquidaci_n` | `tiene_liquidacion` |
+| contratos | `el_contrato_puede_ser_prorrogado` | `puede_ser_prorrogado` |
+| contratos | `duraci_n_del_contrato` | `duracion` y `unidad_de_duracion` |
+| procesos | `entidad` | `nombre_entidad` |
+| procesos | `departamento_entidad` | `departamento` |
+| procesos | `urlproceso` | `url_proceso` y `aviso` |
+| procesos | `fecha_de_publicacion_del` | `fecha_de_publicacion` |
+| procesos | `fecha_de_ultima_publicaci` | `fecha_de_ultima_publicacion` |
+| procesos | `fecha_de_recepcion_de` | `fecha_de_recepcion_de_respuestas` |
+| procesos | `proveedores_unicos_con` | `proveedores_unicos_con_respuestas` |
+| adiciones | `fecharegistro` | `fecha_registro` |
+| proveedores | `codigo` | `codigo_proveedor` |
+| proveedores | `espyme` | `es_pyme` |
+
+Además, todas las tablas traen `fecha_extraccion`, el día en que se bajó la foto.

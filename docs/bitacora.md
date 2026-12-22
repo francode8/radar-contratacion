@@ -14,6 +14,38 @@ Formato fijo:
 
 ---
 
+## 2026-12-22 · F4 Staging y calidad de datos
+
+**Qué hice:**
+- Las cinco tablas quedan limpias en dbt: fechas, montos y Sí/No con su tipo, «No Definido» como nulo, el NIT con una sola escritura y cada contrato unido al proceso del que salió.
+- Ocho tablas de referencia (*seeds*): salario mínimo, IPC, festivos, Ley de Garantías, grupos de modalidad, fases, reglas de calidad y nombres UNSPSC.
+- 19 reglas de calidad. `make calidad` dice cuántos registros toca cada una, y [`docs/calidad_datos.md`](calidad_datos.md) las explica.
+- Ningún registro se pierde sin contarlo, y una prueba lo comprueba en cada corrida. Hoy solo quedan por fuera 2.133 contratos sin firma, que no entran al mart mensual, y 2 proveedores repetidos.
+- El CI corre `dbt build` sobre una muestra inventada, con un caso por cada problema. `make frescura` avisa si la fuente lleva más de diez días sin datos nuevos.
+- Lo comprobé con la foto completa: el mart quedó idéntico al de la F3 (904 filas y 191.548 contratos), y las 19 cifras coinciden con consultas hechas aparte sobre los datos crudos.
+<!-- codex -->
+
+**Qué aprendí:**
+- Convertir puede borrar sin avisar. Si un texto no se puede pasar a número, `try_cast` lo deja nulo y sigue. Había tres valores tan grandes que no cabían en el tipo, y se perdían. Ahora una prueba detiene el build si algo que venía escrito queda nulo.
+- El NIT viene de dos formas, con el dígito de verificación y sin él, y la misma empresa parecía dos. Pero no se puede quitar el último dígito a ciegas: ocho cédulas terminan, por casualidad, en un dígito válido.
+- Un contrato sin fecha de firma no es un error. Los 2.133 están esperando la firma; ninguno está en un estado que debería tenerla.
+- El mismo campo puede servir en un caso y en otro no. Casi toda la contratación directa dice que no se adjudicó, aunque ya tenga contrato.
+- Un problema conocido no debe detener todo, pero sí si de pronto crece. Por eso cada regla tiene un tope.
+- La licencia también decide la fuente. El catálogo UNSPSC original no se puede redistribuir; los nombres que publica SECOP I, sí.
+
+**Qué decidí y por qué:**
+- Marcar y contar en lugar de borrar. Cada indicador decidirá después si usa el registro, y cualquiera puede revisar cuántos quedaron por fuera.
+- El mart mensual no cambia y Power BI no nota nada. Sigue sumando los valores extremos: sacarlos de un indicador se decide en la F7.
+- Una modalidad nueva avisa en el staging y detiene la publicación. Así no llega al tablero sin que alguien decida a qué grupo pertenece.
+- Un documento que no parece documento queda nulo, para que un nombre o un correo mal escrito no pase a las capas siguientes.
+- Un solo PR para el staging y la calidad, y no dos: `main` nunca tuvo datos limpios sin sus pruebas.
+
+**Con mis palabras:**
+
+<!-- respuestas -->
+
+---
+
 ## 2026-12-22 · F3 Extracción robusta
 
 **Qué hice:**

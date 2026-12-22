@@ -6,6 +6,7 @@ topes.
 """
 
 import csv
+import re
 import shutil
 from pathlib import Path
 
@@ -15,6 +16,9 @@ import pytest
 from conftest import RAIZ, BuildSintetico
 from muestra_sintetica import contrato, escribir_raw, proceso, proveedor
 from radar import calidad
+
+DOCUMENTO = RAIZ / "docs" / "calidad_datos.md"
+SEED = RAIZ / "transform" / "seeds" / "reglas_calidad.csv"
 
 # Regla → (registros, total) en la muestra. El total es el de las filas de su tabla; el de N03, el
 # de las filas de la fuente, porque esa regla cuenta las que el staging quita.
@@ -56,6 +60,22 @@ def _marcados(warehouse: Path, regla: str) -> set[str]:
         warehouse, f"SELECT id_contrato FROM main.int_contratos__calidad WHERE {regla}"
     )
     return {id_contrato.removeprefix("CO1.PCCNTR.") for (id_contrato,) in filas}
+
+
+def _reglas_del_seed() -> dict[str, dict[str, str]]:
+    with SEED.open(encoding="utf-8", newline="") as archivo:
+        return {fila["regla"]: fila for fila in csv.DictReader(archivo)}
+
+
+def _tabla(documento: str, primera_columna: str) -> list[list[str]]:
+    """Las filas de la tabla de Markdown cuyo encabezado empieza por ``primera_columna``."""
+    lineas = documento.split(f"\n| {primera_columna} |", 1)[1].splitlines()[2:]
+    filas = []
+    for linea in lineas:
+        if not linea.startswith("|"):
+            break
+        filas.append([celda.strip() for celda in linea.strip("|").split("|")])
+    return filas
 
 
 @pytest.fixture(scope="module")
@@ -106,10 +126,8 @@ def test_dq_resultados_tiene_sus_columnas_y_tipos(build_sintetico):
 
 def test_cada_regla_tiene_su_resultado(build_sintetico):
     """Una regla sin conteo, o un conteo sin regla que lo explique, no sirve."""
-    with (RAIZ / "transform" / "seeds" / "reglas_calidad.csv").open(encoding="utf-8") as archivo:
-        reglas = {fila["regla"] for fila in csv.DictReader(archivo)}
     resultados = _consultar(build_sintetico.warehouse, "SELECT regla FROM main.dq_resultados")
-    assert sorted(regla for (regla,) in resultados) == sorted(reglas)
+    assert sorted(regla for (regla,) in resultados) == sorted(_reglas_del_seed())
 
 
 def test_q03_solo_mira_estados_que_deberian_tener_firma(build_sintetico):
@@ -190,3 +208,37 @@ def test_make_calidad_imprime_la_tabla_en_markdown(build_sintetico, capsys):
 def test_make_calidad_sin_base_dice_que_hacer(tmp_path, capsys):
     assert calidad.main(["--base", str(tmp_path / "no_existe.duckdb")]) == 1
     assert "corre make build" in capsys.readouterr().err
+
+
+def test_el_documento_explica_cada_regla():
+    """docs/calidad_datos.md trae las reglas del seed, con el mismo texto, y una explicación."""
+    documento = DOCUMENTO.read_text(encoding="utf-8")
+    escritas = {fila[0]: (*fila[1:4], fila[7]) for fila in _tabla(documento, "Regla | Tabla")}
+    assert escritas == {
+        regla: (
+            fila["tabla"],
+            fila["problema"],
+            fila["tratamiento"],
+            f"{fila['tope_porcentaje']} %" if fila["tope_porcentaje"] else "—",
+        )
+        for regla, fila in _reglas_del_seed().items()
+    }
+    explicadas = re.findall(r"^- \*\*([A-Z]\d\d) · ", documento, re.MULTILINE)
+    assert sorted(explicadas) == sorted(escritas)
+
+
+def test_el_documento_dice_que_prueba_avisa_y_cual_detiene(build_sintetico):
+    documento = DOCUMENTO.read_text(encoding="utf-8")
+
+    def nombradas(columna: str) -> set[str]:
+        return {n for fila in _tabla(documento, columna) for n in re.findall(r"`(\w+)`", fila[1])}
+
+    # La muestra trae un caso de cada aviso (test_lo_que_avisa_no_detiene).
+    estados = build_sintetico.estados
+    avisan = nombradas("Avisa")
+    assert avisan == {prueba for prueba, estado in estados.items() if estado == "warn"}
+    for nombre in nombradas("Detiene"):
+        # `unique`, `convierte` y las otras genéricas llevan la tabla y la columna en su nombre.
+        pruebas = {p for p in estados if re.match(rf"(source_)?{nombre}(_|$)", p)}
+        assert pruebas, f"no hay ninguna prueba {nombre}"
+        assert not avisan & pruebas, nombre

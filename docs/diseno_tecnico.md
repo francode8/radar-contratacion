@@ -176,16 +176,18 @@ radar-contratacion/
 │   └── alcance.yml              # departamentos, años, datasets, columnas permitidas
 ├── src/radar/
 │   ├── extract/                 # cliente Socrata, extracción por dataset, manifiesto
+│   ├── semillas/                # genera el seed de nombres UNSPSC
+│   ├── calidad.py               # imprime dq_resultados
 │   └── export/                  # marts → Parquet, resultados de calidad
 ├── transform/                   # proyecto dbt
 │   ├── models/
 │   │   ├── staging/secop/       # stg_secop__contratos.sql … + _sources.yml
-│   │   ├── intermediate/        # int_modificaciones_por_contrato.sql …
+│   │   ├── intermediate/        # int_contratos__proceso.sql, int_contratos__calidad.sql …
 │   │   └── marts/
 │   │       ├── core/            # dim_*, fct_contratos, fct_modificaciones
 │   │       ├── indicadores/     # ind_entidad_anual, ind_concentracion, ind_proceso
 │   │       └── alertas/         # una regla por modelo, fct_alertas, dim_regla
-│   ├── seeds/                   # reglas, modalidades, SMMLV, IPC, festivos, Ley de Garantías
+│   ├── seeds/                   # reglas, modalidades, SMMLV, IPC, festivos, Ley de Garantías, UNSPSC
 │   ├── tests/                   # pruebas singulares: conciliaciones, rangos
 │   └── macros/
 ├── powerbi/                     # proyecto PBIP: modelo en TMDL + reporte
@@ -214,7 +216,7 @@ data/  ← ignorado por Git: raw/ · warehouse/radar.duckdb · export/
 | Modificaciones a contratos | `u8cx-r425` | Valor total y días del contrato en cada versión | Por `id_contrato` ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
 | Proveedores registrados | `qmzu-gj57` | Fecha de registro, tipo de empresa, pyme | Por el código del proveedor de los contratos (`codigo`): cruza con el 97,6% de los contratos ([perfilamiento](perfilamiento.md) §4) |
 
-Las referencias que no vienen de la API se cargan como *seeds* de dbt: SMMLV por año (decretos), IPC del DANE (pesos constantes), festivos de Colombia (generados con la librería `holidays`), mapa de modalidades, periodos de Ley de Garantías y catálogo UNSPSC (segmento, familia y clase).
+Las referencias que no vienen de SECOP II se cargan como *seeds* de dbt: SMMLV por año (decretos), IPC del DANE (pesos constantes), festivos (generados una vez con la librería `holidays`; una prueba los vuelve a calcular desde la ley), mapas de modalidades y de fases, periodos de Ley de Garantías, reglas de calidad y nombres UNSPSC (clase, familia y grupo). Los nombres UNSPSC salen de SECOP I, que tiene licencia abierta, porque el catálogo original del PNUD no autoriza a redistribuirlo. SECOP I no trae el nombre del segmento, pero sí el del grupo («Servicios»). De dónde sale cada seed y cuándo se actualiza: [calidad de los datos](calidad_datos.md).
 
 Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar`, `Cesar`, `Córdoba`, `La Guajira`, `Magdalena`, `Sucre`, `San Andrés, Providencia y Santa Catalina`.
 
@@ -242,9 +244,9 @@ Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar
 
 | Capa | Prefijo | Qué hace | Se materializa como |
 |---|---|---|---|
-| staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, relleno (`"No Definido"`, `"No Provisto"`, `"Sin Descripción"`) → NULL, espacios, NIT normalizado | vista |
-| intermediate | `int_*` | Une modificaciones y procesos por contrato, normaliza nombres y UNSPSC, deduplica | vista o tabla |
-| marts | `dim_*`, `fct_*`, `ind_*` | Estrella, indicadores y alertas listos para BI | tabla |
+| staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, relleno (`"No Definido"`, `"No Provisto"`, `"Sin Descripción"`) → NULL, espacios, NIT normalizado. Solo quita los proveedores repetidos, y los cuenta | vista |
+| intermediate | `int_*` | Une cada contrato con su proceso, marca sus problemas de calidad (Q01–Q06) y, desde la F5, resume sus modificaciones | tabla |
+| marts | `dim_*`, `fct_*`, `ind_*`, `mart_*`, `dq_resultados` | Estrella, indicadores, alertas y conteos de calidad, listos para BI | tabla |
 
 Convenciones: nombres en `snake_case` y en español; claves sustitutas `*_key`; fechas `fecha_*`; montos `valor_*` en pesos corrientes y `valor_*_constante` en pesos de un año base.
 
@@ -261,7 +263,7 @@ Es la decisión más importante del modelo: dice qué representa una fila.
 | `dim_proveedor` | un proveedor (tipo y número de documento normalizados) | documento normalizado, seudonimizado si es persona natural |
 | `dim_fecha` | un día del calendario (2015–2027) | fecha |
 | `dim_modalidad` | una modalidad tal como aparece en la fuente, con su grupo | modalidad |
-| `dim_categoria` | una clase UNSPSC, con su familia y segmento | código de clase |
+| `dim_categoria` | una clase UNSPSC, con su familia y su grupo | código de clase |
 | `dim_regla` | una versión de una regla de alerta | regla + versión |
 
 ### Diagrama
@@ -306,8 +308,8 @@ erDiagram
 - **Miembro desconocido.** Las claves faltantes apuntan a una fila `-1 / "Sin información"` en cada dimensión, para no perder hechos al relacionar.
 - **Valor inicial.** `valor_del_contrato` ya incluye las adiciones, y `valor_modificacion` es el valor total del contrato en cada versión ([perfilamiento](perfilamiento.md) §5). Por eso `valor_adicionado = valor_del_contrato − valor_inicial_estimado`, y no la suma de las modificaciones. Cómo estimar el valor inicial se decide en la F5. Los candidatos que midió la F1 son el valor adjudicado (solo lo traen los procesos competitivos adjudicados) y el precio base (igual al valor del contrato en 13.792 de 32.475 pares). En la validación con SECOP II, el precio base fue el valor inicial en los procesos de un solo contrato, y la suma de los lotes en los de varios ([perfilamiento](perfilamiento.md) §5).
 - **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones y modificaciones que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se convierten hasta verificar su zona horaria.
-- **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si no hay aviso y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la F1, los 31.793 contratos quedan con un solo proceso ([perfilamiento](perfilamiento.md) §4).
-- **Modificaciones válidas.** `fct_modificaciones` usa solo las publicadas: 1.518 modificaciones canceladas, rechazadas o en edición traen fecha de aprobación (N06 en el perfilamiento).
+- **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si no hay aviso y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la foto completa de la F4, 41 de 193.681 contratos quedan sin proceso y ninguno queda ambiguo ([calidad](calidad_datos.md), N07).
+- **Modificaciones válidas.** `fct_modificaciones` usa solo las publicadas: 18.605 modificaciones canceladas, rechazadas o en trámite también traen fecha de aprobación ([calidad](calidad_datos.md), N06).
 - **Proveedores.** El mismo proveedor aparece con nombres escritos distinto. La identidad se basa en el documento normalizado (por ejemplo, el NIT con y sin dígito de verificación es el mismo proveedor), no en el nombre.
 
 ---
@@ -386,15 +388,20 @@ Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Gar
 |---|---|---|---|
 | Extracción | Conteo en la API = filas escritas | Detiene | Python |
 | Extracción | Esquema esperado (columnas y tipos) | Detiene | Python |
-| Staging | `id_contrato` único y no nulo | Detiene | dbt `unique`, `not_null` |
-| Staging | Modalidad, estado y tipo de documento dentro de los valores conocidos | Avisa: un valor nuevo obliga a revisar el mapeo | dbt `accepted_values` |
-| Staging | Valor > 0; fechas entre 2015 y hoy + 10 años | Avisa | pruebas singulares |
+| Fuente | Lo que viene escrito convierte a su tipo, en cada columna con tipo | Detiene | prueba genérica `convierte` |
+| Fuente | Las cinco tablas son de la misma fecha de extracción | Detiene | prueba singular |
+| Staging | La clave de cada tabla es única y no nula; cada adición y cada modificación tiene su contrato | Detiene | dbt `unique`, `not_null`, `relationships` |
+| Staging | Modalidad, estado, tipo de documento, fase y clase UNSPSC dentro de lo conocido | Avisa: un valor nuevo obliga a revisar el mapeo | dbt `accepted_values`, `relationships` |
+| Staging | Valor > 0; fechas entre 2015 y la foto + 10 años | Avisa | pruebas singulares |
+| Fuente a mart | Cada fila de la fuente está en el mart, o una regla la cuenta como excluida | Detiene | prueba singular `exclusiones_contadas` |
+| Reglas | Ningún problema conocido pasa su tope | Detiene: algo cambió en la fuente | prueba singular `dq_resultados_bajo_su_tope` |
+| Mart publicable | Departamento de la región y modalidad con grupo | Detiene, antes de exportar | dbt `accepted_values`, `relationships` |
 | Marts | Integridad referencial hechos → dimensiones | Detiene | dbt `relationships` |
 | Marts | Σ valor en `fct_contratos` = Σ valor en staging, menos exclusiones documentadas | Detiene | prueba singular |
 | Alertas | El número de alertas Altas no varía más de 30% semana a semana | Avisa | prueba singular |
-| Frescura | `ultima_actualizacion` máxima con menos de 10 días | Avisa | dbt `source freshness` |
+| Frescura | La fecha más reciente de cada tabla tiene menos de 10 días | Avisa | dbt `source freshness` (`make frescura`) |
 
-Los resultados se guardan en una tabla `dq_resultados` y alimentan la página "Calidad y metodología" del tablero. Ningún registro se borra en silencio: se marca, se cuenta y se explica.
+Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, y alimentan la página "Calidad y metodología" del tablero. Ningún registro se borra en silencio: se marca, se cuenta y se explica. Las reglas, sus cifras y sus topes están en [calidad de los datos](calidad_datos.md).
 
 ---
 

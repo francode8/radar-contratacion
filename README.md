@@ -6,7 +6,7 @@
 
 Cuando esté completo, el radar extraerá con Python los contratos de la API de datos abiertos de SECOP II (Colombia Compra Eficiente) y los organizará en un modelo en estrella con SQL, DuckDB y dbt. Calculará indicadores sobre el peso de la contratación directa, la concentración de proveedores, las adiciones y los plazos. Asignará a cada contrato un puntaje con reglas explicables y generará alertas para revisión. Un tablero de Power BI con DAX mostrará los resultados y se actualizará cada semana.
 
-**Hoy** (F3) la cadena funciona de punta a punta y baja completas sus cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` compara cada consulta con el conteo de la API y reintenta las fallas pasajeras. Si algo no cuadra, no publica nada y sigue la foto anterior. Después transforma los contratos con dbt en un mart mensual y lo exporta a Parquet, para que Power BI lo lea desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). En la F1 se perfiló la fuente: hay un [diccionario de datos](docs/diccionario_datos.md) y un [perfilamiento](docs/perfilamiento.md). El CI ejecuta los hooks y las pruebas.
+**Hoy** (F4) la cadena funciona de punta a punta con las cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` las baja completas, comparando cada consulta con el conteo de la API. Con dbt las limpia, les da tipos y mide su calidad: 19 reglas marcan y cuentan cada problema, y una prueba exige que ningún registro se pierda sin contarlo ([calidad de los datos](docs/calidad_datos.md)). Después exporta un mart mensual a Parquet, para que Power BI lo lea desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). Si algo no cuadra, se detiene antes de exportar. El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
 
 ## Uso responsable
 
@@ -22,7 +22,7 @@ Este proyecto habla de **alertas para revisión**, nunca de corrupción: un dato
 | F1 | Conocer la fuente: perfilamiento y diccionario de datos | — | Hecha |
 | F2 | Corte vertical: un hilo de punta a punta hasta Power BI | v0.1.0 | En curso |
 | F3 | Extracción robusta de las cinco fuentes | — | Hecha |
-| F4 | Staging y calidad de datos | v0.2.0 | Pendiente |
+| F4 | Staging y calidad de datos | v0.2.0 | Hecha |
 | F5 | Modelo en estrella | v0.3.0 | Pendiente |
 | F6 | Actualización semanal automática | v0.4.0 | Pendiente |
 | F7 | Indicadores | — | Pendiente |
@@ -44,7 +44,7 @@ make check              # hooks de calidad + pruebas: lo mismo que corre el CI
 
 `make` sin argumentos lista todos los atajos.
 
-Para correr la cadena completa, extract → build → export:
+Para correr la cadena completa, extract → frescura → build → export:
 
 ```bash
 make pipeline ANIO=2025   # una prueba de unos 6 minutos: solo los contratos firmados en 2025
@@ -52,10 +52,13 @@ make pipeline             # la foto completa del Atlántico, unos 40 minutos
 ```
 
 1. `make extract` baja las cinco fuentes a `data/raw/`, con un manifiesto por tabla que dice qué se bajó y de qué versión de la fuente. Si algo falla, queda lo que había: basta con volver a correrlo.
-2. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`.
-3. `make export` deja `data/export/mart_contratos_mensual.parquet`, solo si el mart cumple su contrato de exportación.
+2. `make frescura` avisa si alguna tabla de la fuente lleva más de diez días sin datos nuevos. No detiene nada.
+3. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`. Si una prueba que detiene falla, la cadena para ahí.
+4. `make export` deja `data/export/mart_contratos_mensual.parquet`, solo si el mart cumple su contrato de exportación.
 
-Con `ANIO`, los tres pasos trabajan aparte, en `data/prueba/`, para que una prueba no tape la foto completa. No hace falta el token, pero sin él la API aplica una cuota menor. Si el computador entra en reposo, la descarga se detiene; en un Mac lo evita `caffeinate -i make pipeline`.
+Después, `make calidad` muestra cuántos registros toca cada regla de calidad. Sin bajar nada, `make build-sintetico` corre dbt sobre la muestra inventada, como en el CI.
+
+Con `ANIO` no se mira la frescura y todo se trabaja aparte, en `data/prueba/`, para que una prueba no tape la foto completa. No hace falta el token, pero sin él la API aplica una cuota menor. Si el computador entra en reposo, la descarga se detiene; en un Mac lo evita `caffeinate -i make pipeline`.
 
 Para leerlo en Power BI, sigue [`powerbi/README.md`](powerbi/README.md).
 
@@ -73,8 +76,8 @@ Sin token la muestra baja igual, con menos cuota: son unas 700 peticiones y unos
 ```
 radar-contratacion/
 ├── config/alcance.yml   # departamentos, años y datasets que procesa el radar
-├── src/radar/           # paquete Python: alcance, extracción, exportación y exploración
-├── transform/           # proyecto dbt: source, staging, marts y pruebas
+├── src/radar/           # paquete Python: alcance, extracción, exportación, calidad y exploración
+├── transform/           # proyecto dbt: seeds, staging, reglas de calidad, marts y pruebas
 ├── powerbi/             # guía para leer los Parquet en Power BI (el PBIP llega en la F9)
 ├── sql/exploracion/     # consultas SQL del perfilamiento de la F1
 ├── tests/               # pruebas con pytest
@@ -92,6 +95,7 @@ La estructura completa a la que se llega está en el [diseño técnico](docs/dis
 - [Propuesta de valor](docs/propuesta_de_valor.md): para quién es y qué pregunta responde.
 - [Diseño técnico](docs/diseno_tecnico.md): fuentes, modelo dimensional, indicadores, reglas de alerta y tablero.
 - [Diccionario de datos](docs/diccionario_datos.md): qué significa cada columna que se descarga y qué problemas trae.
+- [Calidad de los datos](docs/calidad_datos.md): qué problemas trae la fuente, cuántos registros toca cada uno y qué se hace con ellos.
 - [Perfilamiento de la fuente](docs/perfilamiento.md): cómo es SECOP II por dentro, con cifras de la muestra.
 - [Plan de trabajo](docs/plan_de_trabajo.md): fases, ramas, versiones y criterios de terminado.
 - [Planes de implementación](docs/planes/): el paso a paso de cada fase.
