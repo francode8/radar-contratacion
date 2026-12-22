@@ -1,0 +1,20 @@
+version: 2
+
+sources:
+  - name: secop
+    description: >-
+      SECOP II en datos.gov.co, tal como lo baja radar.extract.contratos: Parquet de solo
+      texto, una partición por fecha de extracción (data/raw/<tabla>/fecha_extraccion=AAAA-MM-DD/).
+    meta:
+      # dbt-duckdb lee la tabla con esta expresión; {name} es el nombre de la tabla.
+      # union_by_name tolera particiones viejas con otras columnas. No admite otras llaves
+      # (dbt-duckdb la pasa por str.format), así que el tipo de fecha_extraccion se fija en el
+      # staging y no con hive_types.
+      external_location: >-
+        read_parquet('{{ env_var('RADAR_RAW', 'data/raw') }}/{name}/fecha_extraccion=*/*.parquet',
+        hive_partitioning = true, union_by_name = true)
+    tables:
+      - name: contratos
+        description: >-
+          Contratos electrónicos (jbjy-vk9h) firmados en el año pedido, en los departamentos del
+          alcance, con la lista blanca de config/alcance.yml.

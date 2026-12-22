@@ -1,0 +1,144 @@
+"""Pruebas del proyecto dbt (``transform/``): corren ``dbt build`` de verdad, sin internet.
+
+Los Parquet crudos se escriben en ``tmp_path`` con el extractor y la API falsa, o directo con
+DuckDB cuando hace falta algo que el extractor no dejaría pasar (un ``id_contrato`` repetido).
+"""
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import duckdb
+
+from radar.extract.contratos import extraer_contratos
+
+DIA = date(2026, 12, 21)
+COLUMNAS_MART = (
+    "mes, departamento, modalidad_de_contratacion, contratos, valor_contratos, fecha_extraccion"
+)
+
+
+def _carpetas(tmp_path: Path) -> tuple[Path, Path]:
+    base = tmp_path / "carpeta con tildes ó"
+    return base / "raw", base / "warehouse" / "radar.duckdb"
+
+
+def _extraer(alcance, crear_api, raw: Path, **opciones) -> None:
+    cliente, _ = crear_api(**opciones)
+    extraer_contratos(cliente, alcance, raw, anio=2025, fecha_extraccion=DIA)
+
+
+def _escribir_raw(raw: Path, dia: str, filas: list[dict[str, str]], columnas: list[str]) -> None:
+    """Un Parquet crudo de solo texto, como los del extractor, en la partición de ``dia``."""
+    archivo = raw / "contratos" / f"fecha_extraccion={dia}" / "contratos_2025.parquet"
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    with duckdb.connect() as con:
+        con.execute("CREATE TABLE t (" + ", ".join(f'"{c}" VARCHAR' for c in columnas) + ")")
+        marcas = ", ".join("?" for _ in columnas)
+        con.executemany(
+            f"INSERT INTO t VALUES ({marcas})", [[fila.get(c) for c in columnas] for fila in filas]
+        )
+        con.execute("COPY t TO ? (FORMAT parquet)", [str(archivo)])
+
+
+def _mart(warehouse: Path) -> list[tuple]:
+    with duckdb.connect(str(warehouse), read_only=True) as con:
+        return con.execute(
+            f"SELECT {COLUMNAS_MART} FROM main.mart_contratos_mensual ORDER BY mes"
+        ).fetchall()
+
+
+def _fallidas(resultado) -> set[str]:
+    """Los nodos que fallaron o dieron error; si dbt ni siquiera corrió, su excepción."""
+    if resultado.result is None:
+        return {f"dbt no corrió: {resultado.exception}"}
+    return {r.node.name for r in resultado.result.results if str(r.status) in {"fail", "error"}}
+
+
+def test_el_mart_agrega_por_mes_de_firma(alcance, crear_api, correr_dbt, tmp_path):
+    raw, warehouse = _carpetas(tmp_path)
+    _extraer(alcance, crear_api, raw)
+    resultado = correr_dbt(raw, warehouse)
+    assert resultado.success, _fallidas(resultado)
+    # La firma del 31 de diciembre a las 23:59:59.900 cae en diciembre, no en enero.
+    assert _mart(warehouse) == [
+        (date(2025, 3, 1), "Atlántico", "Contratación directa", 1, Decimal("15000000.00"), DIA),
+        (date(2025, 6, 1), "Atlántico", "Mínima cuantía", 1, Decimal("0.00"), DIA),
+        (
+            date(2025, 12, 1),
+            "Atlántico",
+            "Licitación pública Obra Publica",
+            1,
+            Decimal("850000000.00"),
+            DIA,
+        ),
+    ]
+
+
+def test_el_mart_suma_los_contratos_del_mismo_grupo(
+    alcance, crear_api, correr_dbt, filas_sinteticas, tmp_path
+):
+    # Otro contrato directo en marzo, con centavos y firmado en el último instante del mes.
+    otro = {
+        "id_contrato": "CO1.PCCNTR.1000004",
+        "departamento": "Atlántico",
+        "modalidad_de_contratacion": "Contratación directa",
+        "fecha_de_firma": "2025-03-31T23:59:59.999",
+        "valor_del_contrato": "1000000.50",
+    }
+    raw, warehouse = _carpetas(tmp_path)
+    _extraer(alcance, crear_api, raw, filas={"contratos": [*filas_sinteticas["contratos"], otro]})
+    resultado = correr_dbt(raw, warehouse)
+    assert resultado.success, _fallidas(resultado)
+    marzo = _mart(warehouse)[0]
+    assert marzo == (
+        date(2025, 3, 1),
+        "Atlántico",
+        "Contratación directa",
+        2,
+        Decimal("16000000.50"),
+        DIA,
+    )
+    assert len(_mart(warehouse)) == 3
+
+
+def test_el_mart_usa_solo_la_ultima_extraccion(alcance, crear_api, correr_dbt, tmp_path):
+    raw, warehouse = _carpetas(tmp_path)
+    # Una extracción vieja, con otro contrato y sin la columna valor_del_contrato.
+    viejo = {
+        "id_contrato": "CO1.PCCNTR.1999999",
+        "departamento": "Atlántico",
+        "modalidad_de_contratacion": "Contratación directa",
+        "fecha_de_firma": "2025-01-15T00:00:00.000",
+    }
+    _escribir_raw(raw, "2026-01-01", [viejo], list(viejo))
+    _extraer(alcance, crear_api, raw)
+    resultado = correr_dbt(raw, warehouse)
+    assert resultado.success, _fallidas(resultado)
+    mart = _mart(warehouse)
+    assert sum(fila[3] for fila in mart) == 3
+    assert {fila[0] for fila in mart} == {date(2025, 3, 1), date(2025, 6, 1), date(2025, 12, 1)}
+    assert {fila[5] for fila in mart} == {DIA}
+
+
+def test_un_contrato_repetido_detiene_el_build(alcance, correr_dbt, filas_sinteticas, tmp_path):
+    raw, warehouse = _carpetas(tmp_path)
+    primero = filas_sinteticas["contratos"][0]
+    _escribir_raw(
+        raw, "2026-12-21", [primero, primero], list(alcance.datasets["contratos"].columnas)
+    )
+    resultado = correr_dbt(raw, warehouse)
+    assert not resultado.success
+    assert "unique_stg_secop__contratos_id_contrato" in _fallidas(resultado)
+
+
+def test_un_valor_que_no_convierte_detiene_el_build(
+    alcance, crear_api, correr_dbt, filas_sinteticas, tmp_path
+):
+    contratos = filas_sinteticas["contratos"]
+    contratos[2]["valor_del_contrato"] = "No Definido"
+    raw, warehouse = _carpetas(tmp_path)
+    _extraer(alcance, crear_api, raw, filas={"contratos": contratos})
+    resultado = correr_dbt(raw, warehouse)
+    assert not resultado.success
+    assert "not_null_stg_secop__contratos_valor_del_contrato" in _fallidas(resultado)

@@ -9,12 +9,15 @@ import csv
 import io
 import re
 from collections.abc import Callable, Iterable
+from pathlib import Path
 
 import httpx
 import pytest
 
 from radar.alcance import Alcance, cargar_alcance
 from radar.extract.cliente import ClienteSocrata
+
+RAIZ = Path(__file__).resolve().parents[1]
 
 # Filas por dataset. Los IDs cruzan entre sí como en SECOP II:
 # - contratos.proceso_de_compra = procesos.id_del_portafolio (dos contratos comparten portafolio),
@@ -335,3 +338,42 @@ def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, 
         return ClienteSocrata(token, transporte=httpx.MockTransport(api)), api
 
     return _crear
+
+
+@pytest.fixture
+def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[[Path, Path], object]:
+    """Corre ``dbt build`` del proyecto real (``transform/``) sobre carpetas de prueba.
+
+    ``raw`` y ``warehouse`` llegan por ``RADAR_RAW`` y ``RADAR_WAREHOUSE``, como en
+    ``make build``; ``target/`` y ``logs/`` van a una carpeta temporal, nunca a ``transform/``.
+    Devuelve el ``dbtRunnerResult``.
+    """
+    from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+    from dbt.cli.main import dbtRunner
+
+    def _correr(raw: Path, warehouse: Path):
+        monkeypatch.setenv("RADAR_RAW", str(raw))
+        monkeypatch.setenv("RADAR_WAREHOUSE", str(warehouse))
+        warehouse.parent.mkdir(parents=True, exist_ok=True)
+        artefactos = tmp_path_factory.mktemp("dbt")
+        proyecto = str(RAIZ / "transform")
+        try:
+            return dbtRunner().invoke(
+                [
+                    "build",
+                    "--project-dir",
+                    proyecto,
+                    "--profiles-dir",
+                    proyecto,
+                    "--target-path",
+                    str(artefactos / "target"),
+                    "--log-path",
+                    str(artefactos / "logs"),
+                ]
+            )
+        finally:
+            # dbt-duckdb deja la base abierta en el proceso; con `make build` el proceso termina
+            # y la suelta. Sin esto, abrirla en solo lectura después falla.
+            DuckDBConnectionManager.close_all_connections()
+
+    return _correr
