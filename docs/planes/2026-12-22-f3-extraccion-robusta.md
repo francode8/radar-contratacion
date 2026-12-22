@@ -10,6 +10,8 @@
 3. **Parquet y manifiesto.** Escribe un Parquet de solo texto por dataset, ordenado para que los mismos datos den los mismos bytes, y un `_manifiesto.json` a su lado.
 4. **Publicación.** Solo cuando las cinco tablas están completas, cada una reemplaza su partición del día.
 
+`data/raw/` solo guarda fotos completas. Las corridas de prueba de un año (`ANIO=2025`) hacen toda la cadena en `data/prueba/`.
+
 **Stack:** el de la F2, sin dependencias nuevas: Python 3.13 · httpx 0.29 · duckdb 2.0.1 · dbt-core 1.12.8 · pytest con `httpx.MockTransport` (sin internet).
 
 **Spec:** [plan de trabajo §5 F3](../plan_de_trabajo.md#f3--extracción-robusta-semana-3) y [diseño técnico](../diseno_tecnico.md) (§6 reglas del extractor, §10 calidad, §11 privacidad), con el [ADR-003](../decisiones/ADR-003-foto-completa-y-modificaciones.md).
@@ -32,8 +34,10 @@
 Las tres primeras cambian algo que ya estaba escrito o que ya usas.
 
 1. **`make extract` y `make pipeline` bajan la foto completa** (50–55 minutos), no solo 2025.
-   - `make pipeline ANIO=2025` sigue sirviendo para una prueba rápida (unos 9 minutos): baja los contratos de ese año y lo que cuelga de ellos.
-   - Una corrida de un año se niega a reemplazar la foto completa del mismo día.
+   - `make pipeline ANIO=2025` queda como prueba rápida (unos 9 minutos): baja los contratos de ese año y lo que cuelga de ellos.
+   - Con `ANIO`, los tres pasos trabajan en `data/prueba/`, con su propio `raw/`, `warehouse/` y `export/`. dbt lee la fecha más reciente que encuentra; si las dos corridas compartieran carpeta, una prueba hecha días después dejaría el mart con un solo año, sin aviso.
+   - Como segundo seguro, el extractor se niega a escribir una corrida de un año en una carpeta que ya tiene una foto completa, de la fecha que sea.
+   - La foto parcial que dejó la F2 (`contratos_2025.parquet`, del 21-dic-2026) no se borra: pasa de `data/raw/` a `data/prueba/raw/`.
 2. **Una columna nueva en la fuente no detiene la extracción.** El diseño §6 dice que sí. Propongo que solo falle si falta, cambia de nombre o cambia de tipo una de las que pedimos. Una columna nueva no entra al radar, porque `$select` no la pide, y detener la carga semanal por ella no protege los datos que sí usamos. El manifiesto guarda cuántas columnas tiene la fuente.
 3. **Reintentos propios, sin `tenacity`.** El diseño §6 la nombra. Son unas 30 líneas que puedes leer y explicar, y evitan una dependencia. Hay siete intentos, con esperas de 2, 4, 8, 16, 32 y 60 s.
 4. **Se reintenta solo lo pasajero:** 429, 500, 502, 503, 504, errores de red, tiempos agotados y CSV cortados. Un 400, 401, 403, 404 o 414 falla de inmediato, porque repetirlo da lo mismo. El 401 y el 403 mandan a revisar `SOCRATA_APP_TOKEN`.
@@ -41,7 +45,7 @@ Las tres primeras cambian algo que ya estaba escrito o que ya usas.
 6. **Los contratos sin fecha de firma se bajan y se cuentan, pero no entran al mart**, que agrupa por mes de firma. El staging los conserva para la F4. Una prueba nueva detiene el build si una fecha viene escrita y no se puede convertir.
 7. **Los tipos de la fuente entran a `config/alcance.yml`:** cada columna pasa a ser `nombre: tipo`. Así, agregar una columna obliga a declarar su tipo.
 8. **Los lotes siguen en serie.** Pedirlos en paralelo bajaría el tiempo, pero complica el cliente y el control de versión. Queda como deuda para la F10, como dice el ADR-003.
-9. **Orden con la F2.** Conviene fusionar el cierre de la F2 y publicar la v0.1.0 antes de fusionar la F3. Si no, la etiqueta v0.1.0 apuntaría a un código que ya no reproduce el Parquet de ese release.
+9. **La F3 no espera la prueba de Power BI.** Se fusiona cuando esté lista. Si la v0.1.0 no ha salido, se etiqueta después sobre el código de la F2 (`7e33f06`), no sobre `main`. Ese commit tiene el mismo código con que se generó el Parquet del pre-release: entre `v0.1.0-rc.1` y `7e33f06` solo cambió `docs/bitacora.md`.
 10. **Ejecución:** la hago yo en esta sesión, con TDD, porque las tareas comparten interfaces y van en orden. Codex revisa toda la rama antes de publicar.
 
 ## Qué se publica y qué se descarga (lo autorizas al aprobar)
@@ -61,8 +65,8 @@ Las tres primeras cambian algo que ya estaba escrito o que ya usas.
   - 5 de esquema;
   - 27 de contratos: 13 particiones × 2 (conteo y página) y el total;
   - 814 de procesos, 1.292 de adiciones, 1.292 de modificaciones y 346 de proveedores: dos por lote.
-- **Cuántas corridas:** dos fotos completas el mismo día, para probar que dan lo mismo, y una que se corta a propósito al minuto. Después de la revisión de Codex, una o dos de un año, en una carpeta temporal. En total, unas 9.000 consultas y dos horas.
-- **Dónde queda:** en `data/raw/`, en tu Mac, sin versionar. Trae datos personales de proveedores que autoriza la lista blanca, como `documento_proveedor`. Se seudonimizan en la F5, antes de publicar cualquier mart.
+- **Cuántas corridas:** dos fotos completas el mismo día, para probar que dan lo mismo, y una que se corta a propósito al minuto. Además, una o dos de un año, en `data/prueba/`. En total, unas 9.000 consultas y dos horas.
+- **Dónde queda:** en `data/raw/` y `data/prueba/`, en tu Mac, sin versionar. Trae datos personales de proveedores que autoriza la lista blanca, como `documento_proveedor`. Se seudonimizan en la F5, antes de publicar cualquier mart.
 
 ## Restricciones globales
 
@@ -80,7 +84,7 @@ Las tres primeras cambian algo que ya estaba escrito o que ya usas.
 1. **La API falla unos segundos en medio de una descarga larga.** La corrida debe terminar, con el mismo resultado que sin fallas → Task 4 `test_una_falla_pasajera_no_cambia_el_resultado`.
 2. **La fuente se actualiza a mitad de la descarga.** No debe quedar una mezcla de dos versiones → Task 4 `test_si_la_fuente_cambia_no_se_publica`.
 3. **Queda un archivo de la F2 en la partición del día** (`contratos_2025.parquet`). dbt lo sumaría al nuevo y duplicaría contratos → Task 4 `test_publicar_reemplaza_la_particion_entera`.
-4. **Una prueba rápida de un año pisa la foto completa de hoy**, y se pierden 50 minutos → Task 4 `test_un_anio_no_pisa_la_foto_completa_del_dia`.
+4. **Una prueba de un año, el mismo día o días después, reemplaza a la foto completa.** El mart quedaría con un solo año, sin aviso → Task 4 `test_un_anio_no_entra_donde_hay_una_foto_completa` y Task 5 `test_un_anio_posterior_no_cambia_lo_que_lee_make_build`.
 5. **Un contrato sin fecha de firma** no debe detener dbt ni desaparecer sin que nadie lo note → Task 6 `test_un_contrato_sin_firma_queda_en_staging_y_no_en_el_mart`.
 
 ---
@@ -230,7 +234,7 @@ En las cuatro tablas dependientes, `unidades` es el número de lotes.
 
 **Cómo escribe:**
 - Los años van de `alcance.anio_desde` al año de `fecha_extraccion`. Con `anio`, solo ese, y `foto_completa` es `false`.
-- Antes de cualquier petición exige las columnas de los cruces y las que usa el mart. Si se pidió un año, también comprueba que no haya una foto completa de esa fecha.
+- Antes de cualquier petición exige las columnas de los cruces y las que usa el mart. Si se pidió un año, también comprueba en los manifiestos que `raw` no tenga una foto completa, de la fecha que sea.
 - Después compara los cinco esquemas, y solo entonces pide datos.
 - Trabaja en `raw/.temporal-*`, con la base DuckDB en disco. Esa carpeta se borra siempre.
 - Escribe cada Parquet con `ORDER BY ALL`.
@@ -245,7 +249,7 @@ En las cuatro tablas dependientes, `unidades` es el número de lotes.
   - `test_esquema_distinto_falla_antes_de_pedir_datos`: cambia un tipo en `proveedores`, el último; ninguna petición llega a `/resource/`;
   - `test_publicar_reemplaza_la_particion_entera`: desaparece un `contratos_2025.parquet` del mismo día y las otras fechas quedan intactas;
   - `test_si_publicar_falla_vuelve_lo_de_antes`: el movimiento del tercer dataset lanza `OSError`;
-  - `test_un_anio_no_pisa_la_foto_completa_del_dia`: falla sin pedir nada. Al revés, la foto completa sí reemplaza la de un año;
+  - `test_un_anio_no_entra_donde_hay_una_foto_completa`, parametrizada con el mismo día y dos días después: falla sin pedir nada ni tocar archivos, y el error sugiere `make extract ANIO=…` u otra carpeta en `--raw`. Al revés, la foto completa sí reemplaza la de un año del mismo día;
   - `test_sin_contratos_falla_y_no_escribe`;
   - `test_falla_sin_pedir_nada_si_falta_una_columna`, parametrizada;
   - `test_toda_peticion_de_datos_lleva_la_lista_blanca`;
@@ -270,8 +274,10 @@ En las cuatro tablas dependientes, `unidades` es el número de lotes.
 - Consume: `extraer_foto` (Task 4).
 - Produce:
   - `foto.main(argv: Sequence[str] | None = None) -> int`, con `--anio`, `--raw` y `--tam-lote`. Devuelve 0 si terminó, 1 si falló la descarga y 2 si el año no es válido;
-  - `RADAR_RAW` y `RADAR_WAREHOUSE` valen para los tres pasos, como ya valen para dbt. Vacías cuentan como ausentes;
-  - `Makefile`: `ANIO ?=` vacío, y `extract` corre `python -m radar.extract $(if $(ANIO),--anio $(ANIO))`;
+  - `RADAR_RAW` y `RADAR_WAREHOUSE` valen para los tres pasos, como ya valen para dbt, y `RADAR_EXPORT` es la carpeta de salida de la exportación. En Python, vacías cuentan como ausentes;
+  - `Makefile`:
+    - `ANIO ?=` vacío, y `extract` corre `python -m radar.extract $(if $(ANIO),--anio $(ANIO))`;
+    - con `ANIO`, `extract`, `build` y `export` llevan delante `RADAR_RAW=data/prueba/raw RADAR_WAREHOUSE=data/prueba/warehouse/radar.duckdb RADAR_EXPORT=data/prueba/export`, y `build` crea esa carpeta. Van en la línea del comando para que se vean al correr. Sin `ANIO` no se pasa ninguna;
   - `.gitignore`: `.temporal-*/` y `*.parcial`, en cualquier carpeta.
 
 - [ ] **Paso 1: escribir las pruebas que fallan.**
@@ -282,9 +288,12 @@ En las cuatro tablas dependientes, `unidades` es el número de lotes.
     - `RADAR_RAW` decide la carpeta, y `--raw` manda sobre ella;
     - el resumen trae filas, páginas, peticiones, reintentos y segundos por tabla;
     - el token no aparece en `stdout`, `stderr`, el log, los Parquet ni los manifiestos.
-  - `test_pipeline.py`: `make -n pipeline` trae `radar.extract` sin `--anio`, luego `dbt build` y luego `radar.export.parquet`. Con `ANIO=2024` trae `--anio 2024`. La prueba quita `ANIO` del entorno antes de llamar a `make`.
+  - `test_pipeline.py`, que quita `ANIO` y las `RADAR_*` del entorno antes de llamar a `make`:
+    - `test_make_pipeline_corre_los_tres_pasos_en_orden`: `radar.extract` sin `--anio`, luego `dbt build` y luego `radar.export.parquet`, sin ninguna `RADAR_*`;
+    - `test_make_con_un_anio_trabaja_en_data_prueba`: con `ANIO=2024`, trae `--anio 2024` y los tres comandos llevan las tres carpetas de `data/prueba/`;
+    - `test_un_anio_posterior_no_cambia_lo_que_lee_make_build`: con contratos sintéticos de 2024 y 2025, corre la foto completa y dbt. Dos días después corre solo 2025, en la carpeta que anuncia `make -n extract ANIO=2025`. Al repetir dbt sin `ANIO`, el mart es el mismo y conserva los dos años.
   - `test_guardas_del_repo.py`: git ignora `.temporal-x/contratos.csv` y `algo.parquet.parcial` en la raíz.
-  - Exportación: `RADAR_WAREHOUSE` decide la base.
+  - Exportación: `RADAR_WAREHOUSE` decide la base y `RADAR_EXPORT`, la carpeta de salida.
 - [ ] **Paso 2: verificar que fallan.** `uv run pytest tests/test_extract_main.py tests/test_pipeline.py tests/test_guardas_del_repo.py`.
 - [ ] **Paso 3: implementar** y pasar `test_transform.py` y `test_pipeline.py` a `extraer_foto(..., anio=2025)`.
 - [ ] **Paso 4: verificar.** `make check` → en verde. `grep -rn "extract.contratos" src tests Makefile transform` → sin resultados.
@@ -312,19 +321,21 @@ En las cuatro tablas dependientes, `unidades` es el número de lotes.
 
 ### Task 7: Corridas reales y documentos
 
-- [ ] **Paso 1: primera foto completa.** `caffeinate -i make extract`, en segundo plano, fuera de las horas en que la fuente se actualiza. Guardar los cinco bloques `resultado` en el scratchpad.
-- [ ] **Paso 2: `make build` y `make export`.** El build pasa. Los contratos del mart más los que no tienen firma suman las filas de contratos del manifiesto.
-- [ ] **Paso 3: corte a propósito.** Empezar otra corrida e interrumpirla al minuto. Los cinco archivos del paso 1 conservan su SHA-256 y no queda `.temporal-*`.
-- [ ] **Paso 4: segunda foto completa, el mismo día.** Los cinco `resultado` son iguales a los del paso 1. Si `fuente.version` cambió entre las dos, se repite la primera.
-- [ ] **Paso 5: buscar fugas.** Un script lee el token del entorno, lo busca en los logs, los Parquet y los manifiestos, y solo imprime si lo encontró. Los manifiestos no traen rutas ni IDs.
-- [ ] **Paso 6: pruebas sin red.** Correr `make test` con la red bloqueada por el sistema (`sandbox-exec`, en el Mac) → en verde.
-- [ ] **Paso 7: actualizar los documentos** con lo medido:
+- [ ] **Paso 1: apartar la foto parcial de la F2.** Mover `data/raw/contratos/fecha_extraccion=2026-12-21/` a `data/prueba/raw/contratos/`. El archivo conserva su SHA-256.
+- [ ] **Paso 2: primera foto completa.** `caffeinate -i make extract`, en segundo plano, fuera de las horas en que la fuente se actualiza. Guardar los cinco bloques `resultado` en el scratchpad.
+- [ ] **Paso 3: `make build` y `make export`.** El build pasa. Los contratos del mart más los que no tienen firma suman las filas de contratos del manifiesto.
+- [ ] **Paso 4: corrida de un año.** `make pipeline ANIO=2025` termina y escribe en `data/prueba/`. Todos los archivos de `data/raw/`, `data/warehouse/` y `data/export/` conservan su SHA-256.
+- [ ] **Paso 5: corte a propósito.** Empezar otra foto completa e interrumpirla al minuto. `data/raw/` conserva los SHA-256 y no queda `.temporal-*`.
+- [ ] **Paso 6: segunda foto completa, el mismo día.** Los cinco `resultado` son iguales a los del paso 2. Si `fuente.version` cambió entre las dos, se repite la primera.
+- [ ] **Paso 7: buscar fugas.** Un script lee el token del entorno, lo busca en los logs, los Parquet y los manifiestos, y solo imprime si lo encontró. Los manifiestos no traen rutas ni IDs.
+- [ ] **Paso 8: pruebas sin red.** Correr `make test` con la red bloqueada por el sistema (`sandbox-exec`, en el Mac) → en verde.
+- [ ] **Paso 9: actualizar los documentos** con lo medido:
   - `docs/diseno_tecnico.md` §6: reintentos, contrato de esquema, versión de la fuente, manifiesto y publicación;
   - ADR-003, sección «Seguimiento (F3)»: consultas, tiempo y tamaño reales con token. La decisión no cambia;
-  - `README.md`: la F3 «En curso», los dos modos de `make pipeline` y sus tiempos;
-  - `data/README.md`: la forma de `raw/`, el manifiesto, cuánto pesa cada foto y cómo borrar las viejas;
+  - `README.md`: la F3 «En curso», los dos modos de `make pipeline`, sus carpetas y sus tiempos;
+  - `data/README.md`: la forma de `raw/`, el manifiesto, cuánto pesa cada foto, cómo borrar las viejas y para qué es `prueba/`;
   - `docs/bitacora.md`: el borrador de la entrada de la F3.
-- [ ] **Paso 8:** `make check` en verde; commit `docs(f3): extracción de las cinco fuentes, con tiempos y tamaños medidos`.
+- [ ] **Paso 10:** `make check` en verde; commit `docs(f3): extracción de las cinco fuentes, con tiempos y tamaños medidos`.
 
 ### Task 8: Revisión independiente con Codex
 
@@ -337,12 +348,12 @@ En las cuatro tablas dependientes, `unidades` es el número de lotes.
 - [ ] **Paso 2:** clasificar cada hallazgo como «corregir» o «descartar con motivo».
 - [ ] **Paso 3:** Codex corrige con `exec -s workspace-write`, con la prueba primero, en commits `fix(...)`. Si se queda sin cuota, te aviso y corrijo yo con el mismo método.
 - [ ] **Paso 4: verificar cada corrección.** En un worktree temporal con el código anterior, la prueba nueva **falla**; en la rama, **pasa**. `make check` en verde.
-- [ ] **Paso 5:** si cambió el extractor, una corrida real de un año con `--raw` en el scratchpad.
+- [ ] **Paso 5:** si cambió el extractor, otra corrida real con `make pipeline ANIO=2025`.
 
 ### Task 9: Tu explicación, PR y fusión
 
 - [ ] **Paso 1 (tú):** responder con tus palabras lo de «Qué vas a poder explicar». Va a la entrada de la bitácora.
-- [ ] **Paso 2: poner la rama al día.** Si el cierre de la F2 ya está en `main`, traerlo y resolver los conflictos de documentos. Comprobar que `powerbi/README.md` siga siendo cierto con la foto completa. Si la v0.1.0 no se ha publicado, te aviso antes de fusionar (decisión 9).
+- [ ] **Paso 2: poner la rama al día.** Si el cierre de la F2 ya está en `main`, traerlo y resolver los conflictos de documentos. Si no, se sigue igual (decisión 9). Comprobar que `powerbi/README.md` siga siendo cierto con la foto completa.
 - [ ] **Paso 3: abrir el PR.** `README.md` pasa la F3 a «Hecha»; `make check` en verde; `git push -u origin feat/f3-extraccion` y `gh pr create --milestone "F3 · Extracción robusta"`, con la plantilla y la evidencia: tiempos, conciliación, las dos corridas iguales y el corte a propósito.
 - [ ] **Paso 4: esperar el CI** («Hooks y pruebas») en verde.
 - [ ] **Paso 5: fusionar.** `gh pr merge <n> --squash --author-email 354748412+francode8@users.noreply.github.com --match-head-commit <sha>`.
