@@ -240,6 +240,8 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         modificacion(2, del_contrato=2, estado_modificacion="Un estado nuevo"),
         # Cancelada, pero con fecha de aprobación.
         modificacion(4, del_contrato=2, estado_modificacion="Cancelado"),
+        # Sin estado, y con fecha de aprobación: también cuenta en N06.
+        modificacion(7, del_contrato=2, estado_modificacion="No Definido"),
         # Un valor imposible, que no cabe en DECIMAL(18,2).
         modificacion(5, del_contrato=2, valor_modificacion="287977824202578611"),
         modificacion(6, del_contrato=1),

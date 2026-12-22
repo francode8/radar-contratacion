@@ -451,6 +451,22 @@ def test_cada_contrato_encuentra_su_proceso(build_sintetico):
     assert contratos == unidos == len(MUESTRA["contratos"])
 
 
+def test_dos_procesos_con_el_mismo_aviso_quedan_ambiguos(correr_dbt, tmp_path):
+    """Escoger uno sería adivinar: si dos comparten el aviso del contrato, no se une a ninguno."""
+    raw, warehouse = _carpetas(tmp_path)
+    warehouse.parent.mkdir(parents=True)
+    procesos = [proceso(1), proceso(1, id_del_proceso="CO1.REQ.2999999")]
+    escribir_raw(raw, {"contratos": [contrato(1)], "procesos": procesos})
+    seleccion = ("--select", "+int_contratos__proceso", "--exclude-resource-type", "test")
+    resultado = correr_dbt(raw, warehouse, "build", *seleccion)
+    assert resultado.success, _fallidas(resultado)
+    with duckdb.connect(str(warehouse), read_only=True) as con:
+        filas = con.execute(
+            "SELECT id_del_proceso, cruce FROM main.int_contratos__proceso"
+        ).fetchall()
+    assert filas == [(None, "ambiguo")]
+
+
 def test_el_mart_separa_modalidades_y_cuenta_valores_iguales(build_sintetico):
     """Dos contratos del mismo valor son dos contratos, y cada modalidad tiene su fila."""
     junio = [fila[1:5] for fila in _mart(build_sintetico.warehouse) if fila[0] == date(2025, 6, 1)]

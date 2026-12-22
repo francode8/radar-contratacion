@@ -34,10 +34,10 @@ CONTEOS_DE_LA_MUESTRA = {
     "N02": (1, 23),
     "N03": (1, 5),
     "N04": (18, 24),
-    "N06": (2, 5),
+    "N06": (3, 6),
     "N07": (2, 23),
     "N08": (2, 6),
-    "N09": (1, 5),
+    "N09": (1, 6),
     "N10": (1, 23),
     "N11": (1, 23),
     "N12": (1, 6),
@@ -160,6 +160,24 @@ def test_q05_usa_el_percentil_y_el_monto_fijo(build_sintetico, mil_contratos):
     assert _marcados(mil_contratos.warehouse, "q05") == {"1001000"}
     # Aquí los dos más grandes valen lo mismo y ninguno pasa el percentil: los marca el monto.
     assert _marcados(build_sintetico.warehouse, "q05") == {"1000017", "1000024"}
+
+
+def test_q01_y_q05_en_su_limite(correr_dbt, tmp_path):
+    """Un contrato de un solo día no termina antes de empezar, y un peso menos no es extremo."""
+    un_dia = "2025-03-05T00:00:00.000"
+    contratos = [
+        contrato(1, fecha_de_inicio_del_contrato=un_dia, fecha_de_fin_del_contrato=un_dia),
+        contrato(2, valor_del_contrato="99999999999"),
+        # Dos iguales, para que ninguno pase el percentil.
+        contrato(3, valor_del_contrato="100000000000"),
+        contrato(4, valor_del_contrato="100000000000"),
+    ]
+    raw, warehouse = tmp_path / "raw", tmp_path / "radar.duckdb"
+    escribir_raw(raw, {"contratos": contratos})
+    resultado = correr_dbt(raw, warehouse, "run", "--select", "+int_contratos__calidad")
+    assert resultado.success, _estados(resultado)
+    assert _marcados(warehouse, "q01") == set()
+    assert _marcados(warehouse, "q05") == {"1000003", "1000004"}
 
 
 def test_una_regla_sobre_su_tope_detiene_el_build(build_sintetico, mil_contratos):

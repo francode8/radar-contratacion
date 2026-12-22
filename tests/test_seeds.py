@@ -75,6 +75,8 @@ def test_smmlv_sube_lo_que_dice_cada_decreto():
     valores = {int(fila["anio"]): float(fila["valor"]) for fila in _leer("smmlv")}
     assert list(valores) == list(range(2015, 2027))
     subidas = {anio: (valores[anio] / valores[anio - 1] - 1) * 100 for anio in range(2016, 2027)}
+    # En 2022 y 2024 se fijó una cifra redonda, un millón y 1.300.000 pesos, y el porcentaje sale de
+    # ahí. Con esta tolerancia, un error de dos pesos ya se nota.
     decretadas = {
         2016: 7.0,
         2017: 7.0,
@@ -82,13 +84,13 @@ def test_smmlv_sube_lo_que_dice_cada_decreto():
         2019: 6.0,
         2020: 6.0,
         2021: 3.5,
-        2022: 10.07,
+        2022: 10.0684,
         2023: 16.0,
-        2024: 12.07,
+        2024: 12.069,
         2025: 9.5,
         2026: 23.0,
     }
-    assert subidas == pytest.approx(decretadas, abs=0.005)
+    assert subidas == pytest.approx(decretadas, abs=0.0001)
 
 
 def test_ipc_da_las_variaciones_que_publica_el_dane():
