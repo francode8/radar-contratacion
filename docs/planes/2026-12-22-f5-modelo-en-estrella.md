@@ -86,10 +86,11 @@ El «+ 1» es la fila `-1 / Sin información`. En `dim_fecha` hay otra más: `-2
 **Lo que cambió después de aprobar el plan.** Una segunda revisión propuso tres ajustes, y los comprobé con la foto completa. Las cifras de arriba son las del plan aprobado; estas son las que quedan:
 
 - **Nombres (2):** el nombre también cuenta. Se protege el que dice «consorcio» o «unión temporal», trae un correo o un número largo, parece el de una persona o lo lleva también alguien protegido. Muestran su nombre 4.087 proveedores, 23 menos.
-- **Valor inicial (7):** sin estimar quedan 25.216 contratos (13 %).
-  - Hay un método más, «primera versión» (24.780 contratos). Si la primera modificación suspende, reactiva o concluye el contrato, el valor de esa versión es el de la firma: de 21.414 versiones posteriores de esos tipos, solo una lo cambió.
+- **Valor inicial (7):** sin estimar quedan 25.226 contratos (13 %).
+  - Hay un método más, «primera versión» (24.756 contratos). Si la primera modificación suspende, reactiva o concluye el contrato, el valor de esa versión es el de la firma: de 21.414 versiones posteriores de esos tipos, solo una lo cambió.
   - Un precio a diez veces o más de lo que valía el contrato no se usa. Son 74 y los cuenta una regla nueva, N18. Con ellos aparecían 2,85 billones de pesos en reducciones que no son creíbles.
-- **Plazo inicial (8):** solo se restan los días de una modificación general. Las demás también traen días a veces, pero de 1.555 versiones posteriores solo 3 movieron el fin. Cambian 345 contratos, y el plazo se conoce en 186.058 (96 %).
+- **Plazo inicial (8):** solo se restan los días de una modificación general. Las demás también traen días a veces, pero de 1.555 versiones posteriores solo 3 movieron el fin. Cambian 345 contratos, y el plazo se conoce en 186.014 (96 %).
+- **Primera versión (7 y 8):** no sirve si antes se registró una adición de la que falta el detalle, porque ya trae ese otro cambio. Pasa en 44 contratos. Lo encontré al revisar la rama.
 
 ## Qué se publica (lo autorizas al aprobar)
 

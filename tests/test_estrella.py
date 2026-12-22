@@ -440,6 +440,8 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         # Cinco mil billones de pesos: por diez ya no cabe en DECIMAL(18,2).
         contrato(33, valor_del_contrato="5000000000000000", dias_adicionados="15"),
         contrato(34, valor_del_contrato="0", dias_adicionados="15"),
+        # La primera versión es una suspensión, y hay otra adición sin su detalle.
+        *(contrato(numero, valor_del_contrato="130") for numero in (35, 36, 37)),
         # Dos prórrogas, de 30 y 60 días. La fuente dice 60, o 0.
         contrato(20, **prorrogado, dias_adicionados="60"),
         contrato(21, **prorrogado, dias_adicionados="0"),
@@ -474,6 +476,7 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         proceso(32, precio_base="999"),
         proceso(33, precio_base="4000000000000000"),
         proceso(34, precio_base="100"),
+        *(proceso(numero, precio_base="90") for numero in (35, 36, 37)),
         *(proceso(numero) for numero in (9, 11, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30)),
     ]
     adiciones = [
@@ -494,6 +497,12 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
             for numero in (20, 21)
             for orden in (0, 1)
         ),
+        # La del 35 se registró antes de aprobarse la primera versión, y la del 36, después. La del
+        # 37 solo cierra el contrato.
+        *(adicion(10 * numero, numero, tipo="Suspensión") for numero in (35, 36, 37)),
+        adicion(351, del_contrato=35, fecharegistro="2025-03-20T15:00:00.000"),
+        adicion(361, del_contrato=36, fecharegistro="2025-04-20T15:00:00.000"),
+        adicion(371, del_contrato=37, fecharegistro="2025-03-20T15:00:00.000", tipo="Conclusion"),
         adicion(260, del_contrato=26, tipo="Reactivación"),
         adicion(270, del_contrato=27, tipo="Adicion en el valor"),
     ]
@@ -505,6 +514,7 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
             for numero, valor in (
                 *((2, "130"), (3, "80"), (12, "120"), (14, "287977824202578611")),
                 *((16, "100"), (17, "100"), (18, "100"), (32, "100")),
+                *((35, "120"), (36, "120"), (37, "120")),
             )
         ),
         _version(121, 12, "2025-05-01", valor_modificacion="130"),
@@ -579,6 +589,16 @@ def test_una_modificacion_que_no_cambia_el_valor_dice_el_inicial(modificados):
         # No trae un valor posible: queda el precio.
         14: (90, "precio base", 10),
         15: (None, None, None),
+    }
+
+
+def test_un_cambio_sin_detalle_antes_de_la_primera_version(modificados):
+    """Esa versión ya trae el otro cambio: no dice cuánto valía ni cuánto duraba al firmarse."""
+    columnas = "valor_inicial_estimado, metodo_valor_inicial, plazo_inicial_dias, dias_adicionados"
+    assert _inicial(modificados, columnas, 35, 36, 37) == {
+        35: (90, "precio base", None, None),
+        36: (120, "primera versión", 183, 0),
+        37: (120, "primera versión", 183, 0),
     }
 
 

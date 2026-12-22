@@ -9,8 +9,9 @@ sin escribir nada. Un mart vacío tampoco se publica.
 
 **Ningún dato de una persona protegida sale de aquí** (ADR-005). El contrato no deja pasar una
 columna con nombres, pero no ve lo que hay dentro de las permitidas. Por eso, antes de publicar se
-mira cada celda de texto: si es igual al nombre o al documento de un proveedor protegido, no se
-exporta nada. No busca un nombre dentro de un texto más largo: ninguna columna trae texto libre.
+mira cada celda de texto: si es igual al nombre o al documento de un proveedor protegido, aunque
+cambien los signos, los espacios o las tildes, no se exporta nada. No busca un nombre dentro de un
+texto más largo: ninguna columna trae texto libre.
 
 Las tablas se cruzan por sus claves, así que salen todas o ninguna. Cada una se escribe a un
 ``.parcial`` y se relee para comprobar que es idéntica a la tabla; cuando todas están bien,
@@ -312,9 +313,11 @@ def _escribir(
 
 
 def _normalizado(texto: str) -> str:
-    """El SQL que quita lo que cambia entre dos formas de escribir lo mismo."""
-    sin_tildes = f"strip_accents(upper({texto}))"
-    return rf"trim(regexp_replace({sin_tildes}, '[\s\p{{Z}}]+', ' ', 'g'))"
+    """El SQL que deja solo las letras y los números, sin tildes ni minúsculas.
+
+    Es lo que no cambia entre dos formas de escribir lo mismo. Si no queda nada, es nulo.
+    """
+    return f"nullif(regexp_replace(strip_accents(upper({texto})), '[^A-Z0-9]+', '', 'g'), '')"
 
 
 def _valores(origen: str, columnas: Sequence[str]) -> str:

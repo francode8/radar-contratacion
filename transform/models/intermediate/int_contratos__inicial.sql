@@ -19,6 +19,7 @@ primeras as (
         valor_version,
         -- Suspender, reactivar o concluir un contrato no cambia su valor.
         tipo in ('Suspensión', 'Reactivación', 'Conclusion') as conserva_el_valor,
+        fecha_de_aprobacion,
         fecha_inicio,
         -- El fin ya trae los días de ese cambio: se le restan. Solo una modificación general mueve
         -- el fin; las demás a veces traen días, y no lo cambian.
@@ -30,7 +31,9 @@ primeras as (
 -- Adiciones que todavía no traen su detalle: algo cambió y no se sabe qué. Una conclusión solo
 -- cierra el contrato.
 pendientes as (
-    select distinct adiciones.id_contrato
+    select
+        adiciones.id_contrato,
+        min(adiciones.fecha_registro) as desde
     from {{ ref('stg_secop__adiciones') }} as adiciones
     where
         adiciones.tipo is distinct from 'Conclusion'
@@ -41,6 +44,7 @@ pendientes as (
                 modificaciones.identificador_modificacion = adiciones.identificador
                 and modificaciones.id_contrato = adiciones.id_contrato
         )
+    group by adiciones.id_contrato
 ),
 
 -- El precio de un proceso es el de su contrato solo si no hay otro.
@@ -64,8 +68,9 @@ juntos as (
         contratos.fin,
         coalesce(primeras.cuantas, 0) as n_modificaciones,
         primeras.valor_version,
-        coalesce(primeras.conserva_el_valor and primeras.valor_version is not null, false)
-            as sirve_la_version,
+        primeras.conserva_el_valor,
+        -- Si una de esas adiciones es anterior, la primera versión ya trae ese otro cambio.
+        coalesce(pendientes.desde < primeras.fecha_de_aprobacion, false) as hubo_otro_antes,
         primeras.fecha_inicio as inicio_version,
         primeras.fecha_fin as fin_version,
         -- Con dos cifras de sobra, para poder multiplicarlos por diez.
@@ -91,6 +96,8 @@ juntos as (
 revisados as (
     select
         *,
+        coalesce(conserva_el_valor and valor_version is not null, false) and not hubo_otro_antes
+            as sirve_la_version,
         adjudicado < 10 * valor_conocido and 10 * adjudicado > valor_conocido
             as sirve_el_adjudicado,
         precio_base < 10 * valor_conocido and 10 * precio_base > valor_conocido
@@ -112,7 +119,10 @@ metodos as (
         and not sirve_la_version
         and not coalesce(sirve_el_adjudicado, sirve_el_precio_base, true) as precio_no_creible,
         if(n_modificaciones = 0, inicio, inicio_version) as inicio_inicial,
-        if(sin_cambios, fin, fin_version) as fin_inicial
+        case
+            when sin_cambios then fin
+            when not hubo_otro_antes then fin_version
+        end as fin_inicial
     from revisados
 ),
 

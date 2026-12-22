@@ -27,8 +27,8 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 | N13 | proveedores | Sin departamento | Queda nulo | 11.992 | 50.349 | 23,82 | — |
 | N14 | contratos | Sin fecha de inicio o de fin | Se marca | 4.009 | 193.681 | 2,07 | 10 % |
 | N15 | contratos | Fecha de firma, de inicio o de fin fuera del calendario | Se marca | 290 | 193.681 | 0,15 | 1 % |
-| N16 | contratos | No se puede estimar cuánto valía al firmarse | Queda nulo | 25.216 | 193.681 | 13,02 | 30 % |
-| N17 | contratos | No se puede estimar cuánto duraba al firmarse | Queda nulo | 7.623 | 193.681 | 3,94 | 10 % |
+| N16 | contratos | No se puede estimar cuánto valía al firmarse | Queda nulo | 25.226 | 193.681 | 13,02 | 30 % |
+| N17 | contratos | No se puede estimar cuánto duraba al firmarse | Queda nulo | 7.667 | 193.681 | 3,96 | 10 % |
 | N18 | contratos | El precio de su proceso no es creíble: está a diez veces o más de lo que valía | Se marca | 74 | 193.681 | 0,04 | 1 % |
 | Q01 | contratos | Termina antes de empezar | Se marca | 23 | 193.681 | 0,01 | 1 % |
 | Q02 | contratos | Valor cero o negativo | Se marca | 654 | 193.681 | 0,34 | 2 % |
@@ -75,8 +75,8 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **N11 · Sin ciudad.** La ciudad es la de la entidad, no la del lugar donde se ejecuta el contrato.
 - **N14 · Sin fecha de inicio o de fin.** A 4.008 les falta la de inicio y a uno la de fin. En la estrella van a la fila «Sin información» de `dim_fecha`.
 - **N15 · Con una fecha fuera del calendario.** `dim_fecha` va de 2015 a 2027, los años con festivos conocidos: 289 contratos terminan después y uno empieza en 2007. Van a la fila «Fuera del calendario», y `fct_contratos` conserva la fecha.
-- **N16 · No se sabe cuánto valía al firmarse.** La fuente solo trae el valor actual. Si el contrato cambió, se usa el de su primera versión, cuando ese primer cambio no toca el valor, o el precio de su proceso. Los que quedan nulos no tienen ninguno de los dos: 24.973 comparten el proceso con otros contratos, en 169 el proceso no trae precio, en 53 el precio no es creíble (N18) y 21 no tienen proceso.
-- **N17 · No se sabe cuánto duraba al firmarse.** 4.005 no tienen fecha de inicio, 2.710 tienen una adición sin su detalle, en 843 el plazo da cero o menos y en 65 la fuente dice que se agregaron días, pero no hay ninguna modificación publicada.
+- **N16 · No se sabe cuánto valía al firmarse.** La fuente solo trae el valor actual. Si el contrato cambió, se usa el de su primera versión, cuando ese primer cambio no toca el valor, o el precio de su proceso. Los que quedan nulos no tienen ninguno de los dos: 24.983 comparten el proceso con otros contratos, en 169 el proceso no trae precio, en 53 el precio no es creíble (N18) y 21 no tienen proceso.
+- **N17 · No se sabe cuánto duraba al firmarse.** 4.009 no traen la fecha de inicio (a uno le falta en su primera versión). 2.750 tienen una adición sin su detalle y ninguna versión anterior a ella: algo cambió y no se sabe qué. En 843 el plazo da cero o menos, y en 65 la fuente dice que se agregaron días, pero no hay ninguna modificación publicada.
 - **N18 · El precio de su proceso no es creíble.** Hacía falta para estimar el valor inicial, pero está a diez veces o más de lo que valía el contrato, por encima o por debajo. En 15 de los 74 el contrato dice que valía cero. No se usa: 53 quedan sin valor inicial y en los otros 21, donde el raro era el adjudicado, sirve el precio base. La marca es `precio_no_creible`, en `int_contratos__inicial`.
 
 ### Procesos

@@ -228,9 +228,11 @@ def test_si_una_tabla_falla_no_cambia_ningun_archivo(tmp_path, monkeypatch):
     ("tabla", "columna", "dato"),
     [
         ("dim_proveedor", "proveedor_nombre_publico", "  persona   FICTICIA  úno "),
+        ("dim_proveedor", "proveedor_nombre_publico", "Persona-Ficticia, Uno."),
         ("fct_contratos", "estado_contrato", "1000000001"),
+        ("fct_contratos", "estado_contrato", "1.000.000.001"),
     ],
-    ids=["nombre", "documento"],
+    ids=["nombre", "nombre con signos", "documento", "documento con puntos"],
 )
 def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
     """El dato aparece en una columna que sí se exporta, por ejemplo por unir mal dos tablas."""
@@ -281,6 +283,19 @@ def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
         UPDATE main.dim_proveedor
         SET proveedor_nombre_publico = 'Proveedor Ficticio S.A.S.',
             tipo_proveedor = 'Persona natural';
+        """,
+    )
+    assert len(exportar(base, carpeta / "export")) == len(EXPORTABLES)
+
+
+def test_un_nombre_sin_letras_ni_numeros_no_es_una_fuga(tmp_path):
+    """Alguien protegido se llama «...»: no se confunde con otro texto que solo trae signos."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        """
+        INSERT INTO main.int_contratos__proveedor VALUES ('...', '1000000002', true);
+        UPDATE main.dim_entidad SET sector = '-';
         """,
     )
     assert len(exportar(base, carpeta / "export")) == len(EXPORTABLES)

@@ -33,7 +33,7 @@ Formato fijo:
 - El registro de proveedores no dice quién es una persona. En 23.382 contratos llama de otra forma a alguien que se identificó con cédula o con otro documento que no es un NIT.
 - Una columna puede no ser lo que dice su nombre. `dias_adicionados` solo trae los días de la última modificación: en 10.124 contratos dice cero aunque el plazo creció. Lo había entendido mal en la F1, y corregí el diccionario.
 - Unos pocos datos raros pueden cambiar un total. En 44 contratos, el precio del proceso era diez veces o más lo que valía el contrato. Si se usaba, aparecían 2,85 billones de pesos en reducciones que no son creíbles.
-- Un dato que no está puede salir de otro. Suspender o concluir un contrato no cambia su valor: la primera versión de 24.780 contratos dice cuánto valían al firmarse.
+- Un dato que no está puede salir de otro. Suspender o concluir un contrato no cambia su valor: la primera versión de 24.756 contratos dice cuánto valían al firmarse.
 - Un dato que falta no es lo mismo que uno que no cabe. Por eso el calendario tiene dos filas aparte: «Sin información» y «Fuera del calendario».
 - Los datos reales encuentran lo que una muestra inventada no. La guarda detuvo la primera exportación porque 52 proveedores se llaman, según la fuente, «Persona natural», igual que nuestra etiqueta.
 

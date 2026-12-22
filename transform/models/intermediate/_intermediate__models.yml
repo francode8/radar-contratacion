@@ -84,7 +84,8 @@ models:
         description: >-
           «sin cambios»: no hay versiones, días adicionados ni adiciones pendientes, y es el valor
           actual. «primera versión»: la primera modificación suspende, reactiva o concluye el
-          contrato, que no cambia su valor, y es el de esa versión. «adjudicado» o «precio base»: el
+          contrato, que no cambia su valor, y es el de esa versión; no sirve si antes hubo una adición
+          de la que falta el detalle. «adjudicado» o «precio base»: el
           del proceso, si solo tiene este contrato y no está a diez veces o más de lo que valía. Nulo
           si no se puede estimar.
         data_tests:
@@ -104,7 +105,8 @@ models:
       - name: metodo_plazo_inicial
         description: >-
           «sin cambios», como en el valor. «primera versión»: el fin de la primera modificación, menos
-          sus días si es una modificación general, la única que mueve el fin. Nulo si no hay plazo.
+          sus días si es una modificación general, la única que mueve el fin; no sirve si antes hubo
+          una adición de la que falta el detalle. Nulo si no hay plazo.
         data_tests:
           - accepted_values:
               arguments:
