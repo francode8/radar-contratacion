@@ -107,6 +107,21 @@ def test_si_el_conteo_no_cuadra_no_queda_parquet(alcance, crear_api, tmp_path):
     ]
 
 
+def test_un_anio_sin_contratos_falla_y_deja_el_raw_como_estaba(alcance, crear_api, tmp_path):
+    raw = tmp_path / "raw"
+    cliente, _ = crear_api()
+    previo = extraer_contratos(cliente, alcance, raw, anio=2025, fecha_extraccion=DIA).archivo
+    contenido = previo.read_bytes()
+    antes = _todo(raw)
+
+    cliente, _ = crear_api(filas={"contratos": []})
+    with pytest.raises(ErrorDeCarga, match="no trae contratos firmados en 2015"):
+        extraer_contratos(cliente, alcance, raw, anio=2015, fecha_extraccion=date(2026, 12, 22))
+
+    assert previo.read_bytes() == contenido
+    assert _todo(raw) == antes
+
+
 def test_si_falla_la_api_no_queda_parquet(alcance, crear_api, tmp_path):
     raw = tmp_path / "raw"
     cliente, _ = crear_api(fallar_en=CONTRATOS)

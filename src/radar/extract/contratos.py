@@ -73,6 +73,9 @@ def extraer_contratos(
 ) -> Extraccion:
     """Baja los contratos de ``anio`` y los deja en su partición de ``raw``.
 
+    Falla si no hay contratos porque un Parquet vacío haría que el staging volviera a la
+    extracción anterior.
+
     Se escribe primero ``<archivo>.parcial`` y solo al final reemplaza al archivo: si algo
     falla, se borra el ``.parcial`` y el Parquet anterior de esa partición queda intacto.
     """
@@ -88,6 +91,11 @@ def extraer_contratos(
             duckdb.connect() as con,
         ):
             resumen = descargar_contratos(con, cliente, alcance, anio, Path(temporal))
+            if resumen.filas == 0:
+                raise ErrorDeCarga(
+                    f"La API no trae contratos firmados en {anio} para los departamentos "
+                    "del alcance. No se escribió nada."
+                )
             archivo.parent.mkdir(parents=True, exist_ok=True)
             con.execute("COPY contratos_raw TO ? (FORMAT parquet)", [str(parcial)])
         parcial.replace(archivo)

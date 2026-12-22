@@ -50,7 +50,7 @@ Para correr la cadena completa (no hace falta el token):
 make pipeline   # extract → build → export
 ```
 
-1. `make extract` baja los contratos de un año a `data/raw/`. Por defecto es 2025; para otro, `make pipeline ANIO=2024`. El mart usa todo lo extraído en la fecha más reciente: si el mismo día bajas dos años, trae los dos.
+1. `make extract` baja los contratos de un año a `data/raw/`. Por defecto es 2025; para otro, `make pipeline ANIO=2024`. El mart usa todo lo extraído en la fecha más reciente: si el mismo día bajas dos años, trae los dos. Si el año no tiene contratos en el alcance, `make extract` falla sin tocar lo que ya había.
 2. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`.
 3. `make export` deja `data/export/mart_contratos_mensual.parquet`, solo si el mart cumple su contrato de exportación.
 
