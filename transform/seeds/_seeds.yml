@@ -58,8 +58,10 @@ seeds:
   - name: festivos
     description: >-
       Días festivos de Colombia entre 2015 y 2027, una fila por fecha, ya con el traslado al lunes
-      de la Ley 51 de 1983. Desde 2026 incluye el del 9 de julio (Ley 2578 de 2026, art. 6). Se
-      generó una vez con la librería holidays 0.111; la prueba lo vuelve a calcular desde la ley.
+      de la Ley 51 de 1983 (https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=4954).
+      Desde 2026 incluye el del 9 de julio, que creó el artículo 6 de la Ley 2578 de 2026
+      (http://www.secretariasenado.gov.co/senado/basedoc/ley_2578_2026.html). Se generó una vez con
+      la librería holidays 0.111; la prueba lo vuelve a calcular desde la ley.
     config:
       column_types:
         fecha: date

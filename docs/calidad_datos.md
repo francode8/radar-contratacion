@@ -73,7 +73,7 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 
 ### Adiciones y modificaciones
 
-- **N06 · Sin publicar, pero con fecha de aprobación.** Más de la mitad están canceladas (10.041); el resto, rechazadas o en trámite. La fecha no basta para saber si una modificación vale: para reconstruir un contrato solo sirven las publicadas.
+- **N06 · Sin publicar, pero con fecha de aprobación.** Más de la mitad están canceladas (10.041); el resto, rechazadas o en trámite, y 4 no dicen su estado. La fecha no basta para saber si una modificación vale: para reconstruir un contrato solo sirven las publicadas.
 - **N08 · Adición sin su detalle en modificaciones.** La tabla de modificaciones va atrasada en la fuente: 6.073 de los 6.136 casos son de 2026. Quedan, sin el detalle.
 - **N09 · Valor imposible.** Tres versiones de un mismo contrato dicen que vale unos 288.000 billones de pesos. Es un error al escribirlo. Quedan como vienen.
 - **N12 · Adición sin tipo.** No se sabe si cambió el valor, el plazo u otra cosa.
@@ -138,6 +138,7 @@ Los enlaces a cada norma están en los propios CSV y en [`_seeds.yml`](../transf
 - **Solo se detecta lo que tiene una regla.** Un valor equivocado pero posible, como un contrato de $50 millones escrito por $5 millones, pasa sin aviso.
 - **No se compara con los documentos.** El radar lee los datos abiertos, no el expediente. Para sacar una conclusión sobre un contrato hay que abrirlo en SECOP II.
 - **El mart mensual suma todo**, también los valores extremos y los ceros. Qué contratos entran en cada indicador se decide en la F7.
+- **Los montos se guardan con centavos.** En 29 contratos el pago adelantado trae más de dos decimales, y se redondea.
 - **Dos fechas no tienen zona horaria verificada:** `fecha_de_carga` en modificaciones y `fecha_creacion` en proveedores. Pueden correrse unas horas.
 - **Once documentos de once dígitos quedan como vienen** (17 contratos). Una cédula tiene máximo diez, así que sobra uno, pero no se sabe cuál. En otros 8 sí se supo: el último era su dígito de verificación, y se quitó. También quedan como vienen los 6 que empiezan por cero (12 contratos).
 - **Dos seeds dependen de una decisión judicial.** Hay un proceso de nulidad contra el decreto del salario mínimo de 2026 ([Consejo de Estado, 2026-00004](https://normograma.mintic.gov.co/mintic/compilacion/docs/decreto_0159_2026.htm)). Y la ley que creó el festivo del 9 de julio está [demandada ante la Corte Constitucional](https://www.lasillavacia.com/en-vivo/demanda-pide-a-la-corte-constitucional-tumbar-el-festivo-del-9-de-julio/) desde junio de 2026, según la prensa. Al 22 de diciembre de 2026 no encontré un fallo en ninguno de los dos. Si uno cae, se corrige la fila de 2026 de `smmlv` o se quita la de 2027 de `festivos`.
