@@ -4,6 +4,7 @@ Los casos que solo importan aquí se arman en este archivo. La muestra de ``mues
 sirve para ver la estrella completa, con todas sus pruebas de dbt.
 """
 
+import shutil
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -11,7 +12,15 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from muestra_sintetica import adicion, contrato, escribir_raw, modificacion, proceso, proveedor
+from muestra_sintetica import (
+    MUESTRA,
+    adicion,
+    contrato,
+    escribir_raw,
+    modificacion,
+    proceso,
+    proveedor,
+)
 
 SAS = "Sociedad por acciones simplificada"
 JURIDICA, NATURAL = "Persona jurídica", "Persona natural"
@@ -531,4 +540,216 @@ def test_fct_modificaciones_tiene_sus_columnas_y_tipos(build_sintetico):
         ("valor_imposible", "BOOLEAN"),
         ("dias_extendidos", "INTEGER"),
         ("fecha_fin_version", "DATE"),
+    ]
+
+
+LLAVES = {
+    "entidad_key": "dim_entidad.entidad_key",
+    "proveedor_key": "dim_proveedor.proveedor_key",
+    "modalidad_key": "dim_modalidad.modalidad_key",
+    "categoria_key": "dim_categoria.categoria_key",
+    "fecha_firma_key": "dim_fecha.fecha_key",
+    "fecha_inicio_key": "dim_fecha.fecha_key",
+    "fecha_fin_key": "dim_fecha.fecha_key",
+}
+
+
+def test_ningun_contrato_se_pierde_ni_se_duplica(build_sintetico):
+    """También los que no se han firmado, y al unir cualquier dimensión siguen siendo los mismos."""
+    esperados = sorted(fila["id_contrato"] for fila in MUESTRA["contratos"])
+    sin_unir = _consultar(build_sintetico.warehouse, "SELECT id_contrato FROM main.fct_contratos")
+    assert sorted(id_contrato for (id_contrato,) in sin_unir) == esperados
+    for llave, destino in LLAVES.items():
+        dimension, clave = destino.split(".")
+        unidos = _consultar(
+            build_sintetico.warehouse,
+            "SELECT id_contrato FROM main.fct_contratos AS hechos "
+            f"JOIN main.{dimension} AS dim ON hechos.{llave} = dim.{clave}",
+        )
+        assert sorted(id_contrato for (id_contrato,) in unidos) == esperados, llave
+
+
+def _hecho(warehouse: Path, numero: int, columnas: str) -> tuple:
+    (fila,) = _consultar(
+        warehouse,
+        f"SELECT {columnas} FROM main.fct_contratos "
+        f"WHERE id_contrato = 'CO1.PCCNTR.{1_000_000 + numero}'",
+    )
+    return fila
+
+
+def test_un_contrato_y_todo_lo_que_se_sabe_de_el(build_sintetico):
+    columnas = (
+        "fecha_firma_key, fecha_inicio_key, fecha_fin_key, fecha_firma, estado_contrato, "
+        "tipo_de_contrato, es_prestacion_servicios, valor_contrato, valor_inicial_estimado, "
+        "metodo_valor_inicial, valor_adicionado, valor_pagado, plazo_inicial_dias, "
+        "metodo_plazo_inicial, dias_adicionados, n_modificaciones, n_oferentes, fecha_extraccion"
+    )
+    assert _hecho(build_sintetico.warehouse, 6, columnas) == (
+        *(20250610, 20250305, 20250904, date(2025, 6, 10), "En ejecución"),
+        *("Prestación de servicios", True, 15_000_000, 15_000_000),
+        *("sin cambios", 0, 5_000_000, 183, "sin cambios", 0, 0, None, date(2026, 12, 21)),
+    )
+    # Una licitación con tres ofertas, y cambios que no dejan saber cuánto valía.
+    assert _hecho(
+        build_sintetico.warehouse,
+        2,
+        "fecha_firma_key, es_prestacion_servicios, valor_inicial_estimado, valor_adicionado, "
+        "n_modificaciones, n_oferentes",
+    ) == (20251231, False, None, None, 2, 3)
+
+
+def test_una_fecha_fuera_del_calendario_se_cuenta_y_se_conserva(build_sintetico):
+    warehouse = build_sintetico.warehouse
+    assert _hecho(warehouse, 21, "fecha_fin_key, fecha_fin") == (-2, date(2206, 1, 31))
+    # Sin fecha es otra cosa.
+    assert _hecho(warehouse, 19, "fecha_inicio_key, fecha_inicio") == (-1, None)
+    assert _hecho(warehouse, 19, "fecha_firma_key, fecha_firma") == (-1, None)
+    assert _consultar(
+        warehouse, "SELECT registros FROM main.dq_resultados WHERE regla IN ('N14', 'N15')"
+    ) == [(1,), (1,)]
+
+
+def test_cero_oferentes_solo_dice_algo_si_hay_competencia(correr_dbt, tmp_path):
+    """En una contratación directa la fuente pone cero, y no es que nadie haya ofertado."""
+    casos = {
+        1: ("Mínima cuantía", "0", 0),
+        2: ("Mínima cuantía", "4", 4),
+        3: ("Contratación directa", "0", None),
+        4: ("Contratación directa", "2", 2),
+        5: ("No Definido", "0", None),
+    }
+    escribir_raw(
+        tmp_path / "raw",
+        {
+            "contratos": [
+                contrato(numero, modalidad_de_contratacion=modalidad)
+                for numero, (modalidad, *_) in casos.items()
+            ],
+            "procesos": [
+                proceso(numero, respuestas_al_procedimiento=respuestas)
+                for numero, (_, respuestas, _) in casos.items()
+            ],
+        },
+    )
+    warehouse = tmp_path / "radar.duckdb"
+    seleccion = ("--select", "+fct_contratos", "--exclude-resource-type", "test")
+    resultado = correr_dbt(tmp_path / "raw", warehouse, "build", *seleccion)
+    assert resultado.success, resultado.exception
+    oferentes = {numero: _hecho(warehouse, numero, "n_oferentes")[0] for numero in casos}
+    assert oferentes == {numero: esperado for numero, (*_, esperado) in casos.items()}
+
+
+UNO, DOS = "id_contrato = 'CO1.PCCNTR.1000001'", "id_contrato = 'CO1.PCCNTR.1000002'"
+
+
+@pytest.mark.parametrize(
+    ("dano", "fallan"),
+    [
+        (
+            f"DELETE FROM main.fct_contratos WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente", "mart_contratos_mensual_sale_de_la_estrella"},
+        ),
+        (
+            f"INSERT INTO main.fct_contratos FROM main.fct_contratos WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente", "unique_fct_contratos_id_contrato"},
+        ),
+        (
+            f"UPDATE main.fct_contratos SET valor_contrato = valor_contrato + 1 WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente", "mart_contratos_mensual_sale_de_la_estrella"},
+        ),
+        (
+            f"UPDATE main.fct_contratos SET entidad_key = 'huérfana' WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente", "fct_contratos_con_entidad"},
+        ),
+        (
+            f"UPDATE main.fct_contratos SET entidad_key = '-1' WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente", "mart_contratos_mensual_sale_de_la_estrella"},
+        ),
+        (
+            "UPDATE main.dim_entidad SET departamento = 'Bolívar' WHERE entidad_key <> '-1'",
+            {"mart_contratos_mensual_sale_de_la_estrella"},
+        ),
+        (
+            "UPDATE main.fct_contratos SET proveedor_key = "
+            f"(SELECT proveedor_key FROM main.fct_contratos WHERE {DOS}) WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente"},
+        ),
+        (
+            f"UPDATE main.fct_contratos SET fecha_fin_key = -2 WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente"},
+        ),
+        (
+            f"DELETE FROM main.fct_modificaciones WHERE {UNO}",
+            {"fct_modificaciones_vuelve_a_la_fuente"},
+        ),
+        (
+            f"UPDATE main.fct_modificaciones SET valor_version = valor_version + 1 WHERE {UNO}",
+            {"fct_modificaciones_vuelve_a_la_fuente"},
+        ),
+        (
+            "DELETE FROM main.dim_modalidad WHERE modalidad = 'Mínima cuantía'",
+            {"fct_contratos_con_modalidad", "mart_contratos_mensual_sale_de_la_estrella"},
+        ),
+    ],
+    ids=[
+        "falta un contrato",
+        "un contrato repetido",
+        "un peso de más",
+        "una clave huérfana",
+        "sin su entidad",
+        "una entidad en otro departamento",
+        "el proveedor de otro",
+        "una fecha corrida",
+        "falta una modificación",
+        "un peso de más en una versión",
+        "falta una modalidad",
+    ],
+)
+def test_las_pruebas_de_la_estrella_detectan_el_dano(
+    build_sintetico, correr_dbt, tmp_path, dano, fallan
+):
+    warehouse = tmp_path / build_sintetico.warehouse.name
+    shutil.copy2(build_sintetico.warehouse, warehouse)
+    with duckdb.connect(str(warehouse)) as con:
+        con.execute(dano)
+    resultado = correr_dbt(
+        build_sintetico.raw, warehouse, "test", "--select", "fct_contratos", "fct_modificaciones"
+    )
+    assert resultado.result is not None, resultado.exception
+    fallidas = {r.node.name for r in resultado.result if str(r.status) in {"fail", "error"}}
+    assert fallan <= fallidas
+    # Y sin el daño no falla ninguna.
+    assert {build_sintetico.estados[prueba] for prueba in fallidas} == {"pass"}
+
+
+def test_fct_contratos_tiene_sus_columnas_y_tipos(build_sintetico):
+    columnas = _consultar(build_sintetico.warehouse, "DESCRIBE main.fct_contratos")
+    assert [(nombre, tipo) for nombre, tipo, *_ in columnas] == [
+        ("id_contrato", "VARCHAR"),
+        ("url_proceso", "VARCHAR"),
+        ("entidad_key", "VARCHAR"),
+        ("proveedor_key", "VARCHAR"),
+        ("modalidad_key", "VARCHAR"),
+        ("categoria_key", "VARCHAR"),
+        ("fecha_firma_key", "INTEGER"),
+        ("fecha_inicio_key", "INTEGER"),
+        ("fecha_fin_key", "INTEGER"),
+        ("fecha_firma", "DATE"),
+        ("fecha_inicio", "DATE"),
+        ("fecha_fin", "DATE"),
+        ("estado_contrato", "VARCHAR"),
+        ("tipo_de_contrato", "VARCHAR"),
+        ("es_prestacion_servicios", "BOOLEAN"),
+        ("valor_contrato", "DECIMAL(18,2)"),
+        ("valor_inicial_estimado", "DECIMAL(18,2)"),
+        ("metodo_valor_inicial", "VARCHAR"),
+        ("valor_adicionado", "DECIMAL(18,2)"),
+        ("valor_pagado", "DECIMAL(18,2)"),
+        ("plazo_inicial_dias", "INTEGER"),
+        ("metodo_plazo_inicial", "VARCHAR"),
+        ("dias_adicionados", "INTEGER"),
+        ("n_modificaciones", "INTEGER"),
+        ("n_oferentes", "INTEGER"),
+        ("fecha_extraccion", "DATE"),
     ]

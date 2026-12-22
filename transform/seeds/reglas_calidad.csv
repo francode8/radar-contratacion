@@ -6,6 +6,7 @@ Q04,contratos,Sin departamento o sin modalidad,Se marca,1
 Q05,contratos,"Valor extremo: $100 mil millones o más, o sobre el percentil 99,9",Se marca,1
 Q06,contratos,Proveedor sin un documento válido,Se marca,1
 E01,contratos,"Sin fecha de firma, en cualquier estado",Se excluye,5
+E02,modificaciones,Sin publicar,Se excluye,30
 N01,contratos,Estado escrito con minúscula inicial,Se normaliza,
 N02,contratos,Su proveedor no está en el registro,Se cuenta,10
 N03,proveedores,Código repetido en el registro,Se excluye,1
@@ -18,3 +19,7 @@ N10,contratos,Sin código UNSPSC,Queda nulo,5
 N11,contratos,Sin ciudad,Queda nulo,
 N12,adiciones,Sin tipo,Queda nulo,
 N13,proveedores,Sin departamento,Queda nulo,
+N14,contratos,Sin fecha de inicio o de fin,Se marca,10
+N15,contratos,"Fecha de firma, de inicio o de fin fuera del calendario",Se marca,1
+N16,contratos,No se puede estimar cuánto valía al firmarse,Queda nulo,30
+N17,contratos,No se puede estimar cuánto duraba al firmarse,Queda nulo,10

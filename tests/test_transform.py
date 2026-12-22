@@ -116,6 +116,8 @@ def test_el_mart_suma_los_contratos_del_mismo_grupo(
     # Otro contrato directo en marzo, con centavos y firmado en el último instante del mes.
     otro = {
         "id_contrato": "CO1.PCCNTR.1000004",
+        "nit_entidad": "890000001",
+        "codigo_entidad": "70000001",
         "departamento": "Atlántico",
         "modalidad_de_contratacion": "Contratación directa",
         "fecha_de_firma": "2025-03-31T23:59:59.999",

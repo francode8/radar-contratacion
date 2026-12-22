@@ -196,17 +196,18 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(24, valor_del_contrato="100000000000"),
         # Un nombre en el campo del documento.
         contrato(18, documento_proveedor="Persona Ficticia"),
-        # Sin firma: uno que espera al proveedor, con una modalidad que el mapa no conoce, y otro
-        # que ya debería tenerla.
+        # Sin firma: uno que espera al proveedor, sin fecha de inicio y con una modalidad que el
+        # mapa no conoce, y otro que ya debería tenerla.
         contrato(
             19,
             **SIN_FIRMA,
+            fecha_de_inicio_del_contrato=None,
             estado_contrato="enviado Proveedor",
             modalidad_de_contratacion="Una modalidad nueva",
         ),
         contrato(20, **SIN_FIRMA, estado_contrato="Modificado"),
         # Una fecha imposible, y tres valores que las listas no conocen.
-        contrato(21, fecha_de_fin_del_contrato="2060-01-01T00:00:00.000"),
+        contrato(21, fecha_de_fin_del_contrato="2206-01-31T00:00:00.000"),
         contrato(
             22,
             estado_contrato="Un estado nuevo",
@@ -219,7 +220,14 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
     "procesos": [
         # Directo y con contrato, pero adjudicado: no cuenta en N04.
         proceso(1, adjudicado="Si"),
-        proceso(2, modalidad_de_contratacion="Licitación pública Obra Publica", adjudicado="Si"),
+        # Sin precio: el contrato 2 tiene modificaciones, y no se sabe cuánto valía al firmarse.
+        proceso(
+            2,
+            modalidad_de_contratacion="Licitación pública Obra Publica",
+            adjudicado="Si",
+            precio_base="0",
+            respuestas_al_procedimiento="3",
+        ),
         # Otro proceso en los portafolios de los contratos 10 y 12. El del 10 va primero en orden
         # alfabético: solo el aviso dice que no es el suyo.
         proceso(30, id_del_portafolio="CO1.BDOS.2000010", id_del_proceso="CO1.REQ.2999999"),

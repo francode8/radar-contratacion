@@ -156,6 +156,110 @@ models:
         description: Verdadero si su nombre no se muestra.
         data_tests: [not_null]
 
+  - name: fct_contratos
+    description: >-
+      Grano: una fila por contrato de la foto más reciente, también los que no se han firmado. Con
+      id_contrato o con el enlace, cualquiera puede abrir el contrato en SECOP II.
+    columns:
+      - name: id_contrato
+        description: Contrato, en SECOP II.
+        data_tests: [unique, not_null]
+      - name: url_proceso
+        description: Enlace al proceso en SECOP II. Varios contratos pueden tener el mismo.
+      - name: entidad_key
+        description: Quién contrata, en dim_entidad.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_entidad
+              arguments: {to: ref('dim_entidad'), field: entidad_key}
+      - name: proveedor_key
+        description: A quién se contrata, en dim_proveedor.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_proveedor
+              arguments: {to: ref('dim_proveedor'), field: proveedor_key}
+      - name: modalidad_key
+        description: Cómo se contrató, en dim_modalidad.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_modalidad
+              arguments: {to: ref('dim_modalidad'), field: modalidad_key}
+      - name: categoria_key
+        description: Qué se contrata, en dim_categoria.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_categoria
+              arguments: {to: ref('dim_categoria'), field: categoria_key}
+      - name: fecha_firma_key
+        description: Día de la firma, en dim_fecha. Vale -1 si no se ha firmado.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_fecha_firma
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_inicio_key
+        description: Día en que empieza, en dim_fecha.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_fecha_inicio
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_fin_key
+        description: Día en que termina, en dim_fecha. Vale -2 si es después del calendario.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_fecha_fin
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_firma
+        description: Día de la firma. Nulo si no se ha firmado.
+      - name: fecha_inicio
+        description: Día en que empieza, aunque caiga fuera del calendario.
+      - name: fecha_fin
+        description: Día en que termina hoy, con sus prórrogas, aunque caiga fuera del calendario.
+      - name: estado_contrato
+        description: Estado del contrato en SECOP II.
+      - name: tipo_de_contrato
+        description: Obra, suministro, prestación de servicios… Nulo si la fuente no lo dice.
+      - name: es_prestacion_servicios
+        description: >-
+          Verdadero si es de prestación de servicios: casi nueve de cada diez contratos del Atlántico.
+        data_tests: [not_null]
+      - name: valor_contrato
+        description: Valor actual, con sus adiciones, en pesos corrientes.
+        data_tests: [not_null]
+      - name: valor_inicial_estimado
+        description: Valor al firmarse, en pesos corrientes. Es una estimación; nulo si no se puede.
+      - name: metodo_valor_inicial
+        description: >-
+          Cómo se estimó: «sin cambios», «adjudicado» o «precio base» (int_contratos__inicial).
+      - name: valor_adicionado
+        description: valor_contrato menos valor_inicial_estimado. Negativo si bajó.
+      - name: valor_pagado
+        description: Lo que la entidad reporta como pagado, en pesos corrientes.
+      - name: plazo_inicial_dias
+        description: Días que duraba al firmarse. Es una estimación; nulo si no se puede.
+      - name: metodo_plazo_inicial
+        description: Cómo se estimó, «sin cambios» o «primera versión».
+      - name: dias_adicionados
+        description: >-
+          Días entre el fin que tenía al firmarse y el actual. Suma todas las prórrogas; negativo si se
+          acortó.
+      - name: n_modificaciones
+        description: Modificaciones publicadas. Son sus filas en fct_modificaciones.
+        data_tests: [not_null]
+      - name: n_oferentes
+        description: >-
+          Ofertas que recibió su proceso. Nulo si no se conoce el proceso, o si la fuente dice cero en
+          una modalidad sin competencia.
+      - name: fecha_extraccion
+        description: Fecha de la foto, la misma en todas las filas.
+        data_tests: [not_null]
+
   - name: fct_modificaciones
     description: >-
       Grano: una fila por modificación publicada de un contrato. Las canceladas, las rechazadas y las
@@ -166,12 +270,17 @@ models:
         data_tests: [unique, not_null]
       - name: id_contrato
         description: Contrato modificado.
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_modificaciones_con_contrato
+              arguments: {to: ref('fct_contratos'), field: id_contrato}
       - name: fecha_aprobacion_key
         description: Día en que se aprobó, en dim_fecha.
         data_tests:
           - not_null
           - relationships:
+              name: fct_modificaciones_con_fecha
               arguments: {to: ref('dim_fecha'), field: fecha_key}
       - name: fecha_aprobacion
         description: Día en que se aprobó, en hora de Colombia.
