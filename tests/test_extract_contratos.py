@@ -97,7 +97,7 @@ def test_si_el_conteo_no_cuadra_no_queda_parquet(alcance, crear_api, tmp_path):
     previo.parent.mkdir(parents=True)
     previo.write_bytes(b"extraccion anterior")
     cliente, _ = crear_api(conteos={CONTRATOS: 99})
-    with pytest.raises(ErrorDeCarga, match="La API cuenta 99 contratos, pero se descargaron 3"):
+    with pytest.raises(ErrorDeCarga, match="la API cuenta 99 filas, pero se descargaron 3"):
         extraer_contratos(cliente, alcance, raw, anio=2025, fecha_extraccion=DIA)
     assert previo.read_bytes() == b"extraccion anterior"
     assert _todo(raw) == [
@@ -130,7 +130,9 @@ def test_si_falla_la_api_no_queda_parquet(alcance, crear_api, tmp_path):
     assert _todo(raw) == []
 
 
-def test_repetir_el_mismo_dia_reescribe_solo_ese_archivo(alcance, crear_api, tmp_path):
+def test_repetir_el_mismo_dia_reescribe_solo_ese_archivo(
+    alcance, crear_api, filas_sinteticas, tmp_path
+):
     raw = tmp_path / "raw"
     for _ in range(2):
         cliente, _ = crear_api()
@@ -143,7 +145,8 @@ def test_repetir_el_mismo_dia_reescribe_solo_ese_archivo(alcance, crear_api, tmp
     assert _leer(de_2025)[1] == 3
 
     antes = (de_2025.read_bytes(), de_2025.stat().st_mtime_ns)
-    cliente, _ = crear_api()
+    de_antes = {**filas_sinteticas["contratos"][0], "fecha_de_firma": "2024-03-04T10:15:00.000"}
+    cliente, _ = crear_api(filas={"contratos": [de_antes]})
     extraer_contratos(cliente, alcance, raw, anio=2024, fecha_extraccion=DIA)
     assert archivo_raw(raw, DIA, 2024).is_file()
     assert (de_2025.read_bytes(), de_2025.stat().st_mtime_ns) == antes

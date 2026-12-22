@@ -12,6 +12,7 @@ import socket
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+import duckdb
 import httpx
 import pytest
 
@@ -245,8 +246,8 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
 
 _RUTA = re.compile(r"/resource/([a-z0-9]{4}-[a-z0-9]{4})\.(csv|json)")
 _RUTA_METADATOS = re.compile(r"/api/views/([a-z0-9]{4}-[a-z0-9]{4})\.json")
-_EN_LISTA = re.compile(r"(\w+) in\(('(?:[^']|'')*'(?:,'(?:[^']|'')*')*)\)")
-_LITERAL = re.compile(r"'((?:[^']|'')*)'")
+_LITERAL = re.compile(r"'(?:[^']|'')*'")
+_NOMBRE = re.compile(r"[a-z_][a-z0-9_]*")
 
 # La ficha de un dataset trae valores reales de cada columna. El radar no los lee ni los guarda.
 VALOR_DE_EJEMPLO = "VALOR-DE-EJEMPLO-FICTICIO"
@@ -267,10 +268,10 @@ def _csv(filas: Iterable[dict[str, str]], columnas: list[str]) -> str:
 class ApiFalsa:
     """Doble de la API para ``httpx.MockTransport``.
 
-    Sirve ``/resource/<id>.csv`` con el ``$select`` pedido y respeta el primer ``in(...)``
-    del ``$where``, ``$limit`` y ``$offset``. Sirve ``/resource/<id>.json`` para los conteos,
-    que se pueden forzar, y ``/api/views/<id>.json`` con las columnas y los tipos de
-    ``esquemas``. Guarda cada petición y cada espera del cliente.
+    Sirve ``/resource/<id>.csv`` con el ``$select`` pedido y respeta ``$where``, ``$limit`` y
+    ``$offset``. Sirve ``/resource/<id>.json`` para los conteos, que se pueden forzar para un
+    dataset entero o solo para un ``$where`` (llave ``(id, where)``), y ``/api/views/<id>.json``
+    con las columnas y los tipos de ``esquemas``. Guarda cada petición y cada espera del cliente.
 
     Por ID de dataset se puede simular que:
     - ``fallar_en``: responde siempre 500;
@@ -282,7 +283,7 @@ class ApiFalsa:
         self,
         filas: dict[str, list[dict[str, str]]],
         *,
-        conteos: dict[str, int] | None = None,
+        conteos: dict[str | tuple[str, str], int] | None = None,
         fallar_en: str | None = None,
     ) -> None:
         self.filas = filas
@@ -313,10 +314,12 @@ class ApiFalsa:
             return httpx.Response(falla, json={"message": "falla simulada"})
         encabezados = {"X-SODA2-Secondary-Last-Modified": self._version(dataset_id)}
         parametros = request.url.params
-        filas = self._filtrar(self.filas.get(dataset_id, []), parametros.get("$where", ""))
+        where = parametros.get("$where", "true")
+        filas = self._filtrar(dataset_id, where)
         if formato == "json":
             assert parametros["$select"] == "count(*) AS n"
-            conteo = self.conteos.get(dataset_id, len(filas))
+            forzado = self.conteos.get(dataset_id, len(filas))
+            conteo = self.conteos.get((dataset_id, where), forzado)
             return httpx.Response(200, json=[{"n": str(conteo)}], headers=encabezados)
         inicio = int(parametros.get("$offset", "0"))
         fin = inicio + int(parametros.get("$limit", "1000"))
@@ -343,14 +346,23 @@ class ApiFalsa:
         ]
         return httpx.Response(200, json={"id": dataset_id, "columns": columnas})
 
-    @staticmethod
-    def _filtrar(filas: list[dict[str, str]], where: str) -> list[dict[str, str]]:
-        en_lista = _EN_LISTA.search(where)
-        if en_lista is None:
-            return list(filas)
-        columna, lista = en_lista.groups()
-        valores = {valor.replace("''", "'") for valor in _LITERAL.findall(lista)}
-        return [fila for fila in filas if fila.get(columna) in valores]
+    def _filtrar(self, dataset_id: str, where: str) -> list[dict[str, str]]:
+        """Evalúa el ``$where`` en DuckDB: el SoQL que arma el radar también es SQL válido.
+
+        Una fecha en texto ISO se compara igual que una fecha, y un valor vacío es nulo.
+        """
+        filas = self.filas.get(dataset_id, [])
+        conocidas = {*self.esquemas.get(dataset_id, {}), *(c for fila in filas for c in fila)}
+        usadas = sorted(conocidas & set(_NOMBRE.findall(_LITERAL.sub("", where))))
+        columnas = "".join(f', unnest(${i}::VARCHAR[]) AS "{c}"' for i, c in enumerate(usadas, 2))
+        valores = [[fila.get(columna) or None for fila in filas] for columna in usadas]
+        with duckdb.connect() as con:
+            posiciones = con.execute(
+                f"SELECT i FROM (SELECT unnest($1::BIGINT[]) AS i{columnas}) "
+                f"WHERE {where} ORDER BY i",
+                [list(range(len(filas))), *valores],
+            ).fetchall()
+        return [filas[i] for (i,) in posiciones]
 
 
 @pytest.fixture(autouse=True)
@@ -400,7 +412,7 @@ def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, 
         *,
         token: str | None = None,
         filas: dict[str, list[dict[str, str]]] | None = None,
-        conteos: dict[str, int] | None = None,
+        conteos: dict[str | tuple[str, str], int] | None = None,
         fallar_en: str | None = None,
     ) -> tuple[ClienteSocrata, ApiFalsa]:
         por_clave = {**filas_sinteticas, **(filas or {})}

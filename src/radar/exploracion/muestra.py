@@ -24,31 +24,26 @@ import json
 import logging
 import sys
 import tempfile
-import time
-from collections.abc import Iterable, Sequence
-from dataclasses import asdict
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
 
 from radar import __version__
-from radar.alcance import Alcance, Dataset, cargar_alcance
+from radar.alcance import Alcance, cargar_alcance
 from radar.extract.carga import (
+    TAM_LOTE,
     ErrorDeCarga,
-    Lote,
     ResumenTabla,
-    cargar_paginas,
-    crear_tabla,
     descargar_contratos,
-    segundos_desde,
+    descargar_dependiente,
+    miles,
 )
 from radar.extract.cliente import ClienteSocrata, ErrorDeSocrata
-from radar.extract.soql import en_lista, lotes, seleccion
+from radar.extract.unidades import CRUCES
 
 RUTA_MUESTRA = Path(__file__).resolve().parents[3] / "data" / "exploracion" / "muestra.duckdb"
-
-log = logging.getLogger(__name__)
 
 # Columnas sin las cuales no se pueden armar los cruces (además del filtro de departamento).
 _NECESARIAS = {
@@ -58,16 +53,9 @@ _NECESARIAS = {
     "modificaciones": ("id_contrato",),
     "proveedores": ("codigo",),
 }
-# Tabla dependiente → (columna de contratos con los IDs, columna del dataset que se filtra).
-_CRUCES = {
-    "procesos": ("proceso_de_compra", "id_del_portafolio"),
-    "adiciones": ("id_contrato", "id_contrato"),
-    "modificaciones": ("id_contrato", "id_contrato"),
-    "proveedores": ("codigo_proveedor", "codigo"),
-}
 
 
-# La muestra y el extractor de contratos comparten la carga y su error (radar.extract.carga).
+# La muestra y la extracción comparten la carga y su error (radar.extract.carga).
 ErrorDeMuestra = ErrorDeCarga
 
 
@@ -77,7 +65,7 @@ def descargar_muestra(
     base: Path,
     *,
     anio: int = 2025,
-    tam_lote: int = 300,
+    tam_lote: int = TAM_LOTE,
 ) -> list[ResumenTabla]:
     """Descarga la muestra a ``base`` (DuckDB) y escribe ``<base>.resumen.json`` a su lado.
 
@@ -92,18 +80,20 @@ def descargar_muestra(
     try:
         # Los CSV temporales quedan junto a la base (data/exploracion/ en uso real): traen
         # columnas personales autorizadas solo para el análisis local.
-        with tempfile.TemporaryDirectory(dir=base.parent, prefix=".temporal-") as temporal:
+        with tempfile.TemporaryDirectory(dir=base.parent, prefix=".temporal-") as carpeta:
+            temporal = Path(carpeta)
             con = duckdb.connect(str(parcial))
             try:
-                resumen.append(descargar_contratos(con, cliente, alcance, anio, Path(temporal)))
-                for tabla, (origen, filtro) in _CRUCES.items():
-                    ids = [
-                        fila[0]
-                        for fila in con.execute(f"SELECT {origen} FROM contratos_raw").fetchall()
-                    ]
-                    dataset = alcance.datasets[tabla]
+                resumen.append(
+                    descargar_contratos(
+                        con, cliente, alcance, temporal, desde=anio, hasta=anio, completa=False
+                    )
+                )
+                for tabla in CRUCES:
                     resumen.append(
-                        _por_lotes(con, cliente, dataset, filtro, ids, tam_lote, Path(temporal))
+                        descargar_dependiente(
+                            con, cliente, alcance, tabla, temporal, tam_lote=tam_lote
+                        )
                     )
                 con.execute("CHECKPOINT")
             finally:
@@ -125,7 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--anio", type=int, default=2025, help="año de firma (por defecto 2025)")
     parser.add_argument("--base", type=Path, default=RUTA_MUESTRA, help="archivo DuckDB de salida")
-    parser.add_argument("--tam-lote", type=int, default=300, help="IDs por consulta in(...)")
+    parser.add_argument("--tam-lote", type=int, default=TAM_LOTE, help="IDs por consulta in(...)")
     args = parser.parse_args(argv)
     # Solo el avance del radar: httpx registraría cada petición (con sus 300 IDs) en INFO.
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
@@ -148,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Error: {error}", file=sys.stderr)
             return 1
     for tabla in resumen:
-        filas = f"{tabla.filas:,}".replace(",", ".")
+        filas = miles(tabla.filas)
         segundos = f"{tabla.segundos:.1f}".replace(".", ",")
         peticiones = f"{tabla.peticiones:>5} peticiones"
         print(f"{tabla.tabla:<15}{filas:>10} filas {peticiones} {segundos:>7} s")
@@ -172,39 +162,6 @@ def _validar_columnas(alcance: Alcance) -> None:
             )
 
 
-def _por_lotes(
-    con: duckdb.DuckDBPyConnection,
-    cliente: ClienteSocrata,
-    dataset: Dataset,
-    filtro: str,
-    ids: Iterable[str | None],
-    tam_lote: int,
-    temporal: Path,
-) -> ResumenTabla:
-    inicio, peticiones = time.perf_counter(), cliente.peticiones
-    grupos = lotes(ids, tam_lote)
-    lote_s = "lote" if len(grupos) == 1 else "lotes"
-    log.info("%s: %s %s de hasta %s IDs", dataset.clave, len(grupos), lote_s, tam_lote)
-
-    crear_tabla(con, dataset)
-    filas = 0
-    for numero, grupo in enumerate(grupos, start=1):
-        where = en_lista(filtro, grupo)
-        esperadas = cliente.contar(dataset.id, where)
-        parametros = {"$select": seleccion(dataset.columnas), "$where": where}
-        paginas = cliente.paginas_csv(dataset.id, parametros, incluir_vacias=True)
-        lote = Lote(numero, filtro, frozenset(grupo))
-        recibidas = cargar_paginas(con, dataset, paginas, temporal, lote)
-        if recibidas != esperadas:
-            raise ErrorDeMuestra(
-                f"No coincide el conteo de la API para la tabla {dataset.clave}, lote {numero}."
-            )
-        filas += recibidas
-    return ResumenTabla(
-        dataset.clave, dataset.id, cliente.peticiones - peticiones, filas, segundos_desde(inicio)
-    )
-
-
 def _escribir_resumen(
     base: Path,
     cliente: ClienteSocrata,
@@ -220,7 +177,16 @@ def _escribir_resumen(
         "con_token": cliente.con_token,
         "tam_lote": tam_lote,
         "version": __version__,
-        "tablas": [asdict(tabla) for tabla in resumen],
+        "tablas": [
+            {
+                "tabla": tabla.tabla,
+                "dataset_id": tabla.dataset_id,
+                "peticiones": tabla.peticiones,
+                "filas": tabla.filas,
+                "segundos": tabla.segundos,
+            }
+            for tabla in resumen
+        ],
     }
     ruta = base.with_suffix(".resumen.json")
     ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

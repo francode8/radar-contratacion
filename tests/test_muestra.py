@@ -234,7 +234,7 @@ def test_respuesta_vacia_solo_si_cuadra_el_conteo(alcance, crear_api, tmp_path, 
 
 def test_conciliacion_falla_si_faltan_contratos(alcance, crear_api, tmp_path):
     cliente, _ = crear_api(conteos={"jbjy-vk9h": 4})
-    with pytest.raises(ErrorDeMuestra, match=r"cuenta 4 contratos.*descargaron 3"):
+    with pytest.raises(ErrorDeMuestra, match=r"contratos, Atlántico 2025.*cuenta 4.*descargaron 3"):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
 
 
@@ -317,7 +317,8 @@ def test_falla_si_duckdb_no_carga_las_filas_que_trae_el_csv(
     # Simula un texto libre que corre las filas: el conteo del CSV deja de cuadrar con DuckDB.
     monkeypatch.setattr(carga, "contar_filas_csv", lambda texto: contar_filas_csv(texto) + 1)
     cliente, _ = crear_api()
-    with pytest.raises(ErrorDeMuestra, match="contratos: el CSV trae 4 filas, pero DuckDB cargó 3"):
+    mensaje = "contratos, Atlántico 2025: el CSV trae 4 filas, pero DuckDB cargó 3"
+    with pytest.raises(ErrorDeMuestra, match=mensaje):
         descargar_muestra(cliente, alcance, tmp_path / "muestra.duckdb")
     assert list(tmp_path.iterdir()) == []
 
@@ -349,6 +350,9 @@ def test_resumen_no_contiene_el_token(alcance, crear_api, tmp_path):
     assert datos["con_token"] is True
     assert (datos["anio"], datos["departamentos"], datos["tam_lote"]) == (2025, ["Atlántico"], 300)
     assert [t["tabla"] for t in datos["tablas"]] == TABLAS
+    assert {campo for t in datos["tablas"] for campo in t} == {
+        *("tabla", "dataset_id", "peticiones", "filas", "segundos")
+    }
     assert [t["filas"] for t in datos["tablas"]] == [3, 3, 2, 2, 2]
     assert [t["peticiones"] for t in datos["tablas"]] == [2, 2, 2, 2, 2]
     assert sum(t["peticiones"] for t in datos["tablas"]) == len(api.peticiones)
@@ -380,7 +384,11 @@ def test_error_csv_no_expone_datos_del_proveedor(
     else:
         # La fila rota debe quedar después de las que DuckDB usa para detectar el formato.
         filas_sinteticas["contratos"][:0] = [
-            {"departamento": fila["departamento"], "id_contrato": f"SINTETICO-{i}"}
+            {
+                "departamento": fila["departamento"],
+                "id_contrato": f"SINTETICO-{i}",
+                "fecha_de_firma": fila["fecha_de_firma"],
+            }
             for i in range(21_000)
         ]
 
@@ -408,9 +416,8 @@ def test_error_csv_no_expone_datos_del_proveedor(
         assert "campo_sobrante" not in texto
     assert error.value.__suppress_context__
     assert f"Error: {error.value}\n" in salida.err
-    pagina = 1 if lector == "duckdb" else 2
     clase = "InvalidInputException" if lector == "duckdb" else "Error"
-    assert str(error.value) == f"Error al cargar la tabla contratos, página {pagina}: {clase}"
+    assert str(error.value) == f"Error al cargar la tabla contratos, Atlántico 2025: {clase}"
     assert list(tmp_path.iterdir()) == []
 
 
@@ -451,7 +458,7 @@ def test_main_registra_el_avance_de_la_descarga(crear_api, monkeypatch, tmp_path
     assert muestra.main(["--base", str(tmp_path / "muestra.duckdb")]) == 0
     # main deja en INFO todo lo que cuelga del logger "radar", y el avance sale por ahí.
     avance = [r.getMessage() for r in caplog.records if r.name.startswith("radar.")]
-    assert any("contratos: la API cuenta 3" in mensaje for mensaje in avance)
+    assert any("contratos: 3 filas" in mensaje for mensaje in avance)
 
 
 def test_csv_temporal_permanece_en_directorio_de_exploracion(

@@ -90,7 +90,9 @@ def extraer_contratos(
             tempfile.TemporaryDirectory(dir=raw, prefix=".temporal-") as temporal,
             duckdb.connect() as con,
         ):
-            resumen = descargar_contratos(con, cliente, alcance, anio, Path(temporal))
+            resumen = descargar_contratos(
+                con, cliente, alcance, Path(temporal), desde=anio, hasta=anio, completa=False
+            )
             if resumen.filas == 0:
                 raise ErrorDeCarga(
                     f"La API no trae contratos firmados en {anio} para los departamentos "
