@@ -10,7 +10,7 @@ from pathlib import Path
 
 import duckdb
 
-from radar.extract.contratos import extraer_contratos
+from radar.extract.foto import extraer_foto
 
 DIA = date(2026, 12, 21)
 COLUMNAS_MART = (
@@ -25,7 +25,7 @@ def _carpetas(tmp_path: Path) -> tuple[Path, Path]:
 
 def _extraer(alcance, crear_api, raw: Path, **opciones) -> None:
     cliente, _ = crear_api(**opciones)
-    extraer_contratos(cliente, alcance, raw, anio=2025, fecha_extraccion=DIA)
+    extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA, anio=2025)
 
 
 def _escribir_raw(raw: Path, dia: str, filas: list[dict[str, str]], columnas: list[str]) -> None:

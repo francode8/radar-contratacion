@@ -1,5 +1,7 @@
 """La foto de las cinco fuentes del alcance, como Parquet crudo de solo texto.
 
+Uso: ``make extract``, o ``make extract ANIO=2025`` para una prueba rápida con un solo año.
+
 Da cuatro pasos. Si uno falla, ``data/raw/`` queda como estaba:
 
 1. **Contrato de esquema.** Compara la lista blanca con las columnas que publican los cinco
@@ -15,13 +17,18 @@ Da cuatro pasos. Si uno falla, ``data/raw/`` queda como estaba:
 
 from __future__ import annotations
 
+import argparse
+import logging
+import sys
 import tempfile
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
 
-from radar.alcance import Alcance
+from radar import rutas
+from radar.alcance import Alcance, cargar_alcance
 from radar.extract import manifiesto
 from radar.extract.carga import (
     TAM_LOTE,
@@ -30,8 +37,9 @@ from radar.extract.carga import (
     descargar_contratos,
     descargar_dependiente,
     exigir_columnas,
+    miles,
 )
-from radar.extract.cliente import ClienteSocrata
+from radar.extract.cliente import ClienteSocrata, ErrorDeSocrata
 from radar.extract.esquema import comprobar_esquema
 from radar.extract.unidades import CRUCES, particiones_de_contratos
 
@@ -131,6 +139,78 @@ def extraer_foto(
                 manifiesto.escribir(nueva, manifiestos[clave])
         _publicar(nuevas, raw, fecha_extraccion, temporal / "anterior")
     return manifiestos
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m radar.extract",
+        description="Baja la foto de las cinco fuentes del alcance a Parquet crudo.",
+    )
+    parser.add_argument(
+        "--anio",
+        type=int,
+        help="una prueba: solo los contratos firmados ese año y lo que cuelga de ellos",
+    )
+    parser.add_argument(
+        "--raw",
+        type=Path,
+        default=rutas.desde_entorno("RADAR_RAW", RUTA_RAW),
+        help="carpeta de salida (por defecto, RADAR_RAW o data/raw/)",
+    )
+    parser.add_argument(
+        "--tam-lote", type=int, default=TAM_LOTE, help=f"IDs por consulta (por defecto {TAM_LOTE})"
+    )
+    args = parser.parse_args(argv)
+    # Solo el avance del radar: httpx registraría cada petición (con sus 300 IDs) en INFO.
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    logging.getLogger("radar").setLevel(logging.INFO)
+
+    alcance = cargar_alcance()
+    hoy = hoy_en_colombia()
+    if args.anio is not None and not alcance.anio_desde <= args.anio <= hoy.year:
+        rango = f"entre {alcance.anio_desde} y {hoy.year}"
+        print(f"Error: el año debe estar {rango}, y llegó {args.anio}.", file=sys.stderr)
+        return 2
+    if args.tam_lote < 1:
+        print(f"Error: --tam-lote debe ser 1 o más, y llegó {args.tam_lote}.", file=sys.stderr)
+        return 2
+    with ClienteSocrata.desde_entorno() as cliente:
+        if not cliente.con_token:
+            print(
+                "Aviso: sin SOCRATA_APP_TOKEN la API aplica una cuota menor. "
+                "Si aparece un error 429, agrega el token a .env y vuelve a correr.",
+                file=sys.stderr,
+            )
+        try:
+            manifiestos = extraer_foto(
+                cliente,
+                alcance,
+                args.raw,
+                fecha_extraccion=hoy,
+                anio=args.anio,
+                tam_lote=args.tam_lote,
+            )
+        except (ErrorDeSocrata, ErrorDeCarga) as error:
+            # Ninguno de los dos trae datos de las filas ni el token (ver radar.extract.carga).
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+    cual = "Foto completa" if args.anio is None else f"Prueba de {args.anio}"
+    print(f"\n{cual} del {hoy.isoformat()}, conciliada con la API:\n")
+    print(_tabla_resumen(manifiestos))
+    print(f"\nQuedó en {args.raw}, una carpeta por tabla, cada una con su {manifiesto.ARCHIVO}.")
+    return 0
+
+
+def _tabla_resumen(manifiestos: dict[str, dict]) -> str:
+    """Una línea por tabla, con lo que trajo y lo que costó."""
+    formato = "{:<15}{:>10}{:>10}{:>12}{:>13}{:>9}".format
+    lineas = [formato("tabla", "filas", "páginas", "consultas", "reintentos", "s")]
+    for clave, datos in manifiestos.items():
+        corrida = datos["corrida"]
+        costo = [miles(corrida[cual]) for cual in ("paginas", "peticiones", "reintentos")]
+        segundos = f"{corrida['segundos']:.1f}".replace(".", ",")
+        lineas.append(formato(clave, miles(datos["resultado"]["filas"]), *costo, segundos))
+    return "\n".join(lineas)
 
 
 def _exigir_que_no_haya_foto_completa(raw: Path, anio: int) -> None:

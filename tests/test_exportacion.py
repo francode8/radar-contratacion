@@ -12,6 +12,7 @@ from radar.export import parquet
 from radar.export.parquet import ErrorDeExportacion, ResumenExportacion, exportar
 
 DIA = date(2026, 12, 21)
+RUTAS = (parquet.RUTA_WAREHOUSE, parquet.RUTA_EXPORT)
 COLUMNAS = {
     "mes": "DATE",
     "departamento": "VARCHAR",
@@ -25,6 +26,15 @@ FILAS = [
     (date(2025, 6, 1), "Atlántico", "Mínima cuantía", 1, Decimal("0.00"), DIA),
     (date(2025, 3, 1), "Atlántico", "Contratación directa", 2, Decimal("16000000.50"), DIA),
 ]
+
+
+@pytest.fixture(autouse=True)
+def entorno(monkeypatch, tmp_path):
+    """Sin las variables de la terminal y lejos de ``data/``, aunque algo falle."""
+    monkeypatch.setattr(parquet, "RUTA_WAREHOUSE", tmp_path / "data" / "radar.duckdb")
+    monkeypatch.setattr(parquet, "RUTA_EXPORT", tmp_path / "data" / "export")
+    for variable in ("RADAR_WAREHOUSE", "RADAR_EXPORT"):
+        monkeypatch.delenv(variable, raising=False)
 
 
 def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") -> Path:
@@ -160,6 +170,36 @@ def test_main_exporta_y_resume(tmp_path, capsys):
     texto = capsys.readouterr().out
     assert "mart_contratos_mensual: 2 filas" in texto
     assert str(salida / "mart_contratos_mensual.parquet") in texto
+
+
+def test_main_lee_las_carpetas_del_entorno(monkeypatch, tmp_path):
+    carpeta = _carpeta(tmp_path)
+    monkeypatch.setenv("RADAR_WAREHOUSE", str(_base(carpeta)))
+    monkeypatch.setenv("RADAR_EXPORT", str(carpeta / "export"))
+    assert parquet.main([]) == 0
+    assert (carpeta / "export" / "mart_contratos_mensual.parquet").is_file()
+
+
+def test_las_opciones_mandan_sobre_el_entorno(monkeypatch, tmp_path):
+    carpeta = _carpeta(tmp_path)
+    monkeypatch.setenv("RADAR_WAREHOUSE", str(carpeta / "no-existe.duckdb"))
+    monkeypatch.setenv("RADAR_EXPORT", str(carpeta / "no se usa"))
+    salida = carpeta / "export"
+    assert parquet.main(["--base", str(_base(carpeta)), "--salida", str(salida)]) == 0
+    assert (salida / "mart_contratos_mensual.parquet").is_file()
+    assert not (carpeta / "no se usa").exists()
+
+
+@pytest.mark.parametrize("valor", [None, ""])
+def test_sin_variables_usa_las_carpetas_de_data(monkeypatch, tmp_path, valor):
+    if valor is not None:
+        for variable in ("RADAR_WAREHOUSE", "RADAR_EXPORT"):
+            monkeypatch.setenv(variable, valor)
+    datos = Path(__file__).resolve().parents[1] / "data"
+    assert (datos / "warehouse" / "radar.duckdb", datos / "export") == RUTAS
+    _base(tmp_path / "data")
+    assert parquet.main([]) == 0
+    assert (tmp_path / "data" / "export" / "mart_contratos_mensual.parquet").is_file()
 
 
 def test_main_con_un_mart_que_no_cumple_sale_con_1(tmp_path, capsys):

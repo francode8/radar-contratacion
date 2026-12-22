@@ -3,8 +3,8 @@ version: 2
 sources:
   - name: secop
     description: >-
-      SECOP II en datos.gov.co, tal como lo baja radar.extract.contratos: Parquet de solo
-      texto, una partición por fecha de extracción (data/raw/<tabla>/fecha_extraccion=AAAA-MM-DD/).
+      SECOP II en datos.gov.co, tal como lo baja radar.extract: Parquet de solo texto, una
+      partición por fecha de extracción (data/raw/<tabla>/fecha_extraccion=AAAA-MM-DD/).
     meta:
       # dbt-duckdb lee la tabla con esta expresión; {name} es el nombre de la tabla.
       # union_by_name tolera particiones viejas con otras columnas. No admite otras llaves

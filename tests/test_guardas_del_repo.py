@@ -172,6 +172,11 @@ def test_sin_archivos_de_datos(ruta: str, bloquea: bool) -> None:
         ("transform/logs/dbt.log", True),
         ("data/warehouse/radar.duckdb", True),
         ("data/export/mart_contratos_mensual.parquet", True),
+        ("data/prueba/raw/contratos/_manifiesto.json", True),
+        # Con --raw u otra salida, los temporales pueden quedar fuera de data/.
+        (".temporal-x/contratos.csv", True),
+        ("otra carpeta/.temporal-x/foto.duckdb", True),
+        ("algo.parquet.parcial", True),
         ("data/README.md", False),
         (".env.example", False),
         ("transform/profiles.yml", False),
