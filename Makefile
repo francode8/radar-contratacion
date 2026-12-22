@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil extract build calidad export pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil extract unspsc build calidad export pipeline clean
 
 # Si existe .env, uv lo carga (ahí va SOCRATA_APP_TOKEN); si no, se trabaja sin token.
 ENV_FILE := $(if $(wildcard .env),--env-file .env)
@@ -43,6 +43,9 @@ perfil: ## Corre sql/exploracion/ sobre la muestra (resultados en data/exploraci
 
 extract: ## Baja la foto de las cinco fuentes a data/raw/ (unos 40 minutos; con ANIO=2025, solo ese año)
 	$(CARPETAS) uv run --locked $(ENV_FILE) python -m radar.extract $(if $(ANIO),--anio $(ANIO))
+
+unspsc: ## Agrega al seed unspsc los nombres de las clases que falten (después de extract)
+	$(CARPETAS) uv run --locked $(ENV_FILE) python -m radar.semillas.unspsc
 
 build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
 	@mkdir -p $(DATOS)/warehouse

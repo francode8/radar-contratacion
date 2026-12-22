@@ -62,7 +62,14 @@ models:
           Código UNSPSC de lo que se contrata, de ocho dígitos, sin el prefijo «V1.». Nulo si la fuente
           dice UNSPECIFIED.
       - name: clase_unspsc
-        description: Clase UNSPSC, los seis primeros dígitos del código.
+        description: >-
+          Clase UNSPSC, los seis primeros dígitos del código. Su nombre está en el seed unspsc; si
+          aparece una clase nueva, `make unspsc` lo agrega.
+        data_tests:
+          - relationships:
+              name: contratos_clase_con_nombre
+              arguments: {to: ref('unspsc'), field: clase}
+              config: {severity: warn}
       - name: tipo_documento_proveedor
         description: Tipo de documento del proveedor; nulo si la fuente dice «No Definido».
         data_tests:

@@ -363,6 +363,7 @@ def test_lo_que_avisa_no_detiene(build_sintetico):
         "contratos_modalidad_conocida",
         "contratos_estado_conocido",
         "contratos_tipo_de_documento_conocido",
+        "contratos_clase_con_nombre",
         "contratos_proveedor_registrado",
         "contratos_con_proceso",
         "contratos_valor_positivo",

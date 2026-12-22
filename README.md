@@ -102,3 +102,4 @@ La estructura completa a la que se llega está en el [diseño técnico](docs/dis
 
 - **Código:** [MIT](LICENSE).
 - **Datos:** SECOP II, publicado por la Agencia Nacional de Contratación Pública – Colombia Compra Eficiente en [datos.gov.co](https://www.datos.gov.co/d/jbjy-vk9h), bajo licencia CC BY-SA 4.0. Los datos derivados que publique este proyecto conservan esa licencia y esa atribución.
+- **Nombres UNSPSC:** [transform/seeds/unspsc.csv](transform/seeds/unspsc.csv) sale de [SECOP I](https://www.datos.gov.co/d/f789-7hwg), publicado por la misma agencia, y también es CC BY-SA 4.0.

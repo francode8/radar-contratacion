@@ -183,3 +183,38 @@ seeds:
         description: >-
           Si la regla afecta a un porcentaje mayor, el build se detiene. Vacío si la fuente viene así
           casi siempre y no hay tope que diga algo.
+
+  - name: unspsc
+    description: >-
+      Nombre de cada clase UNSPSC que usan los contratos, con su familia y su grupo. El segmento son
+      los dos primeros dígitos de la clase. Lo genera `make unspsc` y no se edita a mano. Fuente:
+      SECOP I - Procesos de Compra Pública (f789-7hwg), Agencia Nacional de Contratación Pública –
+      Colombia Compra Eficiente, vía datos.gov.co. Este archivo conserva la licencia de la fuente,
+      CC BY-SA 4.0.
+    config:
+      column_types:
+        clase: varchar
+        nombre_clase: varchar
+        familia: varchar
+        nombre_familia: varchar
+        grupo: varchar
+        nombre_grupo: varchar
+    columns:
+      - name: clase
+        description: Los seis primeros dígitos del código UNSPSC.
+        data_tests: [unique, not_null]
+      - name: nombre_clase
+        description: Nombre de la clase, como lo escribe SECOP I.
+        data_tests: [not_null]
+      - name: familia
+        description: Los cuatro primeros dígitos.
+        data_tests: [not_null]
+      - name: nombre_familia
+        description: Nombre de la familia.
+        data_tests: [not_null]
+      - name: grupo
+        description: Letra del grupo.
+        data_tests: [not_null]
+      - name: nombre_grupo
+        description: Nombre del grupo, como «Servicios».
+        data_tests: [not_null]

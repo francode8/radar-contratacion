@@ -37,6 +37,21 @@ TIPOS = {
     },
     "mapa_modalidades": {"modalidad": "VARCHAR", "grupo_modalidad": "VARCHAR"},
     "mapa_fases": {"fase_fuente": "VARCHAR", "fase": "VARCHAR"},
+    "reglas_calidad": {
+        "regla": "VARCHAR",
+        "tabla": "VARCHAR",
+        "problema": "VARCHAR",
+        "tratamiento": "VARCHAR",
+        "tope_porcentaje": "DECIMAL(5,2)",
+    },
+    "unspsc": {
+        "clase": "VARCHAR",
+        "nombre_clase": "VARCHAR",
+        "familia": "VARCHAR",
+        "nombre_familia": "VARCHAR",
+        "grupo": "VARCHAR",
+        "nombre_grupo": "VARCHAR",
+    },
 }
 
 
@@ -228,3 +243,18 @@ def test_mapa_de_fases_no_junta_fases_distintas():
     }
     assert "Clarification submission" not in destinos
     assert "Pré-Calificación de competidores" not in destinos
+
+
+def test_unspsc_cumple_la_jerarquia_del_codigo():
+    """El código ya dice la familia y el segmento: los nombres no lo pueden contradecir."""
+    filas = _leer("unspsc")
+    clases = [fila["clase"] for fila in filas]
+    assert clases == sorted(set(clases))
+    assert all(len(clase) == 6 and clase.isdecimal() for clase in clases)
+    assert all(fila["familia"] == fila["clase"][:4] for fila in filas)
+    assert all(all(fila.values()) for fila in filas)
+    # Una familia tiene un solo nombre, y todo un segmento (los dos primeros dígitos), un grupo.
+    familias = {(fila["familia"], fila["nombre_familia"]) for fila in filas}
+    assert len(familias) == len({familia for familia, _ in familias})
+    grupos = {(fila["clase"][:2], fila["grupo"], fila["nombre_grupo"]) for fila in filas}
+    assert len(grupos) == len({segmento for segmento, *_ in grupos})

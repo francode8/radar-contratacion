@@ -201,9 +201,14 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
             modalidad_de_contratacion="Una modalidad nueva",
         ),
         contrato(20, **SIN_FIRMA, estado_contrato="Modificado"),
-        # Una fecha imposible, y dos valores que las listas no conocen.
+        # Una fecha imposible, y tres valores que las listas no conocen.
         contrato(21, fecha_de_fin_del_contrato="2060-01-01T00:00:00.000"),
-        contrato(22, estado_contrato="Un estado nuevo", tipodocproveedor="Un documento nuevo"),
+        contrato(
+            22,
+            estado_contrato="Un estado nuevo",
+            tipodocproveedor="Un documento nuevo",
+            codigo_de_categoria_principal="V1.99999900",
+        ),
         # Relleno en dos columnas que casi siempre vienen.
         contrato(23, codigo_de_categoria_principal="UNSPECIFIED", ciudad="No Definido"),
     ],
