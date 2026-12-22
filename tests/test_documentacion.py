@@ -67,6 +67,17 @@ def test_una_ruta_local_o_la_sal_detienen_la_publicacion(tmp_path, secreto, se_l
     assert destino.read_text(encoding="utf-8") == "la anterior"
 
 
+@pytest.mark.parametrize("solo_ascii", [True, False])
+def test_la_sal_se_reconoce_como_la_escribe_json(tmp_path, solo_ascii):
+    """La página es JSON por dentro: las comillas y las tildes pueden salir escritas distinto."""
+    sal = 'una frase «inventada», con "comillas" y con tildes: ñandú'
+    pagina, destino = tmp_path / "static_index.html", tmp_path / "docs" / "index.html"
+    pagina.write_text(json.dumps({"sql": sal}, ensure_ascii=solo_ascii), encoding="utf-8")
+    with pytest.raises(ErrorDeDocumentacion, match="la sal"):
+        publicar(pagina, destino, {"SAL_SEUDONIMOS": sal})
+    assert not destino.exists()
+
+
 def test_sin_sal_no_se_puede_revisar_la_pagina(tmp_path):
     pagina = tmp_path / "static_index.html"
     pagina.write_text("<html></html>", encoding="utf-8")

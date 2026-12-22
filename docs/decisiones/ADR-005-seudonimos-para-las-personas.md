@@ -55,7 +55,7 @@ Lo muestran 4.087 proveedores, con el 10 % de los contratos y el 48 % del valor.
 - sin ella, dbt no construye nada;
 - vive en tres lugares: el gestor de contraseñas de quien mantiene el proyecto, su `.env` y, desde la F6, un *secret* de GitHub Actions. Las pruebas y el CI usan una inventada.
 
-**Una última revisión antes de publicar.** `make export` mira cada celda de texto de los Parquet. Si una es igual al nombre o al documento de alguien protegido, no exporta nada.
+**Una última revisión antes de publicar.** `make export` mira cada celda de texto de los Parquet. Si una es igual al nombre o al documento de alguien protegido, aunque cambien los signos o las tildes, no exporta nada.
 
 ## Consecuencias
 

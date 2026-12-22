@@ -426,7 +426,7 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 | I04 | Competencia | Promedio de oferentes y % de procesos con un solo oferente | entidad × año × modalidad | Solo modalidades competitivas |
 | I05 | Concentración top-k | Participación del mayor proveedor y de los 5 mayores en el valor | entidad × año | Con pocos contratos la concentración es alta por construcción: exigir un mínimo de contratos |
 | I06 | HHI | Σ (participación de cada proveedor, en %)², de 0 a 10.000 | entidad × año | Calcular con y sin prestación de servicios. Guía de lectura, no norma: < 1.500 baja, 1.500–2.500 moderada, > 2.500 alta |
-| I07 | Adiciones en valor | % de contratos con adición; Σ adiciones ÷ Σ valor inicial | entidad × año | El valor inicial es una estimación y falta en el 17% de los contratos (§7): decir siempre sobre cuántos se calcula |
+| I07 | Adiciones en valor | % de contratos con adición; Σ adiciones ÷ Σ valor inicial | entidad × año | El valor inicial es una estimación y falta en el 13% de los contratos (§7): decir siempre sobre cuántos se calcula |
 | I08 | Extensiones de plazo | % de contratos con días adicionados; días adicionados ÷ plazo inicial | entidad × año | Usar los días de `fct_contratos`, no los de la fuente (§7): el plazo creció en 34.681 contratos (18%), y la fuente solo lo dice en 26.348 |
 | I09 | Ventana de ofertas | Días entre publicación y cierre de recepción de ofertas | proceso | Comparar solo dentro de la misma modalidad |
 | I10 | Estacionalidad | % del valor firmado en diciembre y en el mes previo a la Ley de Garantías | entidad × año | Contratar al cierre de la vigencia es frecuente por ejecución presupuestal |

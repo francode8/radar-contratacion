@@ -212,7 +212,8 @@ EXPORTABLES: tuple[Exportable, ...] = (
 
 
 # Dónde hay textos que son públicos sin importar quién contrata. Si un proveedor protegido se llama
-# igual, no es una fuga: en la fuente hay personas con el nombre «Persona natural».
+# igual, no es una fuga: en la fuente hay personas con el nombre «Persona natural». dim_entidad trae
+# además «Sin información», lo que dicen las dimensiones donde falta un dato.
 PUBLICOS: dict[str, tuple[str, ...]] = {
     "dim_entidad": ("nombre_entidad", "nit_entidad", "ciudad", "departamento"),
     "mapa_tipos_empresa": ("tipo_empresa", "tipo_proveedor"),
@@ -327,9 +328,8 @@ def _valores(origen: str, columnas: Sequence[str]) -> str:
 def _cargar_protegidos(con: duckdb.DuckDBPyConnection) -> None:
     """Deja en una tabla temporal los nombres y documentos que no pueden salir.
 
-    No cuentan los textos de ``PUBLICOS`` ni «Sin información», que es lo que dicen las dimensiones
-    donde falta un dato. El nombre de una empresa que sí se muestra cuenta: si alguien protegido
-    también lo lleva, el modelo tenía que protegerlo.
+    No cuentan los textos de ``PUBLICOS``. El nombre de una empresa que sí se muestra cuenta: si
+    alguien protegido también lo lleva, el modelo tenía que protegerlo.
     """
     proveedores = "main.int_contratos__proveedor"
     publicos = [(f"main.{tabla}", columnas) for tabla, columnas in PUBLICOS.items()]
@@ -337,10 +337,7 @@ def _cargar_protegidos(con: duckdb.DuckDBPyConnection) -> None:
         con.execute(f"""
             CREATE TEMP TABLE protegidos AS
             ({_valores(f"{proveedores} WHERE protegido", ("nombre", "documento"))})
-            EXCEPT (
-                {" UNION ".join(_valores(*publico) for publico in publicos)}
-                UNION SELECT {_normalizado("'Sin información'")}
-            )
+            EXCEPT ({" UNION ".join(_valores(*publico) for publico in publicos)})
         """)
     except duckdb.CatalogException:
         raise ErrorDeExportacion(
