@@ -4,7 +4,8 @@ models:
   - name: mart_contratos_mensual
     description: >-
       Grano: una fila por mes de firma × departamento × modalidad, tal como la escribe la
-      fuente. Cifras agregadas y sin depurar: los valores cero o atípicos se tratan en la F4.
+      fuente. Solo cuenta contratos con fecha de firma. Cifras agregadas y sin depurar: los
+      valores cero o atípicos se tratan en la F4.
     columns:
       - name: mes
         description: Primer día del mes de la firma.

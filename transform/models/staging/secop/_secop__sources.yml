@@ -16,5 +16,6 @@ sources:
     tables:
       - name: contratos
         description: >-
-          Contratos electrónicos (jbjy-vk9h) firmados en el año pedido, en los departamentos del
-          alcance, con la lista blanca de config/alcance.yml.
+          Contratos electrónicos (jbjy-vk9h) de los departamentos del alcance, con la lista
+          blanca de config/alcance.yml. La foto completa trae todos los años y los contratos sin
+          fecha de firma; una prueba con ANIO, solo los firmados ese año.

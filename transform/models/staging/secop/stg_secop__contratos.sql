@@ -1,6 +1,8 @@
 -- Contratos de la extracción más reciente, con sus tipos (la fuente es de solo texto).
 -- try_cast deja nulo lo que no convierte, y nullif deja nulo lo vacío: las pruebas not_null
--- del .yml detienen el build en cualquiera de los dos casos.
+-- del .yml detienen el build en cualquiera de los dos casos. La excepción es fecha_de_firma:
+-- la fuente trae contratos sin ella y se conservan; solo detiene el build si viene escrita y no
+-- convierte (tests/stg_secop__contratos_fecha_de_firma_convierte.sql).
 with fuente as (
     select * from {{ source('secop', 'contratos') }}
 ),

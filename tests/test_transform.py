@@ -23,9 +23,9 @@ def _carpetas(tmp_path: Path) -> tuple[Path, Path]:
     return base / "raw", base / "warehouse" / "radar.duckdb"
 
 
-def _extraer(alcance, crear_api, raw: Path, **opciones) -> None:
+def _extraer(alcance, crear_api, raw: Path, anio: int | None = 2025, **opciones) -> None:
     cliente, _ = crear_api(**opciones)
-    extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA, anio=2025)
+    extraer_foto(cliente, alcance, raw, fecha_extraccion=DIA, anio=anio)
 
 
 def _escribir_raw(raw: Path, dia: str, filas: list[dict[str, str]], columnas: list[str]) -> None:
@@ -119,6 +119,45 @@ def test_el_mart_usa_solo_la_ultima_extraccion(alcance, crear_api, correr_dbt, t
     assert sum(fila[3] for fila in mart) == 3
     assert {fila[0] for fila in mart} == {date(2025, 3, 1), date(2025, 6, 1), date(2025, 12, 1)}
     assert {fila[5] for fila in mart} == {DIA}
+
+
+def test_un_contrato_sin_firma_queda_en_staging_y_no_en_el_mart(
+    alcance, crear_api, correr_dbt, filas_sinteticas, tmp_path
+):
+    """La foto completa trae contratos sin fecha de firma, y el mart agrupa por mes de firma."""
+    sin_firma = {
+        "id_contrato": "CO1.PCCNTR.1000004",
+        "departamento": "Atlántico",
+        "modalidad_de_contratacion": "Contratación directa",
+        "valor_del_contrato": "1000000",
+    }
+    contratos = [*filas_sinteticas["contratos"], sin_firma]
+    raw, warehouse = _carpetas(tmp_path)
+    _extraer(alcance, crear_api, raw, anio=None, filas={"contratos": contratos})
+    resultado = correr_dbt(raw, warehouse)
+    assert resultado.success, _fallidas(resultado)
+    with duckdb.connect(str(warehouse), read_only=True) as con:
+        en_staging = con.execute(
+            "SELECT count(*), count(fecha_de_firma) FROM main.stg_secop__contratos"
+        ).fetchone()
+    assert en_staging == (4, 3)
+    mart = _mart(warehouse)
+    assert sum(fila[3] for fila in mart) == 3
+    assert sum(fila[4] for fila in mart) == Decimal("865000000.00")
+    assert None not in {fila[0] for fila in mart}
+
+
+def test_una_fecha_de_firma_que_no_convierte_detiene_el_build(
+    alcance, correr_dbt, filas_sinteticas, tmp_path
+):
+    """Sin fecha es un caso conocido; una fecha que no se entiende, no: saldría del mart."""
+    contratos = filas_sinteticas["contratos"]
+    contratos[2]["fecha_de_firma"] = "marzo 4"
+    raw, warehouse = _carpetas(tmp_path)
+    _escribir_raw(raw, "2026-12-21", contratos, list(alcance.datasets["contratos"].columnas))
+    resultado = correr_dbt(raw, warehouse)
+    assert not resultado.success
+    assert _fallidas(resultado) == {"stg_secop__contratos_fecha_de_firma_convierte"}
 
 
 def test_un_contrato_repetido_detiene_el_build(alcance, correr_dbt, filas_sinteticas, tmp_path):
