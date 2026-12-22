@@ -38,7 +38,7 @@ from radar.extract.unidades import (
 log = logging.getLogger(__name__)
 
 TAM_LOTE = 300  # IDs por consulta in(...); con 1.000 la API responde 414 (ADR-003)
-_AVANCE_CADA = 50  # partes
+_AVANCE_CADA = 30.0  # segundos
 
 
 class ErrorDeCarga(RuntimeError):
@@ -145,7 +145,7 @@ def _descargar(
     todos: str | None = None,
 ) -> ResumenTabla:
     """Llena ``<clave>_raw`` y concilia cada unidad; con ``todos``, también la suma."""
-    inicio = time.perf_counter()
+    inicio = ultimo_aviso = time.perf_counter()
     peticiones, reintentos = cliente.peticiones, cliente.reintentos
     cliente.nueva_descarga(dataset.id)
     _crear_tabla(con, dataset)
@@ -163,7 +163,9 @@ def _descargar(
             )
         paginas += leidas
         por_unidad.append(recibidas)
-        if numero % _AVANCE_CADA == 0 and numero < len(unidades):
+        ahora = time.perf_counter()
+        if ahora - ultimo_aviso >= _AVANCE_CADA and numero < len(unidades):
+            ultimo_aviso = ahora
             avance = f"{miles(numero)} de {miles(len(unidades))} {partes}"
             filas = _cuantas(sum(por_unidad), "fila", "filas")
             log.info("%s: %s, %s, %s", dataset.clave, avance, filas, _duracion(inicio))

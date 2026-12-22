@@ -6,6 +6,7 @@ import re
 import duckdb
 import pytest
 
+from radar.extract import carga
 from radar.extract.carga import ErrorDeCarga, descargar_contratos, descargar_dependiente
 
 CONTRATOS, ADICIONES = "jbjy-vk9h", "cb9c-h8sn"
@@ -52,6 +53,14 @@ def test_fila_de_otro_anio_falla(crear_api, bajar_contratos):
     cliente, api = crear_api()
     api.alterar_csv[CONTRATOS] = lambda texto: texto.replace("2025-03-04T", "2024-03-04T")
     with pytest.raises(ErrorDeCarga, match="contratos, Atlántico 2025"):
+        bajar_contratos(cliente)
+
+
+@pytest.mark.parametrize("cuenta", [2, 4])
+def test_filas_de_menos_o_de_mas_fallan(crear_api, bajar_contratos, cuenta):
+    cliente, _ = crear_api(conteos={CONTRATOS: cuenta})
+    mensaje = f"contratos, Atlántico 2025: la API cuenta {cuenta} filas, pero se descargaron 3"
+    with pytest.raises(ErrorDeCarga, match=mensaje):
         bajar_contratos(cliente)
 
 
@@ -108,18 +117,36 @@ def test_cada_descarga_fija_la_version_de_la_fuente(crear_api, bajar_contratos, 
 
 
 def test_el_avance_dice_paginas_filas_y_segundos(
-    alcance, crear_api, filas_sinteticas, bajar_contratos, con, tmp_path, caplog
+    alcance, crear_api, bajar_contratos, con, tmp_path, caplog
 ):
-    base = filas_sinteticas["contratos"][0]
-    filas_sinteticas["contratos"] = [
-        {**base, "id_contrato": f"CO1.PCCNTR.50000{i:03d}"} for i in range(120)
-    ]
     cliente, _ = crear_api()
     caplog.set_level(logging.INFO, logger="radar")
     bajar_contratos(cliente)
     descargar_dependiente(con, cliente, alcance, "adiciones", tmp_path, tam_lote=1)
     avance = [registro.getMessage() for registro in caplog.records]
-    assert any(re.search(r"^contratos: 120 filas en 1 páginas?, .*\d s$", m) for m in avance)
-    assert any(re.search(r"^adiciones: 0 filas en 120 páginas, .*\d s$", m) for m in avance)
-    assert [m for m in avance if "50 de 120 lotes" in m or "100 de 120 lotes" in m] != []
-    assert "CO1." not in caplog.text
+    assert [re.sub(r"\d+,\d s$", "N s", mensaje) for mensaje in avance] == [
+        "contratos: 1 partición",
+        "contratos: 3 filas en 1 página, 2 peticiones, N s",
+        "adiciones: 3 lotes de hasta 1 IDs",
+        "adiciones: 2 filas en 3 páginas, 6 peticiones, N s",
+    ]
+
+
+def test_una_tabla_lenta_avisa_cada_medio_minuto(crear_api, bajar_contratos, monkeypatch, caplog):
+    """Las particiones de contratos son pocas y grandes: en silencio, parecería colgada."""
+    reloj = [0.0]
+
+    def _tardar(texto: str) -> str:
+        reloj[0] += 20
+        return texto
+
+    monkeypatch.setattr(carga.time, "perf_counter", lambda: reloj[0])
+    cliente, api = crear_api()
+    api.alterar_csv[CONTRATOS] = _tardar
+    caplog.set_level(logging.INFO, logger="radar")
+    bajar_contratos(cliente, desde=2016, hasta=2026, completa=True)
+    avance = [registro.getMessage() for registro in caplog.records][1:-1]
+    assert [mensaje.split(" particiones")[0] for mensaje in avance] == [
+        f"contratos: {numero} de 12" for numero in (2, 4, 6, 8, 10)
+    ]
+    assert avance[-1] == "contratos: 10 de 12 particiones, 3 filas, 200,0 s"

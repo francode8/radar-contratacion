@@ -162,6 +162,28 @@ def test_si_publicar_falla_vuelve_lo_de_antes(
     assert not list(raw.glob(".temporal-*"))
 
 
+@pytest.mark.parametrize("movimiento", [1, 2, 5, 10])
+def test_si_se_corta_mientras_publica_vuelve_lo_de_antes(
+    alcance, crear_api, filas_sinteticas, raw, con_foto_de_ayer, monkeypatch, movimiento
+):
+    """Ctrl+C puede caer justo después de mover una carpeta, antes de tomar nota de ello."""
+    mover, hechos = Path.rename, []
+
+    def _rename(self, destino):
+        movida = mover(self, destino)
+        hechos.append(destino)
+        if len(hechos) == movimiento:
+            raise KeyboardInterrupt
+        return movida
+
+    monkeypatch.setattr(Path, "rename", _rename)
+    otras = {"contratos": filas_sinteticas["contratos"][:2]}
+    with pytest.raises(KeyboardInterrupt):
+        extraer_foto(crear_api(filas=otras)[0], alcance, raw, fecha_extraccion=DIA)
+    assert _archivos(raw) == con_foto_de_ayer
+    assert not list(raw.glob(".temporal-*"))
+
+
 @pytest.mark.parametrize("dias", [0, 2])
 def test_un_anio_no_entra_donde_hay_una_foto_completa(alcance, crear_api, raw, dias):
     """dbt lee la fecha más reciente: el mart quedaría con un solo año, sin aviso."""
@@ -192,6 +214,18 @@ def test_un_anio_solo_trae_los_contratos_de_ese_anio(alcance, crear_api, filas_s
     manifiestos = extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA, anio=2025)
     assert manifiestos["contratos"]["resultado"]["filas"] == 1
     assert manifiestos["contratos"]["alcance"]["anios"] == [2025, 2025]
+
+
+def test_tam_lote_decide_en_cuantas_partes_se_pide(alcance, crear_api, raw):
+    manifiestos = extraer_foto(crear_api()[0], alcance, raw, fecha_extraccion=DIA, tam_lote=1)
+    del manifiestos["contratos"]
+    assert {clave: r["unidades"] for clave, r in _resultados(manifiestos).items()} == {
+        "procesos": 2,
+        "adiciones": 3,
+        "modificaciones": 3,
+        "proveedores": 2,
+    }
+    assert {m["alcance"]["tam_lote"] for m in manifiestos.values()} == {1}
 
 
 def test_sin_contratos_falla_y_no_escribe(alcance, crear_api, raw):

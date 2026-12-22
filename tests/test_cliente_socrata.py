@@ -92,6 +92,14 @@ def _con_versiones(*versiones: str | None):
     return responder
 
 
+def test_toda_peticion_tiene_tiempo_limite():
+    """Sin límite, una conexión colgada detendría la descarga para siempre."""
+    cliente, registro = _cliente(_ok)
+    cliente.csv("jbjy-vk9h", {"$select": "a"})
+    limite = {"connect": 15.0, "read": 120.0, "write": 120.0, "pool": 120.0}
+    assert registro.peticiones[0].extensions["timeout"] == limite
+
+
 def test_token_va_en_el_encabezado_y_no_en_la_url():
     cliente, registro = _cliente(_ok, token=TOKEN)
     cliente.csv("jbjy-vk9h", {"$select": "a"})

@@ -194,6 +194,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Ninguno de los dos trae datos de las filas ni el token (ver radar.extract.carga).
             print(f"Error: {error}", file=sys.stderr)
             return 1
+        except (OSError, duckdb.IOException) as error:
+            # Disco lleno o carpeta sin permiso. Son del sistema de archivos: no traen datos.
+            print(f"Error: no se pudo escribir en {args.raw}: {error}", file=sys.stderr)
+            return 1
     cual = "Foto completa" if args.anio is None else f"Prueba de {args.anio}"
     print(f"\n{cual} del {hoy.isoformat()}, conciliada con la API:\n")
     print(_tabla_resumen(manifiestos))
@@ -281,7 +285,7 @@ def _publicar(nuevas: dict[str, Path], raw: Path, fecha: date, anteriores: Path)
     Parquet viejo que quedara al lado del nuevo se sumaría a él en dbt.
     """
     anteriores.mkdir()
-    movidas: list[tuple[Path, Path]] = []  # (de dónde salió, dónde quedó)
+    movimientos: list[tuple[Path, Path]] = []  # (de dónde sale, a dónde va)
     try:
         for clave, nueva in nuevas.items():
             destino = particion(raw, clave, fecha)
@@ -290,11 +294,13 @@ def _publicar(nuevas: dict[str, Path], raw: Path, fecha: date, anteriores: Path)
             if destino.exists():
                 pasos.insert(0, (destino, anteriores / clave))
             for origen, final in pasos:
+                # Se anota antes de mover: un Ctrl+C puede caer entre las dos líneas.
+                movimientos.append((origen, final))
                 origen.rename(final)
-                movidas.append((origen, final))
     except BaseException:
-        for origen, final in reversed(movidas):
-            final.rename(origen)
+        for origen, final in reversed(movimientos):
+            if not origen.exists():  # si sigue en su sitio, no alcanzó a moverse
+                final.rename(origen)
         raise
 
 

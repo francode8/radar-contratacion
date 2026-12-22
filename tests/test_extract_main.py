@@ -1,5 +1,6 @@
 """El comando ``python -m radar.extract``: opciones, avisos, resumen y errores."""
 
+import errno
 import logging
 import re
 import subprocess
@@ -85,6 +86,20 @@ def test_un_error_de_carga_sale_con_1_y_sin_traza(usar_api, tmp_path, capsys):
     assert "Traceback" not in error
 
 
+def test_un_disco_lleno_sale_con_1_y_sin_traza(usar_api, monkeypatch, tmp_path, capsys):
+    def _sin_espacio(self, *_, **__):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    usar_api()
+    monkeypatch.setattr(Path, "write_text", _sin_espacio)
+    raw = tmp_path / "raw"
+    assert foto.main(["--raw", str(raw)]) == 1
+    error = capsys.readouterr().err
+    assert f"Error: no se pudo escribir en {raw}: [Errno 28] No space left on device" in error
+    assert "Traceback" not in error
+    assert list(raw.iterdir()) == []
+
+
 def test_radar_raw_decide_la_carpeta_y_raw_manda_sobre_ella(
     usar_api, monkeypatch, tmp_path, capsys
 ):
@@ -125,6 +140,18 @@ def test_resume_lo_que_trajo_y_lo_que_costo_cada_tabla(alcance, usar_api, tmp_pa
         ["proveedores", "2", "1", "2", "0"],
     ]
     assert all(re.fullmatch(r"\d+,\d", linea[5]) for linea in tabla[1:6])
+
+
+def test_tam_lote_llega_a_la_descarga(usar_api, tmp_path, capsys):
+    usar_api()
+    assert foto.main(["--tam-lote", "1", "--raw", str(tmp_path / "raw")]) == 0
+    assert re.search(r"adiciones +2 +3 +6 +0 ", capsys.readouterr().out)
+
+
+def test_el_anio_en_curso_es_valido(usar_api, filas_sinteticas, tmp_path):
+    filas_sinteticas["contratos"][0]["fecha_de_firma"] = "2026-03-04T10:15:00.000"
+    usar_api()
+    assert foto.main(["--anio", str(DIA.year), "--raw", str(tmp_path / "raw")]) == 0
 
 
 def test_un_anio_lo_dice_en_el_resumen(usar_api, tmp_path, capsys):
