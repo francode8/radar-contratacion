@@ -491,7 +491,7 @@ RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contrato
 
 - Relaciones uno a muchos con filtro en una sola dirección. `dim_fecha` marcada como tabla de fechas.
 - Claves ocultas, medidas en una tabla de medidas con carpetas y descripciones.
-- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`. Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Desde GitHub hay que cargar antes el archivo en memoria con `Binary.Buffer`; sin eso aparece el error «Parquet.Document cannot be used with streamed binary values». La F2 lo prueba con `mart_contratos_mensual.parquet` ([`powerbi/README.md`](../powerbi/README.md)):
+- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`. Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Desde GitHub hay que cargar antes el archivo en memoria con `Binary.Buffer`; sin eso aparece el error «Parquet.Document cannot be used with streamed binary values». La F2 lo probó con `mart_contratos_mensual.parquet` ([`powerbi/README.md`](../powerbi/README.md)). Este ejemplo usa `fct_contratos.parquet`, que llega en la F5:
 
 ```m
 let
