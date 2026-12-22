@@ -1,0 +1,42 @@
+version: 2
+
+# La estrella: cinco dimensiones y dos tablas de hechos. Se publica completa (`make export`).
+# Cada dimensión trae la fila -1, «Sin información»: un contrato nunca se pierde al unirlas.
+models:
+  - name: dim_proveedor
+    description: >-
+      Grano: una fila por proveedor, que es un documento o, si no trae uno válido, un código de SECOP
+      II. El nombre solo aparece si es una empresa sin ninguna duda; los demás llevan una etiqueta
+      (ADR-005). Un seudónimo no es anónimo: con el contrato, el nombre se puede ver en SECOP II.
+    columns:
+      - name: proveedor_key
+        description: >-
+          Los primeros 32 caracteres de un hash de la sal y el documento. Es la misma en cada foto
+          mientras no cambie la sal. Vale -1 si el contrato no dice quién es su proveedor.
+        data_tests: [unique, not_null]
+      - name: proveedor_nombre_publico
+        description: >-
+          Nombre de la empresa en su contrato firmado más reciente. Si está protegido, su tipo y los
+          diez primeros caracteres de su clave, como «Persona natural · 3F9A1C2B7D».
+        data_tests:
+          - not_null
+          - unique:
+              name: dim_proveedor_etiqueta_unica
+              config: {where: protegido}
+      - name: tipo_proveedor
+        description: >-
+          «Persona jurídica» si muestra su nombre. En los protegidos, «Persona natural» o «Consorcio o
+          unión temporal» si las señales coinciden, y «Sin clasificar» si faltan o se contradicen.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Persona jurídica
+                  - Persona natural
+                  - Consorcio o unión temporal
+                  - Sin clasificar
+                  - Sin información
+      - name: protegido
+        description: Verdadero si su nombre no se muestra.
+        data_tests: [not_null]

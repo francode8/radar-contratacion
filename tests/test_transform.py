@@ -429,6 +429,7 @@ def test_lo_que_avisa_no_detiene(build_sintetico):
         "procesos_fase_conocida",
         "adiciones_tipo_conocido",
         "modificaciones_estado_conocido",
+        "proveedores_tipo_conocido",
     }
 
 

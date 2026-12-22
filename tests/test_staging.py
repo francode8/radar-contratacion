@@ -201,6 +201,13 @@ DOCUMENTOS = {
     ("Cédula de Ciudadanía", "A1234567"): None,
     ("NIT", "A90000001"): None,
     ("NIT", "ABC 123456-1-123456 D.V. 12"): None,
+    # Un relleno juntaría a proveedores distintos: un solo dígito repetido, o menos de cinco.
+    ("NIT", "999999999"): None,
+    ("NIT", "999.999.999-4"): None,
+    ("Cédula de Ciudadanía", "11111"): None,
+    ("Cédula de Ciudadanía", "1234"): None,
+    ("Cédula de Ciudadanía", "12345"): "12345",
+    ("Cédula de Ciudadanía", "1111111112"): "1111111112",
 }
 
 
@@ -252,7 +259,7 @@ FILAS_DISTINTAS = {
             fecha_inicio_liquidacion="2025-10-01",
             fecha_fin_liquidacion="2025-11-01",
             tipodocproveedor="NIT",
-            documento_proveedor="000000000",
+            documento_proveedor="900000007",
             proveedor_adjudicado="Proveedor Ficticio S.A.S.",
             valor_pagado="3000000",
             valor_pendiente_de_pago="2000000",
@@ -517,8 +524,8 @@ def test_un_documento_que_no_lo_es_queda_nulo(formatos):
     """La fuente trae nombres y correos en ese campo: no deben pasar a las capas siguientes."""
     documentos = _documentos(formatos)
     assert documentos == DOCUMENTOS
-    assert sum(documento is None for documento in documentos.values()) == 18
-    assert formatos("SELECT count(*) FROM main.int_contratos__calidad WHERE q06") == [(18,)]
+    assert sum(documento is None for documento in documentos.values()) == 22
+    assert formatos("SELECT count(*) FROM main.int_contratos__calidad WHERE q06") == [(22,)]
 
 
 def test_el_estado_empieza_con_mayuscula(formatos):

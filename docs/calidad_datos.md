@@ -29,7 +29,7 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 | Q03 | contratos | Sin fecha de firma en un estado que debería tenerla | Se marca | 0 | 193.681 | 0,00 | 1 % |
 | Q04 | contratos | Sin departamento o sin modalidad | Se marca | 23 | 193.681 | 0,01 | 1 % |
 | Q05 | contratos | Valor extremo: $100 mil millones o más, o sobre el percentil 99,9 | Se marca | 191 | 193.681 | 0,10 | 1 % |
-| Q06 | contratos | Proveedor sin un documento válido | Se marca | 238 | 193.681 | 0,12 | 1 % |
+| Q06 | contratos | Proveedor sin un documento válido | Se marca | 247 | 193.681 | 0,13 | 1 % |
 
 **Tratamientos.**
 
@@ -59,7 +59,7 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **Q03 · Sin firma en un estado que debería tenerla.** Mira los estados a los que solo se llega firmado: En ejecución, Modificado, Cerrado, Terminado, Cedido y Suspendido. Hoy da cero.
 - **Q04 · Sin departamento o sin modalidad.** Hoy a los 23 les falta la modalidad. En el mart salen como «No Definido».
 - **Q05 · Valor extremo.** Vale $100 mil millones o más (31 contratos), o más que el 99,9 % de los contratos: hoy, más de $20.000 millones. Puede ser correcto, como una obra grande. Se marca porque un solo contrato así mueve cualquier promedio.
-- **Q06 · Proveedor sin un documento válido.** El tipo o el número dicen «No Definido» (222 contratos), o el campo trae un nombre, un correo, una fecha o un código que no se puede leer (16). El documento queda nulo, para que ese texto no pase a las capas siguientes. Un número con signos de más, como «10,000,001», sí se lee. Las letras solo valen si el tipo no es cédula de ciudadanía ni NIT, como en un pasaporte.
+- **Q06 · Proveedor sin un documento válido.** El tipo o el número dicen «No Definido» (222 contratos), o el campo trae un nombre, un correo, una fecha o un código que no se puede leer (16), o un relleno: el mismo dígito repetido o menos de cinco caracteres (9). El documento queda nulo, para que ese texto no pase a las capas siguientes y para que un relleno como 999999999 no junte a proveedores distintos. Un número con signos de más, como «10,000,001», sí se lee. Las letras solo valen si el tipo no es cédula de ciudadanía ni NIT, como en un pasaporte.
 - **E01 · Sin fecha de firma, en cualquier estado.** Ver «Qué se excluye».
 - **N01 · Estado escrito con minúscula inicial.** La fuente mezcla «terminado» y «Suspendido» en la misma columna. En el staging todos van con mayúscula.
 - **N02 · Su proveedor no está en el registro.** El código del proveedor no aparece en Proveedores Registrados. Los contratos quedan, sin los datos de ese registro.
@@ -102,7 +102,7 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 
 | Avisa | Prueba |
 |---|---|
-| Una modalidad, un estado, un tipo de documento, una fase o un tipo de adición que el proyecto no conoce | `contratos_modalidad_conocida`, `contratos_estado_conocido`, `contratos_tipo_de_documento_conocido`, `procesos_modalidad_conocida`, `procesos_fase_conocida`, `adiciones_tipo_conocido`, `modificaciones_estado_conocido` |
+| Una modalidad, un estado, un tipo de documento, una fase, un tipo de adición o un tipo de empresa que el proyecto no conoce | `contratos_modalidad_conocida`, `contratos_estado_conocido`, `contratos_tipo_de_documento_conocido`, `procesos_modalidad_conocida`, `procesos_fase_conocida`, `adiciones_tipo_conocido`, `modificaciones_estado_conocido`, `proveedores_tipo_conocido` |
 | Una clase UNSPSC sin nombre | `contratos_clase_con_nombre` |
 | Un contrato sin su proveedor en el registro o sin su proceso | `contratos_proveedor_registrado`, `contratos_con_proceso` |
 | Un valor cero o negativo, o una fecha fuera de rango (antes de 2015, o más de diez años después de la foto) | `contratos_valor_positivo`, `contratos_fechas_en_rango` |
@@ -126,6 +126,7 @@ Un *seed* es un CSV pequeño que se versiona con el código (`transform/seeds/`)
 | `ley_garantias` | Periodos en que se restringe la contratación por elecciones | Ley 996 de 2005 y las fechas de cada elección | Al fijarse una elección |
 | `mapa_modalidades` | El grupo de cada modalidad | Propia | Si `make build` avisa de una modalidad nueva |
 | `mapa_fases` | La fase de cada proceso, en español | Propia | Si `make build` avisa de una fase nueva |
+| `mapa_tipos_empresa` | Los tipos de empresa del registro, y cuáles muestran su nombre ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)) | Propia | Si `make build` avisa de un tipo nuevo |
 | `reglas_calidad` | Estas reglas, con su tratamiento y su tope | Propia | Al cambiar una regla |
 | `unspsc` | Nombre de cada clase UNSPSC, su familia y su grupo | SECOP I ([`f789-7hwg`](https://www.datos.gov.co/d/f789-7hwg)), CC BY-SA 4.0 | Con `make unspsc`, si `make build` avisa de una clase nueva |
 

@@ -238,7 +238,7 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
             "fecha_creacion": "2025-12-01T00:00:00.000",
             "pais": "Colombia",
             "departamento": "Atlántico",
-            "tipo_empresa": "Sociedad por Acciones Simplificada",
+            "tipo_empresa": "Sociedad por acciones simplificada",
             "espyme": "Si",
         },
         # Fuera de la muestra.

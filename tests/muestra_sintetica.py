@@ -257,6 +257,8 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         proveedor(3, fecha_creacion="2020-01-01T00:00:00.000"),
         # Sin departamento.
         proveedor(4, departamento="No Provisto"),
+        # Un tipo de empresa que el mapa no conoce.
+        proveedor(5, tipo_empresa="Un tipo nuevo"),
     ],
 }
 
