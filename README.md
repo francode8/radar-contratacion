@@ -39,7 +39,7 @@ git clone https://github.com/francode8/radar-contratacion.git
 cd radar-contratacion
 make setup              # instala las dependencias exactas y activa los hooks de git
 cp .env.example .env    # y completa SOCRATA_APP_TOKEN (token de datos.gov.co)
-make check              # hooks de calidad + pruebas: lo mismo que corre el CI
+make check              # hooks, pruebas y dbt sobre datos inventados: lo mismo que corre el CI
 ```
 
 `make` sin argumentos lista todos los atajos.
@@ -54,7 +54,7 @@ make pipeline             # la foto completa del Atlántico, unos 40 minutos
 1. `make extract` baja las cinco fuentes a `data/raw/`, con un manifiesto por tabla que dice qué se bajó y de qué versión de la fuente. Si algo falla, queda lo que había: basta con volver a correrlo.
 2. `make frescura` avisa si alguna tabla de la fuente lleva más de diez días sin datos nuevos. No detiene nada.
 3. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`. Si una prueba que detiene falla, la cadena para ahí.
-4. `make export` deja `data/export/mart_contratos_mensual.parquet`, solo si el mart cumple su contrato de exportación.
+4. `make export` deja `data/export/mart_contratos_mensual.parquet`, solo si el último `make build` terminó bien y el mart cumple su contrato de exportación.
 
 Después, `make calidad` muestra cuántos registros toca cada regla de calidad. Sin bajar nada, `make build-sintetico` corre dbt sobre la muestra inventada, como en el CI.
 
