@@ -438,6 +438,7 @@ def correr_dbt(tmp_path_factory) -> Callable[..., object]:
     Sin más argumentos es ``dbt build``; con ellos, otro comando: ``(raw, warehouse, "seed")``.
     ``raw`` y ``warehouse`` llegan por ``RADAR_RAW`` y ``RADAR_WAREHOUSE``, como en
     ``make build``; ``target/`` y ``logs/`` van a una carpeta temporal, nunca a ``transform/``.
+    Las corridas la comparten: dbt guarda ahí el proyecto ya leído y no lo vuelve a leer entero.
     Devuelve el ``dbtRunnerResult``.
 
     Es de sesión para que un build pueda servir a varias pruebas; por eso corta internet y fija
@@ -446,10 +447,11 @@ def correr_dbt(tmp_path_factory) -> Callable[..., object]:
     from dbt.adapters.duckdb.connections import DuckDBConnectionManager
     from dbt.cli.main import dbtRunner
 
+    artefactos = tmp_path_factory.mktemp("dbt")
+
     def _correr(raw: Path | str, warehouse: Path | str, *comando: str):
         if warehouse:
             Path(warehouse).parent.mkdir(parents=True, exist_ok=True)
-        artefactos = tmp_path_factory.mktemp("dbt")
         proyecto = str(RAIZ / "transform")
         with pytest.MonkeyPatch.context() as entorno:
             _cortar_internet(entorno)
