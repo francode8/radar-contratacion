@@ -351,3 +351,10 @@ El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
 - **`make calidad` usa un módulo pequeño (`radar.calidad`)** y no `dbt show`, que corta las tablas a seis columnas. Imprime Markdown para pegarlo en el documento.
 - **Tratamientos con cinco palabras:** «se cuenta» reemplaza a «se documenta» y «se reporta». N02, N08 y N09 se cuentan y no se marcan, porque ninguna columna las señala.
 - **Si la API falla, `make unspsc` guarda los nombres que ya trajo.** El plan decía no escribir nada, pero son unas mil consultas y datos.gov.co falló varias veces ese día.
+- **La revisión de Codex volvió más estrictas varias pruebas.** Encontró 27 problemas en toda la rama: 23 se corrigieron, 2 quedaron explicados en los documentos y 2 quedan como están, con el motivo en el PR. Las cifras de la foto real no cambiaron. Lo que es distinto de este plan:
+  - `make export` exige que el último `make build` haya terminado bien. Antes se podía exportar aparte un mart que las pruebas habían rechazado.
+  - Lo que se leía a medias ahora detiene el build: una fecha con zona horaria, un entero con decimales, una duración que no se entiende completa y un NIT de entidad que no sea solo dígitos. Un código UNSPSC que no sea `V1.` y ocho dígitos queda nulo y cuenta en N10.
+  - La fecha de la foto es la de contratos. Una tabla que hoy venga vacía queda vacía, y no trae las filas del día anterior.
+  - El detalle de una adición (N08) también tiene que ser del mismo contrato, y Q03 no distingue mayúsculas.
+  - El mart se compara con el staging grupo por grupo, y los modelos intermedios, contrato por contrato.
+  - `make check` corre también `make build-sintetico`: ahora sí es lo mismo que el CI.

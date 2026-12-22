@@ -48,7 +48,7 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 | E01 | Los contratos sin fecha de firma, del mart mensual | 2.133 | El mart agrupa por mes de firma y no tienen mes. Todavía no se han firmado: 1.558 están en «Enviado Proveedor» y 575 en «En aprobación». Siguen en `stg_secop__contratos` |
 | N03 | Las repeticiones de un código en el registro de proveedores | 2 | Sin quitarlas, un contrato se contaría dos veces al unirlo con su proveedor. Queda el primer registro (la `fecha_creacion` más antigua) |
 
-La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la fuente son las del staging más las que quitó N03, y los contratos del staging son los del mart más los que quitó E01. Si sobra o falta uno solo, el build se detiene.
+La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la fuente son las del staging más las que quitó N03, y los contratos del staging son los del mart más los que quitó E01. Los modelos intermedios traen los mismos contratos del staging, uno por uno. Si sobra o falta uno solo, el build se detiene.
 
 ## Las reglas, una por una
 
@@ -64,7 +64,7 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **N01 · Estado escrito con minúscula inicial.** La fuente mezcla «terminado» y «Suspendido» en la misma columna. En el staging todos van con mayúscula.
 - **N02 · Su proveedor no está en el registro.** El código del proveedor no aparece en Proveedores Registrados. Los contratos quedan, sin los datos de ese registro.
 - **N07 · No se sabe de qué proceso salió.** Un contrato se une al proceso de su portafolio que comparte su aviso (193.319). Si ninguno lo comparte y el portafolio tiene un solo proceso, a ese (321). Los otros 41 no se unen a ninguno. La columna `cruce` de `int_contratos__proceso` dice qué pasó con cada uno.
-- **N10 · Sin código UNSPSC.** La fuente dice `UNSPECIFIED`.
+- **N10 · Sin código UNSPSC.** Hoy la fuente dice `UNSPECIFIED` en los 294. Un código que no sea `V1.` y ocho dígitos también quedaría nulo y contaría aquí.
 - **N11 · Sin ciudad.** La ciudad es la de la entidad, no la del lugar donde se ejecuta el contrato.
 
 ### Procesos
@@ -74,31 +74,31 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 ### Adiciones y modificaciones
 
 - **N06 · Sin publicar, pero con fecha de aprobación.** Más de la mitad están canceladas (10.041); el resto, rechazadas o en trámite, y 4 no dicen su estado. La fecha no basta para saber si una modificación vale: para reconstruir un contrato solo sirven las publicadas.
-- **N08 · Adición sin su detalle en modificaciones.** La tabla de modificaciones va atrasada en la fuente: 6.073 de los 6.136 casos son de 2026. Quedan, sin el detalle.
+- **N08 · Adición sin su detalle en modificaciones.** El detalle es la modificación con el mismo identificador y del mismo contrato. La tabla de modificaciones va atrasada en la fuente: 6.073 de los 6.136 casos son de 2026. Quedan, sin el detalle.
 - **N09 · Valor imposible.** Tres versiones de un mismo contrato dicen que vale unos 288.000 billones de pesos. Es un error al escribirlo. Quedan como vienen.
 - **N12 · Adición sin tipo.** No se sabe si cambió el valor, el plazo u otra cosa.
 
 ### Proveedores
 
 - **N03 · Código repetido en el registro.** Ver «Qué se excluye».
-- **N13 · Sin departamento.** 9.688 de los 11.992 son personas naturales.
+- **N13 · Sin departamento.** 9.697 de los 11.992 son personas naturales.
 
 No hay N05: era de una columna que ya no se baja.
 
 ## Qué detiene el build y qué solo avisa
 
-Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` termina en error, no se construye lo que depende de ella y `make pipeline` no exporta nada. Una prueba **avisa** si el dato es raro pero no daña las cifras: el build sigue y dice cuántos son. Los avisos salen como `WARN` y conviene leerlos en cada corrida.
+Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` termina en error, no se construye lo que depende de ella y `make pipeline` no exporta nada. Tampoco se puede exportar aparte: `make export` exige que el último `make build` haya terminado bien. Una prueba **avisa** si el dato es raro pero no daña las cifras: el build sigue y dice cuántos son. Los avisos salen como `WARN` y conviene leerlos en cada corrida.
 
 | Detiene | Prueba |
 |---|---|
 | Una clave repetida o vacía | `unique` y `not_null` en la clave de cada tabla |
-| Un valor escrito que no convierte a su tipo, como una fecha imposible | `convierte`, en cada columna con tipo y en el NIT de la entidad |
+| Un valor escrito que no convierte a su tipo: una fecha imposible o con zona horaria, un entero con decimales, una duración que no se entiende completa | `convierte`, en cada columna con tipo y en el NIT de la entidad |
 | Una adición o una modificación sin su contrato | `adiciones_con_contrato`, `modificaciones_con_contrato` |
-| Tablas de fechas de extracción distintas | `foto_de_una_sola_fecha` |
+| Una tabla sin archivo en la fecha de la foto, o con uno más nuevo | `foto_de_una_sola_fecha` |
 | Un registro perdido sin que una regla lo cuente | `exclusiones_contadas` |
 | Un problema conocido que pasa su tope | `dq_resultados_bajo_su_tope` |
 | Un departamento fuera de la región o una modalidad sin clasificar, a punto de publicarse | `mart_departamento_de_la_region`, `mart_modalidad_conocida` |
-| Un mart que no suma lo mismo que el staging, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |
+| Un mart que no suma lo mismo que el staging en cada mes, departamento y modalidad, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |
 
 | Avisa | Prueba |
 |---|---|

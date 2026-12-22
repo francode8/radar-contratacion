@@ -23,7 +23,7 @@ Formato fijo:
 - Ningún registro se pierde sin contarlo, y una prueba lo comprueba en cada corrida. Hoy solo quedan por fuera 2.133 contratos sin firma, que no entran al mart mensual, y 2 proveedores repetidos.
 - El CI corre `dbt build` sobre una muestra inventada, con un caso por cada problema. `make frescura` avisa si la fuente lleva más de diez días sin datos nuevos.
 - Lo comprobé con la foto completa: el mart quedó idéntico al de la F3 (904 filas y 191.548 contratos), y las 19 cifras coinciden con consultas hechas aparte sobre los datos crudos.
-<!-- codex -->
+- Codex revisó toda la rama por su cuenta: 5 hallazgos críticos, 18 importantes y 4 menores. Se corrigieron 23, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Otros 2 quedaron explicados en los documentos y los 2 últimos quedan como están, con el motivo en el PR.
 
 **Qué aprendí:**
 - Convertir puede borrar sin avisar. Si un texto no se puede pasar a número, `try_cast` lo deja nulo y sigue. Había tres valores tan grandes que no cabían en el tipo, y se perdían. Ahora una prueba detiene el build si algo que venía escrito queda nulo.
@@ -31,6 +31,8 @@ Formato fijo:
 - Un contrato sin fecha de firma no es un error. Los 2.133 están esperando la firma; ninguno está en un estado que debería tenerla.
 - El mismo campo puede servir en un caso y en otro no. Casi toda la contratación directa dice que no se adjudicó, aunque ya tenga contrato.
 - Un problema conocido no debe detener todo, pero sí si de pronto crece. Por eso 13 de las 19 reglas tienen un tope.
+- Un total que cuadra puede esconder un error. Si un contrato cambia de modalidad, la suma no se mueve. Por eso el mart se compara con el staging grupo por grupo.
+- Detener el build no basta si se puede exportar aparte: la base se queda con el mart rechazado. Ahora `make export` exige que el último `make build` haya terminado bien.
 - La licencia también decide la fuente. El catálogo UNSPSC original no se puede redistribuir; los nombres que publica SECOP I, sí.
 
 **Qué decidí y por qué:**
