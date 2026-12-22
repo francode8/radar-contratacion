@@ -200,10 +200,10 @@ def test_un_valor_escrito_que_no_convierte_detiene_el_build(correr_dbt, tmp_path
     filas = {
         "contratos": [
             contrato(1, es_pyme="Tal vez", valor_facturado="5 millones", dias_adicionados="30.5"),
-            contrato(2, duraci_n_del_contrato="1.5 Mes(es)"),
+            contrato(2, duraci_n_del_contrato="1.5 Mes(es)", nit_entidad="89O000001"),
             contrato(3, duraci_n_del_contrato="6 Lustro(s)"),
         ],
-        "procesos": [proceso(numero) for numero in (1, 2)] + [proceso(3, precio_base="caro")],
+        "procesos": [proceso(1), proceso(2, nit_entidad="s/n"), proceso(3, precio_base="caro")],
         "adiciones": [adicion(1, del_contrato=1, fecharegistro="ayer")],
         "modificaciones": [modificacion(1, del_contrato=1, valor_modificacion="el doble")],
         "proveedores": [proveedor(1, espyme="Tal vez")],
@@ -220,6 +220,8 @@ def test_un_valor_escrito_que_no_convierte_detiene_el_build(correr_dbt, tmp_path
             "contratos_dias_adicionados__entero",
             "contratos_duraci_n_del_contrato__duracion",
             "contratos_duraci_n_del_contrato__unidad_de_duracion",
+            "contratos_nit_entidad__nit",
+            "procesos_nit_entidad__nit",
             "procesos_precio_base__monto",
             "adiciones_fecharegistro__fecha",
             "modificaciones_valor_modificacion__monto_grande",

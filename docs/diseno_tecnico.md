@@ -308,7 +308,7 @@ erDiagram
 - **Miembro desconocido.** Las claves faltantes apuntan a una fila `-1 / "Sin información"` en cada dimensión, para no perder hechos al relacionar.
 - **Valor inicial.** `valor_del_contrato` ya incluye las adiciones, y `valor_modificacion` es el valor total del contrato en cada versión ([perfilamiento](perfilamiento.md) §5). Por eso `valor_adicionado = valor_del_contrato − valor_inicial_estimado`, y no la suma de las modificaciones. Cómo estimar el valor inicial se decide en la F5. Los candidatos que midió la F1 son el valor adjudicado (solo lo traen los procesos competitivos adjudicados) y el precio base (igual al valor del contrato en 13.792 de 32.475 pares). En la validación con SECOP II, el precio base fue el valor inicial en los procesos de un solo contrato, y la suma de los lotes en los de varios ([perfilamiento](perfilamiento.md) §5).
 - **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones y modificaciones que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se convierten hasta verificar su zona horaria.
-- **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si no hay aviso y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la foto completa de la F4, 41 de 193.681 contratos quedan sin proceso y ninguno queda ambiguo ([calidad](calidad_datos.md), N07).
+- **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si ninguno lo comparte y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la foto completa de la F4, 41 de 193.681 contratos quedan sin proceso y ninguno queda ambiguo ([calidad](calidad_datos.md), N07).
 - **Modificaciones válidas.** `fct_modificaciones` usa solo las publicadas: 18.605 modificaciones canceladas, rechazadas o en trámite también traen fecha de aprobación ([calidad](calidad_datos.md), N06).
 - **Proveedores.** El mismo proveedor aparece con nombres escritos distinto. La identidad se basa en el documento normalizado (por ejemplo, el NIT con y sin dígito de verificación es el mismo proveedor), no en el nombre.
 
@@ -388,7 +388,7 @@ Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Gar
 |---|---|---|---|
 | Extracción | Conteo en la API = filas escritas | Detiene | Python |
 | Extracción | Esquema esperado (columnas y tipos) | Detiene | Python |
-| Fuente | Lo que viene escrito convierte a su tipo, en cada columna con tipo | Detiene | prueba genérica `convierte` |
+| Fuente | Lo que viene escrito convierte a su tipo, en cada columna con tipo y en el NIT de la entidad | Detiene | prueba genérica `convierte` |
 | Fuente | Las cinco tablas son de la misma fecha de extracción | Detiene | prueba singular |
 | Staging | La clave de cada tabla es única y no nula; cada adición y cada modificación tiene su contrato | Detiene | dbt `unique`, `not_null`, `relationships` |
 | Staging | Modalidad, estado, tipo de documento, fase y clase UNSPSC dentro de lo conocido | Avisa: un valor nuevo obliga a revisar el mapeo | dbt `accepted_values`, `relationships` |

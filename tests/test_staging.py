@@ -249,6 +249,9 @@ def test_cada_columna_con_tipo_tiene_su_prueba_de_conversion(alcance):
         ("contratos", "duraci_n_del_contrato", "duracion"),
         ("contratos", "duraci_n_del_contrato", "unidad_de_duracion"),
         ("procesos", "unidad_de_duracion", "unidad_de_duracion"),
+        # Es texto, pero también se interpreta: se le quitan los puntos y el dígito.
+        ("contratos", "nit_entidad", "nit"),
+        ("procesos", "nit_entidad", "nit"),
     }
     archivo = RAIZ / "transform" / "models" / "staging" / "secop" / "_secop__sources.yml"
     tablas = yaml.safe_load(archivo.read_text(encoding="utf-8"))["sources"][0]["tables"]

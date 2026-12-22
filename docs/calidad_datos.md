@@ -63,7 +63,7 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **E01 · Sin fecha de firma, en cualquier estado.** Ver «Qué se excluye».
 - **N01 · Estado escrito con minúscula inicial.** La fuente mezcla «terminado» y «Suspendido» en la misma columna. En el staging todos van con mayúscula.
 - **N02 · Su proveedor no está en el registro.** El código del proveedor no aparece en Proveedores Registrados. Los contratos quedan, sin los datos de ese registro.
-- **N07 · No se sabe de qué proceso salió.** Un contrato se une al proceso de su portafolio que comparte su aviso (193.319). Si no hay aviso y el portafolio tiene un solo proceso, a ese (321). Los otros 41 no se unen a ninguno. La columna `cruce` de `int_contratos__proceso` dice qué pasó con cada uno.
+- **N07 · No se sabe de qué proceso salió.** Un contrato se une al proceso de su portafolio que comparte su aviso (193.319). Si ninguno lo comparte y el portafolio tiene un solo proceso, a ese (321). Los otros 41 no se unen a ninguno. La columna `cruce` de `int_contratos__proceso` dice qué pasó con cada uno.
 - **N10 · Sin código UNSPSC.** La fuente dice `UNSPECIFIED`.
 - **N11 · Sin ciudad.** La ciudad es la de la entidad, no la del lugar donde se ejecuta el contrato.
 
@@ -92,7 +92,7 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Detiene | Prueba |
 |---|---|
 | Una clave repetida o vacía | `unique` y `not_null` en la clave de cada tabla |
-| Un valor escrito que no convierte a su tipo, como una fecha imposible | `convierte`, en cada columna con tipo |
+| Un valor escrito que no convierte a su tipo, como una fecha imposible | `convierte`, en cada columna con tipo y en el NIT de la entidad |
 | Una adición o una modificación sin su contrato | `adiciones_con_contrato`, `modificaciones_con_contrato` |
 | Tablas de fechas de extracción distintas | `foto_de_una_sola_fecha` |
 | Un registro perdido sin que una regla lo cuente | `exclusiones_contadas` |

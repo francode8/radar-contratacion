@@ -341,7 +341,7 @@ El tope solo se revisa con 1.000 registros o más: en una muestra pequeña un po
 El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
 
 - **Un pasaporte puede llevar letras.** La F1 solo aceptaba dígitos. Q06 baja de 248 a 245 contratos.
-- **`convierte` cubre también los Sí/No y la duración,** no solo fechas y números: un «S» en vez de «Si» quedaría nulo igual.
+- **`convierte` cubre también los Sí/No, la duración y el NIT de la entidad,** no solo fechas y números: un «S» en vez de «Si» quedaría nulo igual.
 - **Los nombres y textos pierden los espacios de más,** también los de adentro y los espacios duros. No cambia ninguna modalidad, departamento ni ID.
 - **También avisan una fase y una modalidad de proceso desconocidas,** y no solo las de los contratos.
 - **El rango de fechas se mide contra la fecha de la foto** y no contra hoy: el mismo crudo da siempre el mismo resultado.

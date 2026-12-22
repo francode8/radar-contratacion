@@ -29,6 +29,8 @@ sources:
           fecha de firma; una prueba con ANIO, solo los firmados ese año.
         # Lo que viene escrito debe convertir a su tipo (tests/generic/convierte.sql).
         columns:
+          - name: nit_entidad
+            data_tests: [{convierte: {arguments: {tipo: nit}}}]
           - name: fecha_de_firma
             data_tests: [{convierte: {arguments: {tipo: fecha}}}]
           - name: fecha_de_inicio_del_contrato
@@ -80,6 +82,8 @@ sources:
           Procesos de contratación (p6dx-8zbt) de los portafolios de esos contratos. Un portafolio
           puede tener varios.
         columns:
+          - name: nit_entidad
+            data_tests: [{convierte: {arguments: {tipo: nit}}}]
           - name: fecha_de_publicacion_del
             data_tests: [{convierte: {arguments: {tipo: fecha}}}]
           - name: fecha_de_ultima_publicaci

@@ -234,7 +234,8 @@ models:
       - name: valor_modificacion
         description: >-
           Valor **total** del contrato en esta versión, no lo que se adiciona. La fuente trae tres
-          valores imposibles, de cientos de miles de billones de pesos: se marcan, no se borran.
+          valores imposibles, de cientos de miles de billones de pesos: quedan como vienen y la
+          regla N09 los cuenta.
       - name: numero_version
         description: >-
           Número de la versión. No crece con el tiempo: para ordenar se usa fecha_de_aprobacion.

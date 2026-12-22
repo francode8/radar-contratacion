@@ -42,7 +42,7 @@
     {{ fecha(x) }} - interval 5 hour
 {%- endmacro %}
 
-{#- Pesos con centavos. -#}
+{#- Pesos con centavos: si trae más decimales, se redondea. -#}
 {% macro monto(x, precision=18) -%}
     try_cast(trim({{ x }}) as decimal({{ precision }}, 2))
 {%- endmacro %}
@@ -147,6 +147,8 @@
         if(regexp_matches({{ x }}, '[0-9]'), {{ duracion(x) }}, 0)
     {%- elif tipo == 'unidad_de_duracion' -%}
         {{ unidad_de_duracion(x) }}
+    {%- elif tipo == 'nit' -%}
+        {{ nit(x) }}
     {%- else -%}
         {{ exceptions.raise_compiler_error("convierte: tipo desconocido «" ~ tipo ~ "»") }}
     {%- endif -%}
