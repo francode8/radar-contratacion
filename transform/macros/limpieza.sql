@@ -4,9 +4,14 @@
   detiene el build si venía escrito.
 -#}
 
+{#- Un solo espacio donde haya varios, saltos de línea o espacios duros. Ninguno en los bordes. -#}
+{% macro sin_espacios_de_mas(x) -%}
+    trim(regexp_replace({{ x }}, '[\s\p{Z}]+', ' ', 'g'))
+{%- endmacro %}
+
 {#- El texto ocupa el lugar de un dato que falta. -#}
 {% macro relleno(x) -%}
-    lower(trim({{ x }})) in (
+    lower({{ sin_espacios_de_mas(x) }}) in (
         '',
         'no definido',
         'no provisto',
@@ -17,9 +22,9 @@
     )
 {%- endmacro %}
 
-{#- Sin espacios de más ni saltos de línea. El relleno queda nulo. -#}
+{#- El relleno queda nulo. -#}
 {% macro texto(x) -%}
-    case when not {{ relleno(x) }} then trim(regexp_replace({{ x }}, '\s+', ' ', 'g')) end
+    case when not {{ relleno(x) }} then {{ sin_espacios_de_mas(x) }} end
 {%- endmacro %}
 
 {#- La fuente escribe «terminado» y «Suspendido» en la misma columna. -#}

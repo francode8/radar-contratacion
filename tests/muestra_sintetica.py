@@ -68,6 +68,81 @@ def contrato(numero: int, **cambios: str) -> dict[str, str]:
     }
 
 
+def proceso(numero: int, **cambios: str) -> dict[str, str]:
+    """El proceso del que salió ``contrato(numero)``: comparten el portafolio y el aviso."""
+    return {
+        "entidad": "ALCALDÍA FICTICIA DE PRUEBA",
+        "nit_entidad": "890000001",
+        "codigo_entidad": "70000001",
+        "departamento_entidad": "Atlántico",
+        "id_del_proceso": f"CO1.REQ.{3_000_000 + numero}",
+        "id_del_portafolio": f"CO1.BDOS.{2_000_000 + numero}",
+        "id_contrato": "No definido",
+        "urlproceso": f"{AVISO}CO1.NTC.{numero}",
+        "modalidad_de_contratacion": "Contratación directa",
+        "tipo_de_contrato": "Prestación de servicios",
+        "fase": "Presentación de oferta",
+        "estado_del_procedimiento": "Seleccionado",
+        "estado_resumen": "Presentación de oferta",
+        "adjudicado": "No",
+        "fecha_de_publicacion_del": "2025-02-20T09:00:00.000",
+        "fecha_de_ultima_publicaci": "2025-02-20T09:00:00.000",
+        "precio_base": "15000000",
+        "valor_total_adjudicacion": "0",
+        "duracion": "6",
+        "unidad_de_duracion": "Mes(es)",
+        "proveedores_invitados": "0",
+        "proveedores_con_invitacion": "0",
+        "respuestas_al_procedimiento": "0",
+        "proveedores_unicos_con": "0",
+        "numero_de_lotes": "0",
+        **cambios,
+    }
+
+
+def adicion(numero: int, del_contrato: int, **cambios: str) -> dict[str, str]:
+    """Un cambio de ``contrato(del_contrato)``."""
+    return {
+        "identificador": f"CO1.CTRMOD.{4_000_000 + numero}",
+        "id_contrato": f"CO1.PCCNTR.{1_000_000 + del_contrato}",
+        "tipo": "Modificacion General",
+        "fecharegistro": "2025-05-28T21:58:48.000",
+        **cambios,
+    }
+
+
+def modificacion(numero: int, del_contrato: int, **cambios: str) -> dict[str, str]:
+    """Cómo quedó el contrato después de ``adicion(numero, del_contrato)``."""
+    return {
+        "identificador": f"MarketplaceCO{5_000_000 + numero}",
+        "identificador_modificacion": f"CO1.CTRMOD.{4_000_000 + numero}",
+        "id_contrato": f"CO1.PCCNTR.{1_000_000 + del_contrato}",
+        "estado_modificacion": "Publicado",
+        "fecha_de_aprobacion": "2025-05-29T23:13:45.000",
+        "fecha_creacion": "2025-05-28T21:58:48.000",
+        "fecha_de_carga": "2025-05-29T02:23:22.000",
+        "fecha_inicio_contrato": "2025-03-05T05:00:00.000",
+        "fecha_fin_contrato": "2025-09-04T05:00:00.000",
+        "dias_extendidos": "0",
+        "valor_modificacion": "15000000",
+        "version_anterior_del_contrato": "1",
+        "numero_version": "2",
+        "fecha_version": "2025-05-29T23:13:44.790",
+        **cambios,
+    }
+
+
+def proveedor(numero: int, **cambios: str) -> dict[str, str]:
+    return {
+        "codigo": str(700_000_000 + numero),
+        "fecha_creacion": "2019-12-21T16:02:34.000",
+        "departamento": "Atlántico",
+        "tipo_empresa": "Persona Natural colombiana",
+        "espyme": "NO",
+        **cambios,
+    }
+
+
 MUESTRA: dict[str, list[dict[str, str]]] = {
     "contratos": [
         # Un contrato directo sin problemas.
@@ -94,10 +169,17 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         # Q04: sin modalidad. Está firmado, así que sale en el mart como «No Definido».
         contrato(3, modalidad_de_contratacion="No Definido"),
     ],
-    "procesos": [],
-    "adiciones": [],
-    "modificaciones": [],
-    "proveedores": [],
+    "procesos": [
+        proceso(1),
+        proceso(2, modalidad_de_contratacion="Licitación pública Obra Publica", adjudicado="Si"),
+        *(proceso(numero) for numero in (3, 4, 5)),
+    ],
+    "adiciones": [adicion(1, del_contrato=2)],
+    "modificaciones": [modificacion(1, del_contrato=2)],
+    "proveedores": [
+        proveedor(1),
+        proveedor(2, tipo_empresa="Sociedad por acciones simplificada", espyme="SI"),
+    ],
 }
 
 

@@ -11,7 +11,14 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from muestra_sintetica import contrato, escribir_raw
+from muestra_sintetica import (
+    adicion,
+    contrato,
+    escribir_raw,
+    modificacion,
+    proceso,
+    proveedor,
+)
 from radar.extract.foto import extraer_foto
 
 DIA = date(2026, 12, 21)
@@ -168,61 +175,67 @@ def test_un_contrato_sin_firma_queda_en_staging_y_no_en_el_mart(
 
 
 def test_una_fecha_de_firma_que_no_convierte_detiene_el_build(
-    alcance, correr_dbt, filas_sinteticas, tmp_path
+    correr_dbt, filas_sinteticas, tmp_path
 ):
     """Sin fecha es un caso conocido; una fecha que no se entiende, no: saldría del mart."""
     contratos = filas_sinteticas["contratos"]
     contratos[2]["fecha_de_firma"] = "marzo 4"
     raw, warehouse = _carpetas(tmp_path)
-    _escribir_raw(raw, "2026-12-21", contratos, list(alcance.datasets["contratos"].columnas))
+    escribir_raw(raw, {"contratos": contratos})
     resultado = correr_dbt(raw, warehouse)
     assert not resultado.success
     assert _fallidas(resultado) == {"source_convierte_secop_contratos_fecha_de_firma__fecha"}
 
 
-def test_un_dato_que_no_se_entiende_detiene_el_build(alcance, correr_dbt, tmp_path):
-    """Un valor mal escrito quedaría nulo en el staging, y nadie sabría que la fuente cambió."""
-    mal_escritos = {
-        "es_pyme": ("Tal vez", "si_no"),
-        "valor_facturado": ("5 millones", "monto"),
-        "dias_adicionados": ("30.5", "entero"),
+def test_un_valor_escrito_que_no_convierte_detiene_el_build(correr_dbt, tmp_path):
+    """Quedaría nulo en el staging, y nadie sabría que la fuente cambió su forma de escribir."""
+    filas = {
+        "contratos": [
+            contrato(1, es_pyme="Tal vez", valor_facturado="5 millones", dias_adicionados="30.5"),
+            contrato(2, duraci_n_del_contrato="1.5 Mes(es)"),
+            contrato(3, duraci_n_del_contrato="6 Lustro(s)"),
+        ],
+        "procesos": [proceso(numero) for numero in (1, 2)] + [proceso(3, precio_base="caro")],
+        "adiciones": [adicion(1, del_contrato=1, fecharegistro="ayer")],
+        "modificaciones": [modificacion(1, del_contrato=1, valor_modificacion="el doble")],
+        "proveedores": [proveedor(1, espyme="Tal vez")],
     }
-    filas = [contrato(1, **{columna: valor for columna, (valor, _) in mal_escritos.items()})]
-    filas += [
-        contrato(2, duraci_n_del_contrato="1.5 Mes(es)"),
-        contrato(3, duraci_n_del_contrato="6 Lustro(s)"),
-    ]
     raw, warehouse = _carpetas(tmp_path)
-    escribir_raw(raw, {"contratos": filas})
+    escribir_raw(raw, filas)
     resultado = correr_dbt(raw, warehouse)
     assert not resultado.success
-    prefijo = "source_convierte_secop_contratos"
     assert _fallidas(resultado) == {
-        *(f"{prefijo}_{columna}__{tipo}" for columna, (_, tipo) in mal_escritos.items()),
-        f"{prefijo}_duraci_n_del_contrato__duracion",
-        f"{prefijo}_duraci_n_del_contrato__unidad_de_duracion",
+        f"source_convierte_secop_{columna}"
+        for columna in (
+            "contratos_es_pyme__si_no",
+            "contratos_valor_facturado__monto",
+            "contratos_dias_adicionados__entero",
+            "contratos_duraci_n_del_contrato__duracion",
+            "contratos_duraci_n_del_contrato__unidad_de_duracion",
+            "procesos_precio_base__monto",
+            "adiciones_fecharegistro__fecha",
+            "modificaciones_valor_modificacion__monto_grande",
+            "proveedores_espyme__si_no",
+        )
     }
 
 
 def test_una_fecha_mala_de_una_extraccion_vieja_no_detiene_el_build(
-    alcance, correr_dbt, filas_sinteticas, tmp_path
+    correr_dbt, filas_sinteticas, tmp_path
 ):
     """La fuente la corrigió: solo cuenta lo que trae la extracción más reciente."""
-    columnas = list(alcance.datasets["contratos"].columnas)
     primero, *otros = filas_sinteticas["contratos"]
     raw, warehouse = _carpetas(tmp_path)
-    _escribir_raw(raw, "2026-12-20", [{**primero, "fecha_de_firma": "31/12/2025"}], columnas)
-    _escribir_raw(raw, "2026-12-21", [{**primero, "fecha_de_firma": None}, *otros], columnas)
+    escribir_raw(raw, {"contratos": [{**primero, "fecha_de_firma": "31/12/2025"}]}, "2026-12-20")
+    escribir_raw(raw, {"contratos": [{**primero, "fecha_de_firma": None}, *otros]}, "2026-12-21")
     resultado = correr_dbt(raw, warehouse)
     assert resultado.success, _fallidas(resultado)
 
 
-def test_un_contrato_repetido_detiene_el_build(alcance, correr_dbt, filas_sinteticas, tmp_path):
+def test_un_contrato_repetido_detiene_el_build(correr_dbt, filas_sinteticas, tmp_path):
     raw, warehouse = _carpetas(tmp_path)
     primero = filas_sinteticas["contratos"][0]
-    _escribir_raw(
-        raw, "2026-12-21", [primero, primero], list(alcance.datasets["contratos"].columnas)
-    )
+    escribir_raw(raw, {"contratos": [primero, primero]})
     resultado = correr_dbt(raw, warehouse)
     assert not resultado.success
     assert "unique_stg_secop__contratos_id_contrato" in _fallidas(resultado)

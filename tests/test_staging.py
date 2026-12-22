@@ -6,12 +6,22 @@ aparte los modelos, sin pruebas de dbt, con todas las formas de escribir un dato
 
 from collections.abc import Callable
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
-from muestra_sintetica import contrato, escribir_raw
+from conftest import RAIZ
+from muestra_sintetica import (
+    adicion,
+    contrato,
+    escribir_raw,
+    modificacion,
+    proceso,
+    proveedor,
+)
 
 # Las columnas que cambian de nombre: cortadas, pegadas o sin tilde en la fuente.
 NOMBRES = {
@@ -25,25 +35,54 @@ NOMBRES = {
         "el_contrato_puede_ser_prorrogado": "puede_ser_prorrogado",
         "duraci_n_del_contrato": "duracion",
     },
+    "procesos": {
+        "entidad": "nombre_entidad",
+        "departamento_entidad": "departamento",
+        "urlproceso": "url_proceso",
+        "fecha_de_publicacion_del": "fecha_de_publicacion",
+        "fecha_de_ultima_publicaci": "fecha_de_ultima_publicacion",
+        "fecha_de_recepcion_de": "fecha_de_recepcion_de_respuestas",
+        "proveedores_unicos_con": "proveedores_unicos_con_respuestas",
+    },
+    "adiciones": {"fecharegistro": "fecha_registro"},
+    "modificaciones": {},
+    "proveedores": {"codigo": "codigo_proveedor", "espyme": "es_pyme"},
 }
 # Las que el staging agrega a partir de otras.
 DERIVADAS = {
-    "contratos": {
-        "aviso": "VARCHAR",
-        "clase_unspsc": "VARCHAR",
-        "unidad_de_duracion": "VARCHAR",
-        "fecha_extraccion": "DATE",
-    },
+    "contratos": {"aviso", "clase_unspsc", "unidad_de_duracion"},
+    "procesos": {"aviso"},
 }
-# La API publica estos códigos como número, pero no son cantidades: no se suman.
-CODIGOS = {"nit_entidad", "codigo_entidad"}
-SI_NO = {
-    "es_grupo",
-    "es_pyme",
-    "habilita_pago_adelantado",
-    "liquidaci_n",
-    "el_contrato_puede_ser_prorrogado",
+# El tipo de una columna sale del que publica la API, salvo en estas.
+TIPOS_PROPIOS = {
+    # Códigos, no cantidades: no se suman.
+    **dict.fromkeys(("nit_entidad", "codigo_entidad"), "VARCHAR"),
+    **dict.fromkeys(
+        (
+            "es_grupo",
+            "es_pyme",
+            "espyme",
+            "habilita_pago_adelantado",
+            "liquidaci_n",
+            "el_contrato_puede_ser_prorrogado",
+            "adjudicado",
+        ),
+        "BOOLEAN",
+    ),
+    "duraci_n_del_contrato": "BIGINT",
+    "precio_base": "DECIMAL(18,2)",
+    # La fuente trae valores que no caben en DECIMAL(18,2).
+    "valor_modificacion": "DECIMAL(24,2)",
 }
+
+
+def _tipo(columna: str, en_la_fuente: str) -> str:
+    if columna in TIPOS_PROPIOS:
+        return TIPOS_PROPIOS[columna]
+    if en_la_fuente == "number":
+        return "DECIMAL(18,2)" if columna.startswith("valor_") else "BIGINT"
+    return "TIMESTAMP" if en_la_fuente == "calendar_date" else "VARCHAR"
+
 
 RELLENOS = [
     "No Definido",
@@ -54,6 +93,7 @@ RELLENOS = [
     "N/A",
     "UNSPECIFIED",
     "  ",
+    "\xa0No\xa0Definido",  # con espacios duros, que se ven igual
 ]
 SI_NO_ESCRITOS = {"Si": True, "SI": True, "Sí": True, "No": False, "NO": False, "No Definido": None}
 DURACIONES = {
@@ -66,6 +106,24 @@ DURACIONES = {
     "No definido": (None, None),
 }
 ENTEROS = {"30": 30, "30.000000": 30, "30.5": None, "No Definido": None}
+FASES = {
+    "Presentación de oferta": "Presentación de oferta",
+    "Presentación de Observaciones": "Presentación de observaciones",
+    "Clarification submission": "Presentación de aclaraciones",
+    "Pré-Calificación de competidores": "Precalificación de competidores",
+    "Una fase que el mapa no conoce": "Una fase que el mapa no conoce",
+    "No Definido": None,
+}
+# Casi las cinco de la mañana del 1 de marzo en UTC es todavía 28 de febrero en Colombia.
+EN_UTC = "2026-03-01T04:59:00.000"
+FECHAS_DE_MODIFICACIONES = (
+    "fecha_de_aprobacion",
+    "fecha_creacion",
+    "fecha_inicio_contrato",
+    "fecha_fin_contrato",
+    "fecha_version",
+    "fecha_de_carga",
+)
 # (tipo, documento) → el documento del staging. Ninguno es de una persona ni de una empresa.
 DOCUMENTOS = {
     ("NIT", "900000001"): "900000001",
@@ -92,7 +150,7 @@ def _contratos_con_formatos() -> list[dict[str, str]]:
             1,
             id_contrato="  CO1.PCCNTR.1  ",
             modalidad_de_contratacion=" Contratación directa ",
-            proveedor_adjudicado=" Proveedor  Ficticio\nS.A.S. ",
+            proveedor_adjudicado="\xa0Proveedor  Ficticio\nS.A.S. ",
             fecha_de_firma="2025-03-31T23:59:59.999",
             valor_del_contrato="100.25",
             nit_entidad="8900000001",
@@ -117,7 +175,26 @@ def _contratos_con_formatos() -> list[dict[str, str]]:
 def formatos(correr_dbt, tmp_path_factory) -> Callable[..., list[tuple]]:
     """Consulta los modelos armados con todas las formas de escribir un dato."""
     carpeta = tmp_path_factory.mktemp("formatos")
-    escribir_raw(carpeta / "raw", {"contratos": _contratos_con_formatos()})
+    filas = {
+        "contratos": _contratos_con_formatos(),
+        "procesos": [
+            proceso(i, fase=fase, estado_resumen=fase) for i, fase in enumerate(FASES, start=1)
+        ],
+        "adiciones": [adicion(1, del_contrato=1, fecharegistro=EN_UTC)],
+        "modificaciones": [
+            modificacion(1, del_contrato=1, **dict.fromkeys(FECHAS_DE_MODIFICACIONES, EN_UTC)),
+            modificacion(2, del_contrato=1, valor_modificacion="287977824202578611"),
+        ],
+        "proveedores": [
+            proveedor(1, fecha_creacion=EN_UTC),
+            # Dos veces cada uno: el más viejo viene después en el 2, y antes en el 3.
+            proveedor(2, fecha_creacion="2024-05-01T00:00:00.000", departamento="Bolívar"),
+            proveedor(2, fecha_creacion="2020-01-01T00:00:00.000"),
+            proveedor(3, fecha_creacion="2020-01-01T00:00:00.000"),
+            proveedor(3, fecha_creacion="2024-05-01T00:00:00.000", departamento="Bolívar"),
+        ],
+    }
+    escribir_raw(carpeta / "raw", filas)
     warehouse = carpeta / "radar.duckdb"
     resultado = correr_dbt(carpeta / "raw", warehouse, "build", "--exclude-resource-type", "test")
     assert resultado.success, resultado.exception
@@ -142,22 +219,47 @@ def _contratos(consultar: Callable, columnas: str, desde: int, cuantos: int) -> 
 
 @pytest.mark.parametrize("tabla", list(NOMBRES))
 def test_cada_columna_del_alcance_llega_con_su_tipo(alcance, build_sintetico, tabla):
-    def tipo(columna: str, en_la_fuente: str) -> str:
-        if en_la_fuente == "calendar_date":
-            return "TIMESTAMP"
-        if columna in SI_NO:
-            return "BOOLEAN"
-        if en_la_fuente == "number" and columna not in CODIGOS:
-            return "DECIMAL(18,2)" if columna.startswith("valor_") else "BIGINT"
-        return "BIGINT" if columna == "duraci_n_del_contrato" else "VARCHAR"
-
-    nombres = NOMBRES[tabla]
     esperadas = {
-        nombres.get(columna, columna): tipo(columna, en_la_fuente)
+        NOMBRES[tabla].get(columna, columna): _tipo(columna, en_la_fuente)
         for columna, en_la_fuente in alcance.datasets[tabla].tipos.items()
     }
+    esperadas |= dict.fromkeys(DERIVADAS.get(tabla, ()), "VARCHAR")
     columnas = _consultar(build_sintetico, f"DESCRIBE main.stg_secop__{tabla}")
-    assert {c: t for c, t, *_ in columnas} == {**esperadas, **DERIVADAS[tabla]}
+    assert {c: t for c, t, *_ in columnas} == {**esperadas, "fecha_extraccion": "DATE"}
+
+
+def test_cada_columna_con_tipo_tiene_su_prueba_de_conversion(alcance):
+    """Sin ella, un valor que no se entiende quedaría nulo en el staging sin que nadie lo note."""
+    conversion = {
+        "TIMESTAMP": "fecha",
+        "BOOLEAN": "si_no",
+        "BIGINT": "entero",
+        "DECIMAL(18,2)": "monto",
+        "DECIMAL(24,2)": "monto_grande",
+    }
+    esperadas = {
+        (tabla, columna, conversion[tipo])
+        for tabla, dataset in alcance.datasets.items()
+        for columna, en_la_fuente in dataset.tipos.items()
+        if (tipo := _tipo(columna, en_la_fuente)) in conversion
+    }
+    # «6 Mes(es)» trae dos datos en una sola columna.
+    esperadas -= {("contratos", "duraci_n_del_contrato", "entero")}
+    esperadas |= {
+        ("contratos", "duraci_n_del_contrato", "duracion"),
+        ("contratos", "duraci_n_del_contrato", "unidad_de_duracion"),
+        ("procesos", "unidad_de_duracion", "unidad_de_duracion"),
+    }
+    archivo = RAIZ / "transform" / "models" / "staging" / "secop" / "_secop__sources.yml"
+    tablas = yaml.safe_load(archivo.read_text(encoding="utf-8"))["sources"][0]["tables"]
+    escritas = {
+        (tabla["name"], columna["name"], prueba["convierte"]["arguments"]["tipo"])
+        for tabla in tablas
+        for columna in tabla.get("columns", [])
+        for prueba in columna.get("data_tests", [])
+        if "convierte" in prueba
+    }
+    assert escritas == esperadas
 
 
 def test_limpia_espacios(formatos):
@@ -243,6 +345,51 @@ def test_el_aviso_y_la_clase_salen_de_su_columna(formatos):
     assert formatos(
         f"SELECT {columnas} FROM main.stg_secop__contratos WHERE id_contrato = 'CO1.PCCNTR.1'"
     ) == [(None, None, None)]
+
+
+def test_la_fase_queda_en_espanol(formatos):
+    """También en ``estado_resumen``, que repite la fase cuando el proceso no se ha adjudicado."""
+    filas = formatos("SELECT fase, estado_resumen FROM main.stg_secop__procesos ORDER BY aviso")
+    assert dict(zip(FASES, filas, strict=True)) == {
+        en_la_fuente: (fase, fase) for en_la_fuente, fase in FASES.items()
+    }
+
+
+def test_las_horas_en_utc_pasan_a_colombia(formatos):
+    en_colombia = datetime(2026, 2, 28, 23, 59)
+    sin_convertir = datetime(2026, 3, 1, 4, 59)
+    assert formatos("SELECT fecha_registro FROM main.stg_secop__adiciones") == [(en_colombia,)]
+    (fechas,) = formatos(
+        f"SELECT {', '.join(FECHAS_DE_MODIFICACIONES)} FROM main.stg_secop__modificaciones "
+        "WHERE identificador = 'MarketplaceCO5000001'"
+    )
+    *en_utc, fecha_de_carga = fechas
+    assert en_utc == [en_colombia] * 5
+    # De estas dos no se verificó la zona horaria: quedan como vienen.
+    assert fecha_de_carga == sin_convertir
+    assert formatos(
+        "SELECT fecha_creacion FROM main.stg_secop__proveedores "
+        "WHERE codigo_proveedor = '700000001'"
+    ) == [(sin_convertir,)]
+
+
+def test_un_valor_de_modificacion_enorme_no_se_pierde(formatos):
+    """Es imposible, pero es lo que dice la fuente: se marca, no se borra."""
+    assert formatos(
+        "SELECT valor_modificacion FROM main.stg_secop__modificaciones "
+        "WHERE identificador = 'MarketplaceCO5000002'"
+    ) == [(Decimal("287977824202578611.00"),)]
+
+
+def test_un_proveedor_repetido_queda_una_vez(formatos):
+    """Queda su primer registro, sin importar en qué orden vienen las filas."""
+    assert formatos(
+        "SELECT codigo_proveedor, fecha_creacion, departamento FROM main.stg_secop__proveedores "
+        "WHERE codigo_proveedor <> '700000001' ORDER BY codigo_proveedor"
+    ) == [
+        ("700000002", datetime(2020, 1, 1), "Atlántico"),
+        ("700000003", datetime(2020, 1, 1), "Atlántico"),
+    ]
 
 
 def test_una_modalidad_sin_definir_sigue_saliendo_en_el_mart(build_sintetico):

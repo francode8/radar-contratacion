@@ -1,9 +1,9 @@
 version: 2
 
 # Staging: una vista por tabla de la fuente, con todas las columnas de config/alcance.yml, sus
-# tipos y nombres claros. No quita filas ni junta tablas. Aquí se describen las columnas que
-# cambian o necesitan una aclaración; las demás significan lo mismo que en
-# docs/diccionario_datos.md. En todas, el relleno de la fuente («No Definido») queda nulo.
+# tipos y nombres claros. No quita filas (salvo los proveedores repetidos) ni junta tablas. Aquí se
+# describen las columnas que cambian o necesitan una aclaración; las demás significan lo mismo que
+# en docs/diccionario_datos.md. En todas, el relleno de la fuente («No Definido») queda nulo.
 models:
   - name: stg_secop__contratos
     description: >-
@@ -66,3 +66,84 @@ models:
       - name: fecha_extraccion
         description: Fecha (en Colombia) en que se bajaron los datos.
         data_tests: [not_null]
+
+  - name: stg_secop__procesos
+    description: >-
+      Grano: una fila por proceso de la foto más reciente. Un contrato se une a su proceso por
+      id_del_portafolio y, si el portafolio tiene varios, por aviso.
+    columns:
+      - name: id_del_proceso
+        description: Identificador del proceso en SECOP II.
+      - name: id_contrato
+        description: >-
+          Contrato que salió del proceso. Casi siempre es nulo: para unir contratos y procesos no se
+          usa esta columna, sino el portafolio y el aviso.
+      - name: aviso
+        description: Aviso (noticeUID) que trae url_proceso.
+      - name: departamento
+        description: Departamento de la entidad (en la fuente, departamento_entidad).
+      - name: fase
+        description: >-
+          Fase del proceso, en español y con una sola escritura (seed mapa_fases). Una fase que el
+          mapa no conozca queda como la escribe la fuente.
+      - name: estado_resumen
+        description: La fase, o «Adjudicado» si el proceso ya se adjudicó. Se escribe igual que fase.
+      - name: adjudicado
+        description: >-
+          Si el proceso se adjudicó. Solo es confiable en los procesos competitivos: casi toda la
+          contratación directa dice que no, aunque ya tenga contrato.
+      - name: valor_total_adjudicacion
+        description: Valor adjudicado, en pesos corrientes. Es 0 si el proceso no se adjudicó.
+      - name: proveedores_unicos_con_respuestas
+        description: Proveedores distintos que respondieron (en la fuente, proveedores_unicos_con).
+
+  - name: stg_secop__adiciones
+    description: >-
+      Grano: una fila por evento de modificación de un contrato, en la foto más reciente. Se une a
+      modificaciones con identificador = identificador_modificacion.
+    columns:
+      - name: identificador
+        description: Identificador del evento.
+      - name: id_contrato
+        description: Contrato modificado.
+      - name: tipo
+        description: >-
+          Qué cambió en el contrato, tal como lo escribe la fuente (casi siempre sin tildes). Nulo si
+          dice «No definido».
+      - name: fecha_registro
+        description: Fecha y hora del registro, en hora de Colombia. La fuente la publica en UTC.
+
+  - name: stg_secop__modificaciones
+    description: >-
+      Grano: una fila por versión de un contrato, en la foto más reciente. Trae todas, también las
+      canceladas y las rechazadas; para reconstruir un contrato solo sirven las publicadas.
+    columns:
+      - name: identificador_modificacion
+        description: Identificador de la modificación. Es el identificador de adiciones.
+      - name: identificador
+        description: Identificador interno de la plataforma. No sirve para unir tablas.
+      - name: id_contrato
+        description: Contrato modificado.
+      - name: valor_modificacion
+        description: >-
+          Valor **total** del contrato en esta versión, no lo que se adiciona. La fuente trae tres
+          valores imposibles, de cientos de miles de billones de pesos: se marcan, no se borran.
+      - name: numero_version
+        description: >-
+          Número de la versión. No crece con el tiempo: para ordenar se usa fecha_de_aprobacion.
+      - name: fecha_de_carga
+        description: Fecha en que el registro se cargó al dataset. Su zona horaria no se verificó.
+
+  - name: stg_secop__proveedores
+    description: >-
+      Grano: una fila por proveedor de la foto más reciente. Si la fuente repite un código, queda su
+      primer registro.
+    columns:
+      - name: codigo_proveedor
+        description: Código del proveedor en SECOP II. Une con contratos.
+      - name: departamento
+        description: Departamento de su sede principal, si es colombiano.
+      - name: fecha_creacion
+        description: >-
+          Fecha de su primer registro en la plataforma. Su zona horaria no se verificó: puede correrse
+          unas horas.
