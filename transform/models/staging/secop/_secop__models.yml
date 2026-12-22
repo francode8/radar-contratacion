@@ -1,26 +1,65 @@
 version: 2
 
+# Staging: una vista por tabla de la fuente, con todas las columnas de config/alcance.yml, sus
+# tipos y nombres claros. No quita filas ni junta tablas. Aquí se describen las columnas que
+# cambian o necesitan una aclaración; las demás significan lo mismo que en
+# docs/diccionario_datos.md. En todas, el relleno de la fuente («No Definido») queda nulo.
 models:
   - name: stg_secop__contratos
     description: >-
-      Grano: una fila por contrato de la extracción más reciente, también los que no tienen
-      fecha de firma. Solo las columnas que usa el mart, con sus tipos; ninguna identifica
-      personas. La fuente es de solo texto: un valor vacío o que no convierte queda nulo, y las
-      pruebas not_null detienen el build.
+      Grano: una fila por contrato de la foto más reciente, también los que no tienen fecha de
+      firma.
     columns:
       - name: id_contrato
         description: Identificador del contrato en SECOP II.
         data_tests: [unique, not_null]
-      - name: fecha_de_firma
+      - name: id_del_portafolio
         description: >-
-          Fecha y hora de firma del contrato; nula si la fuente no la trae. Si viene escrita y no
-          convierte, falla la prueba stg_secop__contratos_fecha_de_firma_convierte.
+          Portafolio del proceso de compra (en la fuente, proceso_de_compra). Es el mismo código que
+          id_del_portafolio en procesos.
+      - name: aviso
+        description: >-
+          Aviso (noticeUID) que trae url_proceso. Dentro del portafolio, dice de cuál proceso salió el
+          contrato. Nulo si la URL no lo trae.
+      - name: nit_entidad
+        description: NIT de la entidad, sin puntos ni dígito de verificación.
       - name: departamento
         description: Departamento de la entidad, tal como lo escribe la fuente.
         data_tests: [not_null]
+      - name: sector
+        description: Sector de la entidad, siempre con mayúscula inicial.
+      - name: estado_contrato
+        description: Estado del contrato, siempre con mayúscula inicial. La fuente mezcla las dos formas.
       - name: modalidad_de_contratacion
-        description: Modalidad de contratación, tal como la escribe la fuente.
-        data_tests: [not_null]
+        description: >-
+          Modalidad de contratación, tal como la escribe la fuente; nula si dice «No Definido». El
+          seed mapa_modalidades le da su grupo.
+      - name: codigo_unspsc
+        description: >-
+          Código UNSPSC de lo que se contrata, de ocho dígitos, sin el prefijo «V1.». Nulo si la fuente
+          dice UNSPECIFIED.
+      - name: clase_unspsc
+        description: Clase UNSPSC, los seis primeros dígitos del código.
+      - name: tipo_documento_proveedor
+        description: Tipo de documento del proveedor; nulo si la fuente dice «No Definido».
+      - name: documento_proveedor
+        description: >-
+          Documento del proveedor, sin puntos ni dígito de verificación. Nulo si no parece un
+          documento: la fuente trae ahí algunos nombres y correos. Es un dato personal cuando el
+          proveedor es una persona, y no sale del warehouse.
+      - name: proveedor_adjudicado
+        description: >-
+          Nombre del proveedor. Es un dato personal cuando el proveedor es una persona, y no sale del
+          warehouse.
+      - name: fecha_de_firma
+        description: >-
+          Fecha y hora de firma, en hora de Colombia. Nula si el contrato todavía no se ha firmado.
+      - name: duracion
+        description: >-
+          Duración escrita en el contrato, en la unidad de unidad_de_duracion. Nula si la fuente solo
+          trae la unidad.
+      - name: unidad_de_duracion
+        description: Horas, Días, Semanas, Meses o Años.
       - name: valor_del_contrato
         description: Valor actual del contrato, con las adiciones, en pesos corrientes.
         data_tests: [not_null]

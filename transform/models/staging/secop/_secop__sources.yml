@@ -19,3 +19,45 @@ sources:
           Contratos electrónicos (jbjy-vk9h) de los departamentos del alcance, con la lista
           blanca de config/alcance.yml. La foto completa trae todos los años y los contratos sin
           fecha de firma; una prueba con ANIO, solo los firmados ese año.
+        # Lo que viene escrito debe convertir a su tipo (tests/generic/convierte.sql).
+        columns:
+          - name: fecha_de_firma
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_inicio_del_contrato
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_de_fin_del_contrato
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: ultima_actualizacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_inicio_liquidacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: fecha_fin_liquidacion
+            data_tests: [{convierte: {arguments: {tipo: fecha}}}]
+          - name: es_grupo
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: es_pyme
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: habilita_pago_adelantado
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: liquidaci_n
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: el_contrato_puede_ser_prorrogado
+            data_tests: [{convierte: {arguments: {tipo: si_no}}}]
+          - name: valor_del_contrato
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_de_pago_adelantado
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_facturado
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_pendiente_de_pago
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_pagado
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: valor_pendiente_de_ejecucion
+            data_tests: [{convierte: {arguments: {tipo: monto}}}]
+          - name: dias_adicionados
+            data_tests: [{convierte: {arguments: {tipo: entero}}}]
+          - name: duraci_n_del_contrato
+            data_tests:
+              - convierte: {arguments: {tipo: duracion}}
+              - convierte: {arguments: {tipo: unidad_de_duracion}}

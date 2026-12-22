@@ -16,6 +16,7 @@ import duckdb
 import httpx
 import pytest
 
+from muestra_sintetica import MUESTRA, escribir_raw
 from radar.alcance import Alcance, cargar_alcance
 from radar.extract.cliente import ClienteSocrata
 
@@ -364,13 +365,12 @@ class ApiFalsa:
         return [filas[i] for (i,) in posiciones]
 
 
-@pytest.fixture(autouse=True)
-def sin_internet(monkeypatch) -> None:
-    """Ninguna prueba sale a internet: abrir una conexión o buscar un nombre la detiene.
+def _cortar_internet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Abrir una conexión o buscar un nombre lanza ``RuntimeError``.
 
-    Lanza ``RuntimeError`` y no un error de red, porque el cliente los reintenta y los convierte
-    en ``ErrorDeSocrata``: la prueba podría pasar igual. Los sockets locales entre procesos
-    (``AF_UNIX``) siguen funcionando.
+    No es un error de red, porque el cliente los reintenta y los convierte en ``ErrorDeSocrata``:
+    la prueba podría pasar igual. Los sockets locales entre procesos (``AF_UNIX``) siguen
+    funcionando.
     """
 
     def _bloquear(*_args, **_opciones):
@@ -388,6 +388,12 @@ def sin_internet(monkeypatch) -> None:
         monkeypatch.setattr(socket.socket, metodo, _solo_local(getattr(socket.socket, metodo)))
     for busqueda in ("getaddrinfo", "gethostbyname"):
         monkeypatch.setattr(socket, busqueda, _bloquear)
+
+
+@pytest.fixture(autouse=True)
+def sin_internet(monkeypatch) -> None:
+    """Ninguna prueba sale a internet."""
+    _cortar_internet(monkeypatch)
 
 
 @pytest.fixture
@@ -424,43 +430,60 @@ def crear_api(alcance, filas_sinteticas) -> Callable[..., tuple[ClienteSocrata, 
     return _crear
 
 
-@pytest.fixture
-def correr_dbt(monkeypatch, tmp_path_factory) -> Callable[..., object]:
+@pytest.fixture(scope="session")
+def correr_dbt(tmp_path_factory) -> Callable[..., object]:
     """Corre dbt con el proyecto real (``transform/``) sobre carpetas de prueba.
 
     Sin más argumentos es ``dbt build``; con ellos, otro comando: ``(raw, warehouse, "seed")``.
-
     ``raw`` y ``warehouse`` llegan por ``RADAR_RAW`` y ``RADAR_WAREHOUSE``, como en
     ``make build``; ``target/`` y ``logs/`` van a una carpeta temporal, nunca a ``transform/``.
     Devuelve el ``dbtRunnerResult``.
+
+    Es de sesión para que un build pueda servir a varias pruebas; por eso corta internet y fija
+    las variables en cada corrida, sin contar con las fixtures de cada prueba.
     """
     from dbt.adapters.duckdb.connections import DuckDBConnectionManager
     from dbt.cli.main import dbtRunner
 
     def _correr(raw: Path | str, warehouse: Path | str, *comando: str):
-        monkeypatch.setenv("RADAR_RAW", str(raw))
-        monkeypatch.setenv("RADAR_WAREHOUSE", str(warehouse))
         if warehouse:
             Path(warehouse).parent.mkdir(parents=True, exist_ok=True)
         artefactos = tmp_path_factory.mktemp("dbt")
         proyecto = str(RAIZ / "transform")
-        try:
-            return dbtRunner().invoke(
-                [
-                    *(comando or ("build",)),
-                    "--project-dir",
-                    proyecto,
-                    "--profiles-dir",
-                    proyecto,
-                    "--target-path",
-                    str(artefactos / "target"),
-                    "--log-path",
-                    str(artefactos / "logs"),
-                ]
-            )
-        finally:
-            # dbt-duckdb deja la base abierta en el proceso; con `make build` el proceso termina
-            # y la suelta. Sin esto, abrirla en solo lectura después falla.
-            DuckDBConnectionManager.close_all_connections()
+        with pytest.MonkeyPatch.context() as entorno:
+            _cortar_internet(entorno)
+            entorno.setenv("RADAR_RAW", str(raw))
+            entorno.setenv("RADAR_WAREHOUSE", str(warehouse))
+            try:
+                return dbtRunner().invoke(
+                    [
+                        *(comando or ("build",)),
+                        "--project-dir",
+                        proyecto,
+                        "--profiles-dir",
+                        proyecto,
+                        "--target-path",
+                        str(artefactos / "target"),
+                        "--log-path",
+                        str(artefactos / "logs"),
+                    ]
+                )
+            finally:
+                # dbt-duckdb deja la base abierta en el proceso; con `make build` el proceso
+                # termina y la suelta. Sin esto, abrirla en solo lectura después falla.
+                DuckDBConnectionManager.close_all_connections()
 
     return _correr
+
+
+@pytest.fixture(scope="session")
+def build_sintetico(correr_dbt, tmp_path_factory) -> Path:
+    """La base que deja ``dbt build`` sobre la muestra sintética. Es una sola: no se modifica."""
+    carpeta = tmp_path_factory.mktemp("sintetico")
+    escribir_raw(carpeta / "raw", MUESTRA)
+    warehouse = carpeta / "radar.duckdb"
+    resultado = correr_dbt(carpeta / "raw", warehouse)
+    assert resultado.success, resultado.exception or [
+        r.node.name for r in resultado.result if str(r.status) in {"fail", "error"}
+    ]
+    return warehouse
