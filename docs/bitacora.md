@@ -14,6 +14,37 @@ Formato fijo:
 
 ---
 
+## 2026-12-21 · F2 Corte vertical (borrador: se cierra con la prueba de Power BI)
+
+**Qué hice:**
+- Un extractor mínimo (`make extract`): los 31.793 contratos del Atlántico firmados en 2025, conciliados con el `count(*)` de la API, a un Parquet de solo texto en `data/raw/contratos/fecha_extraccion=2026-12-21/`. Sin token tomó 2 peticiones y 4 s. La carga con conciliación salió de la muestra de la F1 a `radar.extract.carga`, que ahora comparten.
+- El proyecto dbt en `transform/` (`make build`):
+  - una *source* externa sobre el Parquet;
+  - `stg_secop__contratos`, una vista con solo la extracción más reciente y sus tipos;
+  - `mart_contratos_mensual`, una tabla por mes de firma × departamento × modalidad.
+
+  Son 2 modelos y 15 pruebas, entre ellas el grano único y la conciliación del mart con el staging.
+- El exportador (`make export`): el mart pasa a `data/export/mart_contratos_mensual.parquet` solo si trae exactamente las columnas y los tipos de su contrato. Va con Snappy y con la fuente y la licencia en los metadatos: 119 filas, 3,4 KB.
+- `make pipeline`, que une los tres pasos. Un clon limpio lo corrió sin `make setup` en 32 s y dio un Parquet idéntico byte a byte.
+- La guía de Power BI ([`powerbi/README.md`](../powerbi/README.md)) y el [ADR-004](decisiones/ADR-004-parquet-en-releases-para-power-bi.md), como propuesta.
+
+**Qué aprendí:**
+- En DuckDB, `sum` de un `decimal(18, 2)` da `decimal(38, 2)`, y `date_trunc` da `timestamp`. Sin un `cast` explícito, el mart no cumple su contrato de exportación.
+- dbt-duckdb pasa `external_location` por el `str.format` de Python, así que unas llaves dentro, como `hive_types = {...}`, rompen la *source*. El tipo de `fecha_extraccion` se fija en el staging.
+- dbt-duckdb deja la base abierta mientras vive el proceso. En las pruebas hay que soltarla antes de abrirla en solo lectura.
+- Con un contrato por grupo, un `count(distinct …)` o un `max(…)` en el mart pasaban por buenos. Probar una agregación exige dos filas en el mismo grupo.
+- Power BI no lee Parquet de cualquier URL: el conector solo admite archivos locales y de Azure. Desde GitHub hay que cargarlo antes en memoria con `Binary.Buffer`. Es justo lo que un corte vertical saca a la luz en la semana 2 y no en la 8.
+- Con los mismos datos y la misma fecha de extracción, el Parquet sale idéntico byte a byte: se puede comprobar con un SHA-256.
+
+**Qué decidí y por qué:**
+- dbt Core 1.12 y no dbt v2: el ADR-002 fijó la 1.12, y la v1.x sigue con soporte completo.
+- La exportación va en Python, después de `dbt build`, y no con la materialización `external` de dbt-duckdb. Así, si una prueba falla, no se publica nada.
+- Un contrato de exportación: solo sale lo declarado. Una columna de más, como un documento, hace fallar la exportación.
+- El raw se particiona por fecha de extracción, en hora de Colombia, y el staging lee solo la más reciente: repetir el mismo día no duplica nada.
+- Power BI corre en un PC con Windows. El Parquet le llega desde un pre-release de prueba y, al cerrar la fase, desde la v0.1.0.
+
+**Pendiente:** la prueba en Power BI y la explicación del flujo con mis palabras.
+
 ## 2026-12-21 · F1 Conocer la fuente
 
 **Qué hice:**

@@ -106,7 +106,7 @@ Cada subpregunta tiene indicadores propios y una página en el tablero.
 
 | Opción | A favor | En contra |
 |---|---|---|
-| **A. Parquet de los marts publicados en GitHub Releases (recomendada)** | Power Query los lee con `Parquet.Document(Web.Contents(...))`. La URL es pública y estable, y el refresco en la nube no necesita gateway | Los archivos deben ser livianos: marts podados. A esta escala no es problema |
+| **A. Parquet de los marts publicados en GitHub Releases (elegida en el [ADR-004](decisiones/ADR-004-parquet-en-releases-para-power-bi.md))** | Power Query los lee con `Parquet.Document(Binary.Buffer(Web.Contents(...)))`. La URL es pública y estable, y el refresco en la nube no necesita gateway | Los archivos deben ser livianos: marts podados. `Binary.Buffer` carga el archivo entero en memoria. A esta escala no es problema |
 | B. Conexión ODBC directa al archivo DuckDB | Sin pasos intermedios | Solo funciona en local. Para refrescar en la nube exige un gateway en Windows |
 | C. MotherDuck (DuckDB en la nube) | Elegante | Otra cuenta y otro servicio que mantener |
 
@@ -121,6 +121,8 @@ Power BI Desktop solo existe para Windows, y tu Mac es Apple Silicon (arm64).
 | C. Prescindir de Power BI (Evidence, Streamlit) | Todo en el Mac | Se pierde DAX, que es parte central de la propuesta |
 
 **Recomendación: A o B**, según lo que tengas. Se decide en la Fase 0 y se prueba en la Fase 2 (corte vertical), para no descubrir el problema en la semana 8.
+
+**Decisión (F2): B, un PC con Windows.** El Parquet le llega desde un GitHub Release ([ADR-004](decisiones/ADR-004-parquet-en-releases-para-power-bi.md)), y la guía está en [`powerbi/README.md`](../powerbi/README.md). En Windows no se hacen commits: al Mac vuelven solo las capturas y lo observado.
 
 Publicar en Power BI Service (publicar en la web o refresco programado) requiere una cuenta de trabajo o de estudio: Microsoft no acepta correos personales como Gmail. Si no hay una, la evidencia queda en el repositorio: proyecto PBIP, PDF exportado, capturas y un video corto.
 
@@ -489,14 +491,16 @@ RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contrato
 
 - Relaciones uno a muchos con filtro en una sola dirección. `dim_fecha` marcada como tabla de fechas.
 - Claves ocultas, medidas en una tabla de medidas con carpetas y descripciones.
-- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`:
+- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`. Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Desde GitHub hay que cargar antes el archivo en memoria con `Binary.Buffer`; sin eso aparece el error «Parquet.Document cannot be used with streamed binary values». La F2 lo prueba con `mart_contratos_mensual.parquet` ([`powerbi/README.md`](../powerbi/README.md)):
 
 ```m
 let
     Origen = Parquet.Document(
-        Web.Contents(
-            "https://github.com",
-            [RelativePath = "<usuario>/radar-contratacion/releases/latest/download/fct_contratos.parquet"]
+        Binary.Buffer(
+            Web.Contents(
+                "https://github.com",
+                [RelativePath = "francode8/radar-contratacion/releases/latest/download/fct_contratos.parquet"]
+            )
         )
     )
 in
