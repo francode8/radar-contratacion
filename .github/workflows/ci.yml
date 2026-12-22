@@ -44,3 +44,8 @@ jobs:
 
       - name: Pruebas
         run: make test
+
+      # La foto real trae nombres y documentos, y no se versiona. Aquí dbt corre sobre una muestra
+      # inventada, con un caso por cada problema de calidad (tests/muestra_sintetica.py).
+      - name: dbt build con datos sintéticos
+        run: make build-sintetico
