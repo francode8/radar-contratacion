@@ -141,7 +141,7 @@ Un *seed* es un CSV pequeño que se versiona con el código (`transform/seeds/`)
 | Seed | Qué trae | Fuente | Cuándo se actualiza |
 |---|---|---|---|
 | `smmlv` | Salario mínimo por año, 2015–2026 | El decreto de cada año, con su enlace | Al salir el decreto del año siguiente |
-| `ipc` | Índice de precios por mes, enero de 2015 a noviembre de 2026 | DANE, serie de empalme (base diciembre de 2018 = 100) | Con cada boletín mensual |
+| `ipc` | Índice de precios por mes, desde enero de 2015 | DANE, serie de empalme (base diciembre de 2018 = 100) | Con cada boletín mensual |
 | `festivos` | Festivos de 2015 a 2027 | Ley 51 de 1983 y Ley 2578 de 2026 | Si cambia la ley o hacen falta más años |
 | `ley_garantias` | Periodos en que se restringe la contratación por elecciones | Ley 996 de 2005 y las fechas de cada elección | Al fijarse una elección |
 | `mapa_modalidades` | El grupo de cada modalidad | Propia | Si `make build` avisa de una modalidad nueva |

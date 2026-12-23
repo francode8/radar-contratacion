@@ -13,6 +13,9 @@ vars:
   # Los años de dim_fecha. Para ampliarlos hacen falta antes sus festivos (seed festivos).
   calendario_desde: "2015-01-01"
   calendario_hasta: "2027-12-31"
+  # El mes de los pesos constantes. Es fijo: si se moviera solo, todas las cifras publicadas
+  # cambiarían cada semana.
+  ipc_base: "2025-12-01"
 
 flags:
   send_anonymous_usage_stats: false

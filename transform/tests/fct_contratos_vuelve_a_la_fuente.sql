@@ -33,6 +33,23 @@ oferentes as (
         on procesos.modalidad_de_contratacion = modalidades.modalidad
 ),
 
+-- El último índice que se conocía el día de cada firma.
+precios as (
+    select
+        contratos.id_contrato,
+        arg_max(ipc.indice, ipc.mes) as indice
+    from {{ ref('stg_secop__contratos') }} as contratos
+    inner join {{ ref('ipc') }} as ipc
+        on contratos.fecha_de_firma >= ipc.mes
+    group by contratos.id_contrato
+),
+
+base as (
+    select indice
+    from {{ ref('ipc') }}
+    where mes = date '{{ var("ipc_base") }}'
+),
+
 fuente as (
     select
         contratos.id_contrato,
@@ -63,6 +80,16 @@ fuente as (
             end as dia_{{ nombre }},
         {% endfor %}
         contratos.valor_del_contrato,
+        if(
+            dias_firma.fecha is null,
+            null,
+            cast(
+                round(
+                    cast(contratos.valor_del_contrato as double) * base.indice / precios.indice, 2
+                ) as decimal(18, 2)
+            )
+        ) as valor_contrato_constante,
+        calidad.q05,
         contratos.valor_pagado,
         iniciales.valor_inicial_estimado,
         iniciales.metodo_valor_inicial,
@@ -79,6 +106,11 @@ fuente as (
         ) as n_oferentes,
         contratos.fecha_extraccion
     from {{ ref('stg_secop__contratos') }} as contratos
+    cross join base
+    left join precios
+        on contratos.id_contrato = precios.id_contrato
+    left join {{ ref('int_contratos__calidad') }} as calidad
+        on contratos.id_contrato = calidad.id_contrato
     left join {{ ref('int_contratos__proveedor') }} as proveedores
         on contratos.id_contrato = proveedores.id_contrato
     left join {{ ref('int_contratos__inicial') }} as iniciales
@@ -111,6 +143,8 @@ estrella as (
                 as dia_{{ nombre }},
         {% endfor %}
         hechos.valor_contrato,
+        hechos.valor_contrato_constante,
+        hechos.valor_extremo,
         hechos.valor_pagado,
         hechos.valor_inicial_estimado,
         hechos.metodo_valor_inicial,

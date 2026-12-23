@@ -1296,6 +1296,8 @@ def test_fct_contratos_tiene_sus_columnas_y_tipos(build_sintetico):
         ("tipo_de_contrato", "VARCHAR"),
         ("es_prestacion_servicios", "BOOLEAN"),
         ("valor_contrato", "DECIMAL(18,2)"),
+        ("valor_contrato_constante", "DECIMAL(18,2)"),
+        ("valor_extremo", "BOOLEAN"),
         ("valor_inicial_estimado", "DECIMAL(18,2)"),
         ("metodo_valor_inicial", "VARCHAR"),
         ("valor_adicionado", "DECIMAL(18,2)"),

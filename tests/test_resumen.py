@@ -119,6 +119,20 @@ def test_cuenta_lo_que_paso(tmp_path):
     assert _filas(texto, "Prueba") == {"`tres`": ["7"]}
 
 
+def test_el_aviso_que_pide_hacer_algo_queda_a_la_vista(tmp_path):
+    """Plegado entre los demás, nadie vería que falta un mes del IPC."""
+    target = _corrida(
+        tmp_path,
+        _resultado("test", "ipc_al_dia", "warn", 1),
+        _resultado("test", "otra", "warn", 2),
+    )
+    a_la_vista, plegado = resumen(target, SIN_BASE).split("<details>", 1)
+    filas, que_hacer = _filas(a_la_vista, "Avisó")["`ipc_al_dia`"]
+    assert filas == "1"
+    assert "`transform/seeds/ipc.csv`" in que_hacer
+    assert _filas(plegado, "Prueba") == {"`otra`": ["2"]}
+
+
 def test_un_build_bueno_no_dice_que_hacer(tmp_path):
     target = _corrida(tmp_path, _resultado("test", "una", "pass", 0))
     texto = resumen(target, SIN_BASE)

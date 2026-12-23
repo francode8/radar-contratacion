@@ -101,7 +101,9 @@ def test_smmlv_sube_lo_que_dice_cada_decreto():
 def test_ipc_da_las_variaciones_que_publica_el_dane():
     """Las variaciones salen de los boletines del DANE; el seed solo trae el índice."""
     indice = {date.fromisoformat(fila["mes"]): float(fila["indice"]) for fila in _leer("ipc")}
-    assert list(indice) == [date(2015 + i // 12, i % 12 + 1, 1) for i in range(143)]
+    # Un mes tras otro, sin huecos. Eran 143 en noviembre de 2026, y cada boletín agrega uno.
+    assert len(indice) >= 143
+    assert list(indice) == [date(2015 + i // 12, i % 12 + 1, 1) for i in range(len(indice))]
     assert indice[date(2018, 12, 1)] == 100
 
     def variacion(hasta: tuple[int, int], desde: tuple[int, int]) -> float:

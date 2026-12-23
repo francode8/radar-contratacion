@@ -25,6 +25,14 @@ ofertas as (
         on cruces.id_del_proceso = procesos.id_del_proceso
     left join {{ ref('mapa_modalidades') }} as modalidades
         on procesos.modalidad_de_contratacion = modalidades.modalidad
+),
+
+-- Para los pesos constantes: el índice de la base, y el último mes que ha publicado el DANE.
+precios as (
+    select
+        max(mes) as ultimo_mes,
+        max(indice) filter (where mes = date '{{ var("ipc_base") }}') as indice_base
+    from {{ ref('ipc') }}
 )
 
 select
@@ -51,6 +59,13 @@ select
 
     -- Cuánto vale, cuánto dura y cuánto cambió
     contratos.valor_del_contrato as valor_contrato,
+    -- En double: con decimales, los valores más altos se desbordan al multiplicar.
+    cast(
+        round(
+            cast(contratos.valor_del_contrato as double) * precios.indice_base / indices.indice, 2
+        ) as decimal(18, 2)
+    ) as valor_contrato_constante,
+    calidad.q05 as valor_extremo,
     iniciales.valor_inicial_estimado,
     iniciales.metodo_valor_inicial,
     iniciales.valor_adicionado,
@@ -63,6 +78,14 @@ select
     cast(ofertas.oferentes as integer) as n_oferentes,
     contratos.fecha_extraccion
 from contratos
+cross join precios
+-- El índice del mes de la firma o, si no ha salido, el último. Sin firma no hay índice.
+left join {{ ref('ipc') }} as indices
+    on
+        least(date_trunc('month', contratos.fecha_de_firma), precios.ultimo_mes) = indices.mes
+        and {{ fecha_key('contratos.fecha_de_firma') }} > 0
+left join {{ ref('int_contratos__calidad') }} as calidad
+    on contratos.id_contrato = calidad.id_contrato
 left join {{ ref('int_contratos__proveedor') }} as proveedores
     on contratos.id_contrato = proveedores.id_contrato
 left join {{ ref('int_contratos__inicial') }} as iniciales
