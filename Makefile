@@ -43,8 +43,10 @@ format: ## Corrige y formatea el código con ruff
 	uv run --locked ruff check --fix .
 	uv run --locked ruff format .
 
-test: ## Corre las pruebas
-	uv run --locked pytest
+# Una tras otra, en GitHub tardan más de nueve minutos, y el CI tiene quince.
+# Cada archivo va entero a un proceso, para no armar dos veces lo que sus pruebas comparten.
+test: ## Corre las pruebas, repartidas en cuatro procesos
+	uv run --locked pytest -n 4 --dist loadscope
 
 hooks: ## Corre todos los hooks de pre-commit sobre el repo
 	uv run --locked pre-commit run --all-files --show-diff-on-failure

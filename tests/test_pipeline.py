@@ -490,6 +490,13 @@ def test_make_check_corre_lo_mismo_que_el_ci():
 
 
 @necesita_make
+def test_las_pruebas_corren_en_cuatro_procesos():
+    """Una tras otra, en GitHub tardan más de nueve de los quince minutos que tiene el CI."""
+    (comando,) = _plan_de_make("test")
+    assert "pytest -n 4 " in comando
+
+
+@necesita_make
 def test_la_actualizacion_semanal_corre_los_pasos_de_make_pipeline():
     """Van sueltos para que cada secreto llegue solo al que lo usa. El orden es el mismo."""
     objetivos = _objetivos_de_make(_trabajo("actualizacion_semanal.yml", "construir"))
