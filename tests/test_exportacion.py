@@ -9,7 +9,12 @@ import pytest
 
 from radar import __version__
 from radar.export import parquet
-from radar.export.parquet import ErrorDeExportacion, ResumenExportacion, exportar
+from radar.export.parquet import (
+    EXPORTABLES,
+    ErrorDeExportacion,
+    ResumenExportacion,
+    exportar,
+)
 
 DIA = date(2026, 12, 21)
 RUTAS = (parquet.RUTA_WAREHOUSE, parquet.RUTA_EXPORT)
@@ -26,6 +31,24 @@ FILAS = [
     (date(2025, 6, 1), "Atlántico", "Mínima cuantía", 1, Decimal("0.00"), DIA),
     (date(2025, 3, 1), "Atlántico", "Contratación directa", 2, Decimal("16000000.50"), DIA),
 ]
+# Las otras siete tablas traen una fila con esto en cada columna.
+EJEMPLO = {
+    "VARCHAR": "Sin información",
+    "DATE": DIA,
+    "INTEGER": 1,
+    "BOOLEAN": False,
+    "DECIMAL(18,2)": Decimal("1.00"),
+}
+# Nombre, documento y si está protegido, como en int_contratos__proveedor.
+PROVEEDORES = [
+    ("Persona Ficticia Uno", "1000000001", True),
+    ("Persona Ficticia Dos", "AB12345", True),
+    ("Ficticio", "1000000009", True),
+    ("Proveedor Ficticio S.A.S.", "900000001", False),
+]
+ARCHIVOS = sorted(f"{exportable.tabla}.parquet" for exportable in EXPORTABLES)
+SECOP = "https://community.secop.gov.co/Public/Tendering"
+SEEDS = Path(__file__).resolve().parents[1] / "transform" / "seeds"
 
 
 @pytest.fixture(autouse=True)
@@ -38,16 +61,42 @@ def entorno(monkeypatch, tmp_path):
 
 
 def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") -> Path:
-    """Una base como la de dbt, con main.mart_contratos_mensual."""
+    """Una base como la de dbt. ``filas`` y ``columnas`` son las de main.mart_contratos_mensual."""
     base = carpeta / nombre
     base.parent.mkdir(parents=True, exist_ok=True)
+    tablas = {
+        exportable.tabla: (
+            dict(exportable.columnas),
+            [[EJEMPLO[t] for _, t in exportable.columnas]],
+        )
+        for exportable in EXPORTABLES
+        if exportable.tabla != "mart_contratos_mensual"
+    }
+    tablas["mart_contratos_mensual"] = (columnas, filas)
+    tablas["int_contratos__proveedor"] = (
+        {"nombre": "VARCHAR", "documento": "VARCHAR", "protegido": "BOOLEAN"},
+        PROVEEDORES,
+    )
     with duckdb.connect(str(base)) as con:
-        definicion = ", ".join(f'"{c}" {t}' for c, t in columnas.items())
-        con.execute(f"CREATE TABLE main.mart_contratos_mensual ({definicion})")
-        if filas:
-            marcas = ", ".join("?" for _ in columnas)
-            con.executemany(f"INSERT INTO main.mart_contratos_mensual VALUES ({marcas})", filas)
+        for tabla, (tipos, contenido) in tablas.items():
+            definicion = ", ".join(f'"{c}" {t}' for c, t in tipos.items())
+            con.execute(f"CREATE TABLE main.{tabla} ({definicion})")
+            if contenido:
+                marcas = ", ".join("?" for _ in tipos)
+                con.executemany(f"INSERT INTO main.{tabla} VALUES ({marcas})", contenido)
+        for seed in ("mapa_tipos_empresa", "mapa_modalidades", "unspsc", "festivos"):
+            con.read_csv(str(SEEDS / f"{seed}.csv"), all_varchar=True).create(f"main.{seed}")
     return base
+
+
+def _cambiar(base: Path, sql: str) -> Path:
+    with duckdb.connect(str(base)) as con:
+        con.execute(sql)
+    return base
+
+
+def _contenido(salida: Path) -> dict[str, bytes]:
+    return {ruta.name: ruta.read_bytes() for ruta in salida.iterdir()}
 
 
 def _carpeta(tmp_path: Path) -> Path:
@@ -71,7 +120,7 @@ def test_exporta_el_mart_con_sus_columnas_y_tipos(tmp_path):
     salida = carpeta / "export"
     resumen = exportar(_base(carpeta), salida)
     archivo = salida / "mart_contratos_mensual.parquet"
-    assert resumen == [ResumenExportacion("mart_contratos_mensual", archivo, 2)]
+    assert resumen[0] == ResumenExportacion("mart_contratos_mensual", archivo, 2)
     tipos, filas = _leer(archivo)
     assert tipos == list(COLUMNAS.items())
     assert filas == [FILAS[1], FILAS[0]]
@@ -80,18 +129,40 @@ def test_exporta_el_mart_con_sus_columnas_y_tipos(tmp_path):
             "SELECT DISTINCT compression FROM parquet_metadata(?)", [str(archivo)]
         ).fetchall()
     assert compresion == [("SNAPPY",)]
-    assert sorted(ruta.name for ruta in salida.iterdir()) == ["mart_contratos_mensual.parquet"]
+    assert sorted(ruta.name for ruta in salida.iterdir()) == ARCHIVOS
+
+
+def test_salen_el_mensual_y_las_siete_tablas_de_la_estrella(build_sintetico, tmp_path):
+    """Con lo que deja dbt. El mensual conserva lo que Power BI lee desde la v0.1.0."""
+    resumen = exportar(build_sintetico.warehouse, tmp_path / "export")
+    assert [tabla.tabla for tabla in resumen] == [
+        "mart_contratos_mensual",
+        "dim_entidad",
+        "dim_proveedor",
+        "dim_modalidad",
+        "dim_categoria",
+        "dim_fecha",
+        "fct_contratos",
+        "fct_modificaciones",
+    ]
+    assert all(tabla.filas > 0 for tabla in resumen)
+    tipos, _ = _leer(resumen[0].archivo)
+    assert tipos == list(COLUMNAS.items())
+
+
+def _metadatos(archivo: Path) -> dict[str, str]:
+    with duckdb.connect() as con:
+        return dict(
+            con.execute(
+                "SELECT decode(key), decode(value) FROM parquet_kv_metadata(?)", [str(archivo)]
+            ).fetchall()
+        )
 
 
 def test_el_parquet_lleva_fuente_y_licencia(tmp_path):
     carpeta = _carpeta(tmp_path)
     exportar(_base(carpeta), carpeta / "export")
-    archivo = carpeta / "export" / "mart_contratos_mensual.parquet"
-    with duckdb.connect() as con:
-        pares = con.execute(
-            "SELECT decode(key), decode(value) FROM parquet_kv_metadata(?)", [str(archivo)]
-        ).fetchall()
-    metadatos = dict(pares)
+    metadatos = _metadatos(carpeta / "export" / "mart_contratos_mensual.parquet")
     assert metadatos["licencia"] == "CC BY-SA 4.0"
     assert "jbjy-vk9h" in metadatos["fuente"]
     assert metadatos["atribucion"] == (
@@ -99,6 +170,18 @@ def test_el_parquet_lleva_fuente_y_licencia(tmp_path):
     )
     assert metadatos["generado_por"] == f"radar-contratacion {__version__}"
     assert metadatos["fecha_extraccion"] == "2026-12-21"
+
+
+def test_cada_dimension_dice_de_que_foto_y_de_que_fuentes_sale(tmp_path):
+    """Las dimensiones no traen la fecha de la foto en una columna: la dicen sus metadatos."""
+    salida = _carpeta(tmp_path) / "export"
+    exportar(_base(salida.parent), salida)
+    todos = {archivo: _metadatos(salida / archivo) for archivo in ARCHIVOS}
+    assert {metadatos["fecha_extraccion"] for metadatos in todos.values()} == {"2026-12-21"}
+    assert {metadatos["licencia"] for metadatos in todos.values()} == {"CC BY-SA 4.0"}
+    assert "qmzu-gj57" in todos["dim_proveedor.parquet"]["fuente"]
+    # El calendario es propio: no se le atribuye a nadie más.
+    assert "Colombia Compra Eficiente" not in todos["dim_fecha.parquet"]["atribucion"]
 
 
 def test_exportar_no_publica_si_la_relectura_no_coincide(tmp_path, monkeypatch):
@@ -117,7 +200,272 @@ def test_exportar_no_publica_si_la_relectura_no_coincide(tmp_path, monkeypatch):
     with pytest.raises(ErrorDeExportacion, match="la relectura no coincide"):
         exportar(otra, salida)
     assert archivo.read_bytes() == previo
-    assert sorted(ruta.name for ruta in salida.iterdir()) == ["mart_contratos_mensual.parquet"]
+    assert sorted(ruta.name for ruta in salida.iterdir()) == ARCHIVOS
+
+
+def test_si_una_tabla_falla_no_cambia_ningun_archivo(tmp_path, monkeypatch):
+    """Una mezcla de archivos de dos corridas tendría claves que no cruzan."""
+    carpeta = _carpeta(tmp_path)
+    salida = carpeta / "export"
+    exportar(_base(carpeta), salida)
+    previos = _contenido(salida)
+    ultima = EXPORTABLES[-1].tabla
+    verificar = parquet._verificar
+
+    def _falla_la_ultima(con, consulta, columnas, parcial) -> None:
+        verificar(con, consulta, columnas, parcial)
+        if parcial.name.startswith(ultima):
+            raise ErrorDeExportacion("la relectura no coincide")
+
+    monkeypatch.setattr(parquet, "_verificar", _falla_la_ultima)
+    otra = _cambiar(
+        _base(carpeta, filas=FILAS[:1], nombre="otra.duckdb"),
+        "UPDATE main.dim_entidad SET sector = 'Otro sector'",
+    )
+    with pytest.raises(ErrorDeExportacion, match="la relectura no coincide"):
+        exportar(otra, salida)
+    assert _contenido(salida) == previos
+
+
+@pytest.mark.parametrize("cuantos", [0, 1, 6])
+def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monkeypatch, cuantos):
+    """Puede faltar alguno, pero nunca quedan unos de una corrida y otros de la anterior."""
+    carpeta = _carpeta(tmp_path)
+    salida = carpeta / "export"
+    exportar(_base(carpeta), salida)
+    previos = _contenido(salida)
+    hechos = []
+    reemplazar = Path.replace
+
+    def _sin_permiso(origen: Path, destino: Path) -> Path:
+        if len(hechos) == cuantos:
+            raise PermissionError("no se puede escribir")
+        hechos.append(destino)
+        return reemplazar(origen, destino)
+
+    monkeypatch.setattr(Path, "replace", _sin_permiso)
+    # Otra foto: cambia la fecha que va en los metadatos de todos.
+    otra = _cambiar(
+        _base(carpeta, nombre="otra.duckdb"),
+        "UPDATE main.fct_contratos SET fecha_extraccion = DATE '2026-12-28'",
+    )
+    with pytest.raises(PermissionError):
+        exportar(otra, salida)
+    quedan = _contenido(salida)
+    assert len(quedan) == cuantos
+    assert not [nombre for nombre, bytes_ in quedan.items() if bytes_ == previos[nombre]]
+
+
+@pytest.mark.parametrize(
+    ("tabla", "columna", "dato"),
+    [
+        ("dim_proveedor", "proveedor_nombre_publico", "  persona   FICTICIA  úno "),
+        ("dim_proveedor", "proveedor_nombre_publico", "Persona-Ficticia, Uno."),
+        ("dim_proveedor", "proveedor_nombre_publico", "Ferretería Persona Ficticia Uno S.A.S."),
+        ("dim_proveedor", "proveedor_nombre_publico", "FICTICIO."),
+        ("dim_proveedor", "proveedor_nombre_publico", "Persona natural · Persona Ficticia Uno"),
+        ("dim_proveedor", "proveedor_nombre_publico", "Ficticia 100 - 000 - 0001"),
+        ("dim_entidad", "sector", "Persona Ficticia Uno"),
+        ("fct_contratos", "estado_contrato", "1000000001"),
+        ("fct_contratos", "estado_contrato", "1.000.000.001"),
+        ("fct_contratos", "tipo_de_contrato", "Obra de 1000000001"),
+        # No es de nadie que se conozca, pero parece un correo o un documento.
+        ("fct_contratos", "tipo_de_contrato", "Obra de nadie@ficticia.example"),
+        ("fct_modificaciones", "tipo", "Cesión a 20.000.002"),
+        ("fct_modificaciones", "tipo", "Cesión a AB12345"),
+        # Pegado a un identificador o a un enlace.
+        ("fct_contratos", "id_contrato", "CO1.PCCNTR.1 Una Persona"),
+        (
+            "fct_contratos",
+            "url_proceso",
+            f"{SECOP}/OpportunityDetail/Index?noticeUID=CO1.NTC.1&de=Una+Persona",
+        ),
+    ],
+    ids=[
+        "nombre",
+        "nombre con signos",
+        "nombre dentro de otro",
+        "nombre de una palabra",
+        "nombre en la etiqueta",
+        "documento en grupos",
+        "sector de una entidad",
+        "documento",
+        "documento con puntos",
+        "documento dentro de un texto",
+        "un correo",
+        "un número largo",
+        "un pasaporte",
+        "identificador",
+        "enlace",
+    ],
+)
+def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
+    """El dato aparece en una columna que sí se exporta, por ejemplo por unir mal dos tablas."""
+    carpeta = _carpeta(tmp_path)
+    salida = carpeta / "export"
+    exportar(_base(carpeta), salida)
+    previos = _contenido(salida)
+    otra = _cambiar(
+        _base(carpeta, nombre="otra.duckdb"), f"UPDATE main.{tabla} SET {columna} = '{dato}'"
+    )
+    with pytest.raises(ErrorDeExportacion) as fallo:
+        exportar(otra, salida)
+    mensaje = str(fallo.value)
+    assert f"{tabla}.{columna}" in mensaje
+    # El mensaje puede quedar en el registro del CI, que es público.
+    for privado in (dato.strip(), "Persona Ficticia Uno", "Una Persona", "1000000001"):
+        assert privado.lower() not in mensaje.lower()
+    assert _contenido(salida) == previos
+
+
+@pytest.mark.parametrize(
+    ("tabla", "columna"),
+    [
+        ("dim_entidad", "entidad_key"),
+        ("dim_proveedor", "proveedor_key"),
+        ("dim_proveedor", "tipo_proveedor"),
+        ("dim_modalidad", "modalidad_key"),
+        ("dim_categoria", "categoria_key"),
+        ("dim_categoria", "clase"),
+        ("dim_categoria", "familia"),
+        ("fct_contratos", "id_contrato"),
+        ("fct_contratos", "url_proceso"),
+        ("fct_contratos", "metodo_valor_inicial"),
+        ("fct_contratos", "metodo_plazo_inicial"),
+        ("fct_modificaciones", "identificador_modificacion"),
+    ],
+)
+def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
+    """Aunque no sea de nadie que se conozca."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), f"UPDATE main.{tabla} SET {columna} = 'Una Persona'")
+    with pytest.raises(ErrorDeExportacion, match=rf"{tabla}\.{columna} no tiene la forma"):
+        exportar(base, carpeta / "export")
+
+
+def test_un_nombre_que_se_muestra_y_lleva_alguien_protegido_es_una_fuga(tmp_path):
+    """Aunque el nombre sea el de una empresa: si alguien protegido lo lleva, no puede salir."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        """
+        INSERT INTO main.int_contratos__proveedor VALUES ('PROVEEDOR FICTICIO S.A.S.', NULL, true);
+        UPDATE main.dim_proveedor SET proveedor_nombre_publico = 'Proveedor Ficticio S.A.S.';
+        """,
+    )
+    with pytest.raises(ErrorDeExportacion, match=r"dim_proveedor\.proveedor_nombre_publico"):
+        exportar(base, carpeta / "export")
+
+
+@pytest.mark.parametrize("texto", ["Persona Ficticia Uno", "Animales de granja"])
+def test_un_texto_publico_solo_lo_es_en_su_columna(tmp_path, texto):
+    """Una ciudad o una clase se pueden llamar como alguien protegido; un tipo de contrato, no."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        f"""
+        INSERT INTO main.int_contratos__proveedor VALUES ('Animales de granja', NULL, true);
+        UPDATE main.dim_entidad SET ciudad = 'Persona Ficticia Uno';
+        UPDATE main.dim_categoria SET nombre_clase = 'Animales de granja';
+        UPDATE main.fct_contratos SET tipo_de_contrato = '{texto}';
+        """,
+    )
+    with pytest.raises(ErrorDeExportacion, match=r"fct_contratos\.tipo_de_contrato"):
+        exportar(base, carpeta / "export")
+
+
+def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
+    """Las formas que trae la fuente: los dos enlaces de SECOP II y la etiqueta de un protegido."""
+    carpeta = _carpeta(tmp_path)
+    clave = "0a1b" * 8
+    aviso = "noticeUID=CO1.NTC.1&isFromPublicArea=True&isModal=true&asPopupView=true"
+    base = _cambiar(
+        _base(carpeta),
+        f"""
+        UPDATE main.fct_contratos SET
+            id_contrato = 'CO1.PCCNTR.1',
+            url_proceso = '{SECOP}/OpportunityDetail/Index?{aviso}',
+            proveedor_key = '{clave}',
+            entidad_key = '-1',
+            tipo_de_contrato = 'Prestación de servicios',
+            metodo_valor_inicial = 'primera versión',
+            metodo_plazo_inicial = NULL;
+        INSERT INTO main.fct_contratos BY NAME
+            SELECT * REPLACE (
+                'CO1.PCCNTR.2' AS id_contrato,
+                '{SECOP}/ContractNoticeManagement/Index?currentLanguage=es-CO&Page=login'
+                || '&Country=CO&SkinName=CCE' AS url_proceso
+            ) FROM main.fct_contratos;
+        UPDATE main.fct_modificaciones SET
+            id_contrato = 'CO1.PCCNTR.1', identificador_modificacion = 'CO1.CTRMOD.1';
+        UPDATE main.dim_proveedor SET
+            proveedor_key = '{clave}',
+            proveedor_nombre_publico = 'Persona natural · 0123456789',
+            tipo_proveedor = 'Persona natural';
+        """,
+    )
+    assert len(exportar(base, carpeta / "export")) == len(EXPORTABLES)
+
+
+def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
+    """Hay entidades que también son proveedoras, y en la fuente hay 52 personas con el nombre
+    «Persona natural». Un documento de seis dígitos puede ser igual al código de una clase."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        """
+        INSERT INTO main.int_contratos__proveedor VALUES
+            ('Alcaldía Ficticia', '890000001', true),
+            ('PERSONA NATURAL', '1000000002', true),
+            ('Sin Información', '1000000003', true),
+            ('Animales de granja', '101015', true),
+            ('De la', '1000000004', true);
+        UPDATE main.dim_categoria SET clase = '101015', nombre_clase = 'Animales de granja';
+        UPDATE main.dim_entidad
+        SET nombre_entidad = 'ALCALDIA FICTICIA', nit_entidad = '890000001';
+        UPDATE main.dim_proveedor
+        SET proveedor_nombre_publico = 'Proveedor de la Loma S.A.S.',
+            tipo_proveedor = 'Persona natural';
+        """,
+    )
+    assert len(exportar(base, carpeta / "export")) == len(EXPORTABLES)
+
+
+def test_un_nombre_sin_letras_ni_numeros_no_es_una_fuga(tmp_path):
+    """Alguien protegido se llama «...»: no se confunde con otro texto que solo trae signos."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        """
+        INSERT INTO main.int_contratos__proveedor VALUES ('...', '1000000002', true);
+        UPDATE main.dim_entidad SET sector = '-';
+        """,
+    )
+    assert len(exportar(base, carpeta / "export")) == len(EXPORTABLES)
+
+
+def test_ningun_parquet_trae_a_una_persona_protegida(build_sintetico, tmp_path):
+    """Sobre lo que deja dbt: ni como celda completa ni dentro de otro texto."""
+    resumen = exportar(build_sintetico.warehouse, tmp_path / "export")
+    with duckdb.connect(str(build_sintetico.warehouse), read_only=True) as con:
+        protegidos = {
+            valor.lower()
+            for (valor,) in con.execute(
+                "SELECT nombre FROM main.int_contratos__proveedor "
+                "WHERE protegido AND nombre IS NOT NULL UNION "
+                "SELECT documento FROM main.int_contratos__proveedor "
+                "WHERE protegido AND documento IS NOT NULL"
+            ).fetchall()
+        }
+    assert "persona ficticia uno" in protegidos
+    celdas = {
+        str(celda).lower()
+        for tabla in resumen
+        for fila in _leer(tabla.archivo)[1]
+        for celda in fila
+    }
+    assert "proveedor ficticio s.a.s." in celdas
+    assert [celda for celda in celdas if any(privado in celda for privado in protegidos)] == []
 
 
 def test_columna_no_declarada_no_se_exporta(tmp_path):
@@ -133,7 +481,7 @@ def test_columna_no_declarada_no_se_exporta(tmp_path):
     with pytest.raises(ErrorDeExportacion, match="documento_proveedor"):
         exportar(otra, salida)
     assert archivo.read_bytes() == previo
-    assert sorted(ruta.name for ruta in salida.iterdir()) == ["mart_contratos_mensual.parquet"]
+    assert sorted(ruta.name for ruta in salida.iterdir()) == ARCHIVOS
 
 
 def test_columna_que_falta_no_se_exporta(tmp_path):
@@ -163,11 +511,26 @@ def test_sin_el_mart_falla_con_mensaje(tmp_path):
         exportar(base, carpeta / "export")
 
 
+def test_sin_saber_quien_esta_protegido_no_se_exporta(tmp_path):
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), "DROP TABLE main.int_contratos__proveedor")
+    with pytest.raises(ErrorDeExportacion, match=r"int_contratos__proveedor.*make build"):
+        exportar(base, carpeta / "export")
+    assert not (carpeta / "export").exists()
+
+
 def test_mart_vacio_no_se_exporta(tmp_path):
     carpeta = _carpeta(tmp_path)
     with pytest.raises(ErrorDeExportacion, match="vacía"):
         exportar(_base(carpeta, filas=[]), carpeta / "export")
-    assert not (carpeta / "export" / "mart_contratos_mensual.parquet").exists()
+    assert not (carpeta / "export").exists()
+
+
+def test_una_foto_sin_modificaciones_si_se_exporta(tmp_path):
+    """Pasa con ANIO=2016: su único contrato no ha cambiado."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), "DELETE FROM main.fct_modificaciones")
+    assert exportar(base, carpeta / "export")[-1].filas == 0
 
 
 def test_main_sin_base_sale_con_1(tmp_path, capsys):

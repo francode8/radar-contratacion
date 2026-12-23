@@ -5,8 +5,9 @@ En `data/` solo se versiona este README. El hook `sin-archivos-de-datos` bloquea
 | Carpeta | Qué contiene | Quién la escribe |
 |---|---|---|
 | `raw/` | La foto de las cinco fuentes, en Parquet de solo texto: una carpeta por tabla y fecha de extracción (`raw/contratos/fecha_extraccion=AAAA-MM-DD/`), con `<tabla>.parquet` y su `_manifiesto.json` | `make extract` |
-| `warehouse/` | Base analítica `radar.duckdb`: tablas limpias, marts y `dq_resultados` | dbt (`make build`) |
-| `export/` | Parquet de los marts publicables para Power BI y, desde la F6, resultados de calidad | `make export` |
+| `warehouse/` | Base analítica `radar.duckdb`: tablas limpias, estrella, marts y `dq_resultados`. Trae nombres y documentos | dbt (`make build`) |
+| `export/` | Los Parquet que se publican para Power BI: el mart mensual y las siete tablas de la estrella. Desde la F6, también resultados de calidad | `make export` |
+| `docs/` | La documentación de dbt en una sola página: qué trae cada modelo, su SQL y de dónde sale. No trae datos | `make docs` |
 | `prueba/` | Lo mismo que `raw/`, `warehouse/` y `export/`, para las corridas de un solo año | `make pipeline ANIO=2025` |
 | `ci/` | Una muestra inventada y su base, para correr dbt sin la foto real, como en el CI | `make build-sintetico` |
 | `exploracion/` | La muestra de la F1 (`muestra.duckdb`) y los resultados del perfilamiento | `make muestra` y `make perfil` |
@@ -24,6 +25,6 @@ En `data/` solo se versiona este README. El hook `sin-archivos-de-datos` bloquea
 
 ## Qué se publica
 
-El contenido de `raw/`, `warehouse/` y `prueba/` nunca se publica: `raw/` trae el nombre y el documento de los proveedores, y muchos son personas. En GitHub Releases se publican únicamente los marts y los resultados de calidad de `export/` que sean aptos para difusión.
+El contenido de `raw/`, `warehouse/` y `prueba/` nunca se publica: los tres traen el nombre y el documento de los proveedores, y muchos son personas. En GitHub Releases se publica únicamente lo que deja `make export` en `export/`: allí las personas llevan un seudónimo ([ADR-005](../docs/decisiones/ADR-005-seudonimos-para-las-personas.md)), y una guarda busca sus nombres y documentos en cada celda antes de escribir el archivo final.
 
 Cada publicación conserva la licencia CC BY-SA 4.0 y atribuye los datos de SECOP II a la Agencia Nacional de Contratación Pública – Colombia Compra Eficiente, vía datos.gov.co.

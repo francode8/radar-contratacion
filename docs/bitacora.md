@@ -14,6 +14,93 @@ Formato fijo:
 
 ---
 
+## 2026-12-22 · F5 Modelo en estrella
+
+**Qué hice:**
+- Los datos limpios quedan en una estrella. En el centro, dos tablas de hechos: `fct_contratos` (193.681 filas) y `fct_modificaciones` (136.305). Alrededor, cinco dimensiones: entidad, proveedor, fecha, modalidad y categoría. El grano de cada una está escrito en su `.yml`.
+- Las personas aparecen con un seudónimo, como «Persona natural · 3F9A1C2B7D». Solo muestran su nombre 4.059 empresas sin ninguna duda. La regla está en el [ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md).
+- Cada contrato dice cuánto valía y cuánto duraba al firmarse, y cómo se supo. Donde no se puede estimar queda nulo y contado: el valor en el 13 % de los contratos y el plazo en el 4 %.
+- Seis reglas de calidad nuevas. Ya son 25.
+- Cualquier cifra se puede seguir hasta la respuesta de la API. Los pasos están en el [diseño técnico](diseno_tecnico.md#cómo-rastrear-un-número-hasta-la-fuente). En cada corrida, las pruebas comparan los dos hechos con el staging, fila por fila y columna por columna. Lo que la fuente no trae, como el valor inicial, se compara con el modelo que lo calcula.
+- `make export` saca ocho Parquet, todos o ninguno. Antes busca en cada celda el nombre o el documento de una persona protegida. El mart mensual quedó idéntico al de la v0.2.0.
+- `make docs` arma la documentación de dbt en una sola página, y antes revisa que no traiga la sal ni rutas de mi equipo.
+- Lo comprobé con la foto completa. La estrella suma lo mismo que la fuente, $32,88 billones, y un cálculo hecho aparte da lo mismo en todos los contratos. Eso prueba que el código sigue la regla, no que la estimación acierte. Lo segundo solo se puede medir donde el valor inicial se conoce, y ahí acierta en 98 de cada 100.
+- Codex revisó toda la rama por su cuenta: 14 hallazgos críticos, 14 importantes y 2 menores. Se corrigieron 29, y en 5 de ellos solo la parte que sí era un problema; el motivo está en el PR. Cada prueba nueva falla con el código anterior o al dañarlo a propósito. El que falta, comprobar que la sal no cambió, necesita una versión anterior con la que comparar y queda para la F6.
+
+**Qué aprendí:**
+- Un hash solo no protege. Hay tan pocas cédulas posibles que un portátil las prueba todas en minutos. Hace falta una sal: un dato secreto que se mezcla con el documento.
+- Un secreto puede quedar escrito donde uno no mira. Si un modelo lee la sal con `env_var()`, dbt la deja en `target/`, en el mismo archivo que publicará la documentación. Ahora llega por una variable de la sesión de DuckDB, que se borra al terminar.
+- Un error dentro del SQL puede no detener nada. DuckDB lo quitó al simplificar la consulta, y dbt terminó «bien» sin sal y con todas las claves vacías. Por eso la sal se exige antes de empezar.
+- El registro de proveedores no dice quién es una persona. En 23.382 contratos llama de otra forma a alguien que se identificó con cédula o con otro documento que no es un NIT.
+- Una columna puede no ser lo que dice su nombre. `dias_adicionados` solo trae los días de la última modificación: en 10.104 contratos dice cero aunque el plazo creció. Lo había entendido mal en la F1, y corregí el diccionario.
+- Unos pocos datos raros pueden cambiar un total. En 42 contratos, el precio del proceso era diez veces o más lo que valía el contrato. Si se usaba, aparecían 2,85 billones de pesos en reducciones que no son creíbles. En otros 30 pasaba al revés, y la regla N18 cuenta los 72.
+- Un dato que no está puede salir de otro. Suspender o concluir un contrato casi nunca cambia su valor: pasó en 1 de 21.414 versiones. Por eso, la primera versión de 24.756 contratos dice cuánto valían al firmarse.
+- Un dato que falta no es lo mismo que uno que no cabe. Por eso el calendario tiene dos filas aparte: «Sin información» y «Fuera del calendario».
+- Los datos reales encuentran lo que una muestra inventada no. La guarda detuvo la primera exportación porque 52 proveedores se llaman, según la fuente, «Persona natural», igual que nuestra etiqueta.
+- Contar respuestas no es contar oferentes: un proveedor puede responder dos veces. Al contar proveedores distintos, el número cambió en 122 contratos, y 23 competitivos más quedaron con uno solo.
+- Que las pruebas pasen no quiere decir que lo miren todo. Con la revisión final, dañé el código a propósito más de 260 veces, de a un daño, y ninguna prueba notó 43. A 40 les faltaba un caso, y ya lo tienen; los otros 3 eran código que sobraba.
+
+**Qué decidí y por qué:**
+- Ante la duda, proteger. Hay 1.150 proveedores con NIT de empresa que quedan sin nombre, y suman el 36 % del valor. Conservan su clave, así que la concentración se calcula igual. Mostrar un nombre después es fácil; retirarlo, imposible.
+- No inventar el valor inicial. Cada contrato dice con qué método se obtuvo, y se puede escoger en cuáles confiar.
+- Dimensiones tipo 1: si una empresa cambia de nombre, queda el último. El historial saldrá de comparar una semana con otra, en la F6.
+- El calendario llega hasta 2027, los años con festivos conocidos. Los 290 contratos con una fecha por fuera conservan su fecha y se cuentan aparte.
+- Un solo PR, y no uno para las dimensiones y otro para los hechos: la integridad se prueba con las dos partes juntas.
+
+**Con mis palabras:**
+
+*¿Qué es el grano de una tabla? ¿Cuál es el de fct_contratos y cuál el de fct_modificaciones?*
+
+El grano define qué representa exactamente cada fila de una tabla y, por tanto, su nivel de detalle. En fct_contratos, cada fila representa un contrato, mientras que en fct_modificaciones cada fila representa una modificación individual de un contrato.
+
+Es importante mantener esta diferencia porque un contrato puede tener varias modificaciones y, si mezclamos ambos niveles de detalle, podríamos duplicar los valores contractuales y obtener indicadores incorrectos.
+
+*¿Qué diferencia hay entre un hecho y una dimensión?*
+
+Un hecho representa un evento o elemento del negocio que queremos analizar y contiene medidas o información cuantificable, como el valor de un contrato. Una dimensión contiene los atributos descriptivos que permiten contextualizar, agrupar y filtrar esos hechos, como el proveedor, la entidad contratante o la fecha.
+
+En nuestro proyecto, los hechos nos permiten medir la contratación y las dimensiones nos permiten entender quién contrata, a quién, cuándo y bajo qué características.
+
+*¿Qué diferencia hay entre una clave natural y una sustituta? ¿Por qué el contrato no lleva sustituta?*
+
+Una clave natural es un identificador que proviene directamente del sistema de origen y tiene un significado dentro del negocio. Una clave sustituta es un identificador generado internamente para facilitar las relaciones entre tablas, independientemente de los identificadores originales.
+
+Entiendo que el contrato no necesita una clave sustituta porque SECOP ya proporciona un identificador que podemos utilizar como clave natural, siempre que hayamos comprobado que es único, estable y confiable. Generar otro identificador sería innecesario y dificultaría la trazabilidad con la fuente original.
+
+*¿Qué son las dimensiones tipo 1 y tipo 2 (SCD), y cuál usamos?*
+
+Las dimensiones lentamente cambiantes, o SCD, permiten gestionar los cambios en los atributos de las dimensiones a lo largo del tiempo.
+
+En el tipo 1, cuando un atributo cambia, se reemplaza el valor anterior por el nuevo, sin conservar su historial dentro de la dimensión. En el tipo 2, se crea una nueva versión del registro, conservando tanto la información anterior como la nueva y sus respectivos períodos de vigencia.
+
+Entiendo que para esta primera versión utilizamos el tipo 1, priorizando la simplicidad del modelo y la información vigente. El tipo 2 sería útil si posteriormente necesitáramos analizar cómo eran las características de una entidad o proveedor en el momento exacto de una contratación.
+
+*¿Qué es una fecha con rol?*
+
+Es una misma dimensión de fechas que cumple diferentes funciones dependiendo del campo con el que se relaciona.
+
+Por ejemplo, un contrato puede tener una fecha de firma, una fecha de inicio y una fecha de finalización. Todas pueden relacionarse con la misma dimensión de calendario, pero cada una cumple un rol diferente y permite responder preguntas distintas.
+
+Esto evita tener que construir una tabla de calendario independiente para cada tipo de fecha.
+
+*¿Para qué sirve la fila «Sin información», el miembro desconocido?*
+
+Sirve para mantener la integridad de las relaciones cuando un hecho no tiene información suficiente para asociarse con una dimensión.
+
+Por ejemplo, si un contrato no tiene un proveedor identificable, podemos relacionarlo con el miembro «Sin información», en lugar de eliminar el contrato o dejar una relación inconsistente.
+
+Esto permite conservar todos los contratos en los análisis, mantener los totales correctos y, al mismo tiempo, identificar y cuantificar los registros con información faltante.
+
+*De entrevista: ¿por qué un modelo en estrella y no una tabla plana?*
+
+Porque el modelo en estrella permite separar los hechos que queremos analizar de las dimensiones que los contextualizan. Esto reduce la repetición innecesaria de información, facilita el mantenimiento de los datos y permite construir relaciones y medidas más consistentes.
+
+En Radar de Contratación necesitamos analizar contratos, modificaciones, proveedores, entidades y fechas desde diferentes perspectivas. Una tabla plana podría generar duplicidades, especialmente cuando un contrato tiene varias modificaciones.
+
+El modelo en estrella nos permite mantener el nivel de detalle de cada tabla, reutilizar dimensiones, facilitar las consultas analíticas y construir indicadores confiables en herramientas como Power BI. Además, proporciona una estructura más organizada y escalable para incorporar nuevas fuentes e indicadores en el futuro.
+
+---
+
 ## 2026-12-22 · F4 Staging y calidad de datos
 
 **Qué hice:**

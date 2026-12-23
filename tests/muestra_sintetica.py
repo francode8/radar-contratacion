@@ -18,6 +18,9 @@ import duckdb
 from radar.alcance import cargar_alcance
 
 DIA = "2026-12-21"
+# La sal de las pruebas y del CI. Es una frase, y sin tildes: así se puede buscar tal cual en lo que
+# deja dbt, y el hook que bloquea la sal de verdad no la confunde con una.
+SAL_INVENTADA = "sal inventada para las pruebas, nunca para los datos reales"
 AVISO = "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID="
 
 
@@ -176,9 +179,10 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(6, **FIRMADO_EN_JUNIO),
         contrato(7, **FIRMADO_EN_JUNIO),
         contrato(8, **FIRMADO_EN_JUNIO, modalidad_de_contratacion="Mínima cuantía"),
-        # Las cuatro formas en que un contrato encuentra, o no, su proceso: por el aviso, porque
-        # es el único de su portafolio, sin poder escoger entre dos, y sin ninguno.
-        contrato(10),
+        # La entidad con otro nombre. Es también la primera de las cuatro formas en que un contrato
+        # encuentra, o no, su proceso: por el aviso, porque es el único de su portafolio, sin poder
+        # escoger entre dos, y sin ninguno.
+        contrato(10, nombre_entidad="ALCALDÍA FICTICIA CON OTRO NOMBRE"),
         contrato(11, urlproceso="No Definido"),
         contrato(12, urlproceso=f"{AVISO}CO1.NTC.999"),
         contrato(13, proceso_de_compra="CO1.BDOS.2999999"),
@@ -192,17 +196,18 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(24, valor_del_contrato="100000000000"),
         # Un nombre en el campo del documento.
         contrato(18, documento_proveedor="Persona Ficticia"),
-        # Sin firma: uno que espera al proveedor, con una modalidad que el mapa no conoce, y otro
-        # que ya debería tenerla.
+        # Sin firma: uno que espera al proveedor, sin fecha de inicio y con una modalidad que el
+        # mapa no conoce, y otro que ya debería tenerla.
         contrato(
             19,
             **SIN_FIRMA,
+            fecha_de_inicio_del_contrato=None,
             estado_contrato="enviado Proveedor",
             modalidad_de_contratacion="Una modalidad nueva",
         ),
         contrato(20, **SIN_FIRMA, estado_contrato="Modificado"),
         # Una fecha imposible, y tres valores que las listas no conocen.
-        contrato(21, fecha_de_fin_del_contrato="2060-01-01T00:00:00.000"),
+        contrato(21, fecha_de_fin_del_contrato="2206-01-31T00:00:00.000"),
         contrato(
             22,
             estado_contrato="Un estado nuevo",
@@ -213,9 +218,17 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(23, codigo_de_categoria_principal="UNSPECIFIED", ciudad="No Definido"),
     ],
     "procesos": [
-        # Directo y con contrato, pero adjudicado: no cuenta en N04.
-        proceso(1, adjudicado="Si"),
-        proceso(2, modalidad_de_contratacion="Licitación pública Obra Publica", adjudicado="Si"),
+        # Directo y con contrato, pero adjudicado: no cuenta en N04. Al valor adjudicado le sobra un
+        # cero, y el contrato 1 tiene una modificación: se usa el precio base.
+        proceso(1, adjudicado="Si", valor_total_adjudicacion="150000000"),
+        # Sin precio: el contrato 2 tiene modificaciones, y no se sabe cuánto valía al firmarse.
+        proceso(
+            2,
+            modalidad_de_contratacion="Licitación pública Obra Publica",
+            adjudicado="Si",
+            precio_base="0",
+            respuestas_al_procedimiento="3",
+        ),
         # Otro proceso en los portafolios de los contratos 10 y 12. El del 10 va primero en orden
         # alfabético: solo el aviso dice que no es el suyo.
         proceso(30, id_del_portafolio="CO1.BDOS.2000010", id_del_proceso="CO1.REQ.2999999"),
@@ -254,6 +267,8 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         proveedor(3, fecha_creacion="2020-01-01T00:00:00.000"),
         # Sin departamento.
         proveedor(4, departamento="No Provisto"),
+        # Un tipo de empresa que el mapa no conoce.
+        proveedor(5, tipo_empresa="Un tipo nuevo"),
     ],
 }
 

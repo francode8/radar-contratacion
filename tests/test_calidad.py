@@ -30,9 +30,10 @@ CONTEOS_DE_LA_MUESTRA = {
     "Q05": (2, 23),
     "Q06": (1, 23),
     "E01": (2, 23),
+    "E02": (3, 6),
     "N01": (1, 23),
     "N02": (1, 23),
-    "N03": (1, 5),
+    "N03": (1, 6),
     "N04": (18, 24),
     "N06": (3, 6),
     "N07": (2, 23),
@@ -41,7 +42,12 @@ CONTEOS_DE_LA_MUESTRA = {
     "N10": (1, 23),
     "N11": (1, 23),
     "N12": (1, 6),
-    "N13": (1, 4),
+    "N13": (1, 5),
+    "N14": (1, 23),
+    "N15": (1, 23),
+    "N16": (1, 23),
+    "N17": (3, 23),
+    "N18": (1, 23),
 }
 
 
@@ -218,6 +224,10 @@ def test_el_tope_de_q04_en_el_limite_y_con_menos_de_mil_filas(
         "DELETE FROM main.dq_resultados WHERE regla = 'E01'",
         "DELETE FROM main.int_contratos__proceso WHERE id_contrato = 'CO1.PCCNTR.1000001'",
         "DELETE FROM main.int_contratos__calidad WHERE id_contrato = 'CO1.PCCNTR.1000001'",
+        "DELETE FROM main.int_contratos__proveedor WHERE id_contrato = 'CO1.PCCNTR.1000001'",
+        "DELETE FROM main.int_contratos__inicial WHERE id_contrato = 'CO1.PCCNTR.1000001'",
+        "DELETE FROM main.fct_contratos WHERE id_contrato = 'CO1.PCCNTR.1000001'",
+        "DELETE FROM main.fct_modificaciones WHERE id_contrato = 'CO1.PCCNTR.1000001'",
     ],
     ids=[
         "falta un contrato en el mart",
@@ -225,6 +235,10 @@ def test_el_tope_de_q04_en_el_limite_y_con_menos_de_mil_filas(
         "falta la regla E01",
         "falta un contrato en proceso",
         "falta un contrato en calidad",
+        "falta un contrato en proveedor",
+        "falta un contrato en inicial",
+        "falta un contrato en el hecho",
+        "falta una modificación",
     ],
 )
 def test_una_exclusion_sin_contar_detiene_el_build(build_sintetico, correr_dbt, tmp_path, dano):
@@ -256,7 +270,7 @@ def test_una_tabla_vacia_no_rompe_la_calidad(correr_dbt, tmp_path):
         "WHERE tabla <> 'contratos' ORDER BY regla",
     )
     assert filas == [
-        (regla, 0, 0, 0) for regla in ("N03", "N04", "N06", "N08", "N09", "N12", "N13")
+        (regla, 0, 0, 0) for regla in ("E02", "N03", "N04", "N06", "N08", "N09", "N12", "N13")
     ]
 
 

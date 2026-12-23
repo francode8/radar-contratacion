@@ -1,9 +1,20 @@
 -- Ningún registro se pierde sin que una regla lo cuente. Lo que trae la fuente es lo que queda en
--- el staging más lo que una regla excluye, tabla por tabla. Los modelos intermedios traen los
--- mismos contratos del staging, y esos son los del mart más los que excluye E01, que no tienen mes
--- de firma. Devuelve lo que no cuadra.
+-- el staging más lo que una regla excluye, tabla por tabla. Los modelos intermedios y
+-- fct_contratos traen los mismos contratos del staging. El mart mensual deja por fuera los que
+-- cuenta E01, que no tienen mes de firma, y fct_modificaciones, los de E02. Devuelve lo que no
+-- cuadra.
 {% set tablas = ['contratos', 'procesos', 'adiciones', 'modificaciones', 'proveedores'] %}
-{% set intermedios = ['int_contratos__proceso', 'int_contratos__calidad'] %}
+{% set modelos_por_contrato = [
+    'int_contratos__proceso',
+    'int_contratos__calidad',
+    'int_contratos__proveedor',
+    'int_contratos__inicial',
+    'fct_contratos',
+] %}
+{% set marts = {
+    'mart_contratos_mensual': {'tabla': 'contratos', 'regla': 'E01'},
+    'fct_modificaciones': {'tabla': 'modificaciones', 'regla': 'E02'},
+} %}
 
 -- La fuente se cuenta sin la macro ultima_foto, para detectar también un error en ella.
 with foto as (
@@ -39,13 +50,13 @@ excluidas as (
     from {{ ref('dq_resultados') }}
     where
         tratamiento = 'Se excluye'
-        and regla <> 'E01'
+        and regla not in ('E01', 'E02')
     group by tabla
 ),
 
 -- Uno por uno: con la misma cantidad podría faltar un contrato y sobrar otro.
 contratos as (
-    {% for modelo in ['stg_secop__contratos'] + intermedios %}
+    {% for modelo in ['stg_secop__contratos'] + modelos_por_contrato %}
         select
             id_contrato,
             '{{ modelo }}' as modelo
@@ -54,15 +65,16 @@ contratos as (
     {% endfor %}
 ),
 
-mart as (
-    select coalesce(sum(contratos), 0) as filas
+marts as (
+    select
+        'mart_contratos_mensual' as mart,
+        coalesce(sum(contratos), 0) as filas
     from {{ ref('mart_contratos_mensual') }}
-),
-
-sin_mes_de_firma as (
-    select sum(registros) as filas
-    from {{ ref('dq_resultados') }}
-    where regla = 'E01'
+    union all
+    select
+        'fct_modificaciones' as mart,
+        count(*) as filas
+    from {{ ref('fct_modificaciones') }}
 ),
 
 pasos as (
@@ -76,7 +88,7 @@ pasos as (
         on staging.tabla = fuente.tabla
     left join excluidas
         on staging.tabla = excluidas.tabla
-    {% for modelo in intermedios %}
+    {% for modelo in modelos_por_contrato %}
         union all
         select
             'staging a {{ modelo }}' as paso,
@@ -86,16 +98,22 @@ pasos as (
         from contratos
         group by id_contrato
     {% endfor %}
-    union all
-    select
-        'staging a mart_contratos_mensual' as paso,
-        staging.filas as entran,
-        mart.filas as quedan,
-        sin_mes_de_firma.filas as excluidas
-    from staging
-    cross join mart
-    cross join sin_mes_de_firma
-    where staging.tabla = 'contratos'
+    {% for mart, sale in marts.items() %}
+        union all
+        select
+            'staging a {{ mart }}' as paso,
+            staging.filas as entran,
+            marts.filas as quedan,
+            (
+                select sum(resultados.registros)
+                from {{ ref('dq_resultados') }} as resultados
+                where resultados.regla = '{{ sale.regla }}'
+            ) as excluidas
+        from staging
+        inner join marts
+            on marts.mart = '{{ mart }}'
+        where staging.tabla = '{{ sale.tabla }}'
+    {% endfor %}
 )
 
 select

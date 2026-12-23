@@ -116,6 +116,8 @@ def test_el_mart_suma_los_contratos_del_mismo_grupo(
     # Otro contrato directo en marzo, con centavos y firmado en el último instante del mes.
     otro = {
         "id_contrato": "CO1.PCCNTR.1000004",
+        "nit_entidad": "890000001",
+        "codigo_entidad": "70000001",
         "departamento": "Atlántico",
         "modalidad_de_contratacion": "Contratación directa",
         "fecha_de_firma": "2025-03-31T23:59:59.999",
@@ -379,7 +381,7 @@ def test_una_modalidad_nueva_detiene_la_publicacion(correr_dbt, tmp_path):
     """En el staging solo avisa. En el mart detiene: Power BI la mostraría sin que nadie la vea."""
     contratos = [
         contrato(1, modalidad_de_contratacion="Una modalidad nueva"),
-        contrato(2, departamento="Un departamento lejano"),
+        contrato(2, codigo_entidad="70000002", departamento="Un departamento lejano"),
         contrato(3, modalidad_de_contratacion="No Definido"),
     ]
     raw, warehouse = _carpetas(tmp_path)
@@ -425,10 +427,12 @@ def test_lo_que_avisa_no_detiene(build_sintetico):
         "contratos_con_proceso",
         "contratos_valor_positivo",
         "contratos_fechas_en_rango",
+        "entidades_sin_cambios",
         "procesos_modalidad_conocida",
         "procesos_fase_conocida",
         "adiciones_tipo_conocido",
         "modificaciones_estado_conocido",
+        "proveedores_tipo_conocido",
     }
 
 

@@ -7,9 +7,11 @@
     'contratos_fuente': ['n01'],
     'proveedores_fuente': ['n03'],
     'procesos': ['n04'],
-    'modificaciones': ['n06', 'n09'],
+    'modificaciones': ['e02', 'n06', 'n09'],
     'adiciones': ['n08', 'n12'],
     'proveedores': ['n13'],
+    'hechos': ['n14', 'n15', 'n16', 'n17'],
+    'iniciales': ['n18'],
 } %}
 
 with calidad as (
@@ -66,8 +68,9 @@ procesos as (
 
 modificaciones as (
     select
+        estado_modificacion is distinct from 'Publicado' as e02,
         estado_modificacion is distinct from 'Publicado' and fecha_de_aprobacion is not null as n06,
-        valor_modificacion >= 10000000000000000 as n09
+        {{ valor_imposible('valor_modificacion') }} as n09
     from {{ ref('stg_secop__modificaciones') }}
 ),
 
@@ -87,6 +90,22 @@ adiciones as (
 proveedores as (
     select departamento is null as n13
     from {{ ref('stg_secop__proveedores') }}
+),
+
+-- Lo que el modelo en estrella no puede decir de un contrato.
+hechos as (
+    select
+        fecha_inicio_key = -1 or fecha_fin_key = -1 as n14,
+        -2 in (fecha_firma_key, fecha_inicio_key, fecha_fin_key) as n15,
+        valor_inicial_estimado is null as n16,
+        plazo_inicial_dias is null as n17
+    from {{ ref('fct_contratos') }}
+),
+
+-- Los precios que no se usaron para estimar el valor inicial.
+iniciales as (
+    select precio_no_creible as n18
+    from {{ ref('int_contratos__inicial') }}
 ),
 
 conteos as (

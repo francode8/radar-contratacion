@@ -90,7 +90,8 @@ models:
       - name: documento_proveedor
         description: >-
           Documento del proveedor, sin signos ni dígito de verificación. Nulo si no parece un
-          documento: la fuente trae ahí algunos nombres, correos y fechas. Solo lleva letras si el
+          documento (la fuente trae ahí algunos nombres, correos y fechas) o si es un relleno, como
+          999999999. Solo lleva letras si el
           tipo no es cédula de ciudadanía ni NIT. Es un dato personal cuando el proveedor es una
           persona, y no sale del warehouse.
       - name: codigo_proveedor
@@ -253,6 +254,20 @@ models:
         data_tests: [unique, not_null]
       - name: departamento
         description: Departamento de su sede principal, si es colombiano.
+      - name: tipo_empresa
+        description: >-
+          Qué dice ser en el registro. No basta para saber si es una persona (ADR-005). Un tipo que el
+          mapa no conoce queda protegido.
+        data_tests:
+          - relationships:
+              name: proveedores_tipo_conocido
+              arguments: {to: ref('mapa_tipos_empresa'), field: tipo_empresa}
+              config: {severity: warn}
+      - name: tipo_contradictorio
+        description: >-
+          Verdadero si la fuente repite su código con tipos distintos: no se sabe cuál es, y queda
+          protegido.
+        data_tests: [not_null]
       - name: fecha_creacion
         description: >-
           Fecha de su primer registro en la plataforma. Su zona horaria no se verificó: puede correrse

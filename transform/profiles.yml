@@ -7,3 +7,6 @@ radar:
       type: duckdb
       path: "{{ env_var('RADAR_WAREHOUSE', '') or 'data/warehouse/radar.duckdb' }}"
       threads: 1
+      # Pone la sal de los seudónimos en cada sesión. Sin ella, dbt no construye nada.
+      plugins:
+        - module: radar.sal

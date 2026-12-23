@@ -1,0 +1,315 @@
+version: 2
+
+# La estrella: cinco dimensiones y dos tablas de hechos. Se publica completa (`make export`).
+# Cada dimensión trae la fila -1, «Sin información»: un contrato nunca se pierde al unirlas.
+models:
+  - name: dim_entidad
+    description: >-
+      Grano: una fila por entidad compradora, que es un NIT y un código de SECOP II. Un NIT puede
+      tener varios códigos. Cada dato es el de su contrato firmado más reciente que lo traiga.
+    columns:
+      - name: entidad_key
+        description: Hash del NIT y el código. Vale -1 si al contrato le falta uno de los dos.
+        data_tests: [unique, not_null]
+      - name: nit_entidad
+        description: NIT, sin puntos ni dígito de verificación.
+        data_tests: [not_null]
+      - name: codigo_entidad
+        description: Código de la entidad en SECOP II.
+        data_tests: [not_null]
+      - name: nombre_entidad
+        description: Nombre, como lo escribe la fuente.
+        data_tests: [not_null]
+      - name: departamento
+        description: Departamento de su sede.
+        data_tests: [not_null]
+      - name: ciudad
+        description: Ciudad de su sede, o «Sin información» si ningún contrato la trae.
+        data_tests: [not_null]
+      - name: orden
+        description: Territorial, Nacional o Corporación Autónoma.
+      - name: sector
+        description: Sector administrativo.
+      - name: rama
+        description: Rama del poder público.
+
+  - name: dim_modalidad
+    description: >-
+      Grano: una fila por modalidad de contratación, escrita como en la fuente, con su grupo.
+    columns:
+      - name: modalidad_key
+        description: Hash de la modalidad. Vale -1 si el contrato no la trae.
+        data_tests: [unique, not_null]
+      - name: modalidad
+        description: Modalidad, como la escribe la fuente.
+        data_tests: [unique, not_null]
+      - name: grupo_modalidad
+        description: >-
+          Competitiva, Directa, Régimen especial u Otra (seed mapa_modalidades). «Sin clasificar» si es
+          nueva: mart_modalidad_conocida detiene el build si ya tiene contratos firmados.
+        data_tests: [not_null]
+
+  - name: dim_categoria
+    description: >-
+      Grano: una fila por clase UNSPSC, con su familia y su grupo. Los nombres salen de SECOP I (seed
+      unspsc).
+    columns:
+      - name: categoria_key
+        description: Hash de la clase. Vale -1 si el contrato no trae un código UNSPSC.
+        data_tests: [unique, not_null]
+      - name: clase
+        description: Los seis primeros dígitos del código UNSPSC.
+        data_tests: [unique, not_null]
+      - name: nombre_clase
+        description: Nombre de la clase, o «Sin nombre» si SECOP I no lo trae.
+        data_tests: [not_null]
+      - name: familia
+        description: Los cuatro primeros dígitos.
+        data_tests: [not_null]
+      - name: nombre_familia
+        description: Nombre de la familia.
+        data_tests: [not_null]
+      - name: grupo
+        description: Letra del grupo.
+        data_tests: [not_null]
+      - name: nombre_grupo
+        description: Nombre del grupo, como «Servicios».
+        data_tests: [not_null]
+
+  - name: dim_fecha
+    description: >-
+      Grano: una fila por día, de 2015 a 2027, los años con festivos conocidos. Tiene dos filas sin
+      fecha: -1, si el contrato no la trae, y -2, si cae fuera de esos años. Power BI no las admite en
+      una tabla de fechas: allá se cargan solo las claves mayores que cero.
+    columns:
+      - name: fecha_key
+        description: La fecha como número, 20261222.
+        data_tests: [unique, not_null]
+      - name: fecha
+        description: El día. Nulo en las filas -1 y -2.
+        data_tests:
+          - not_null: {config: {where: fecha_key > 0}}
+      - name: anio
+        description: Año.
+      - name: trimestre
+        description: Trimestre, de 1 a 4.
+      - name: mes
+        description: Mes, de 1 a 12. Ordena a nombre_mes.
+      - name: nombre_mes
+        description: Nombre del mes. En las filas sin fecha dice por qué no la hay.
+        data_tests: [not_null]
+      - name: dia_semana
+        description: Día de la semana, de 1 (lunes) a 7. Ordena a nombre_dia.
+      - name: nombre_dia
+        description: Nombre del día.
+        data_tests: [not_null]
+      - name: es_festivo
+        description: Verdadero si es festivo en Colombia (seed festivos).
+      - name: nombre_festivo
+        description: Nombre del festivo; nulo en los demás días.
+      - name: es_dia_habil
+        description: De lunes a viernes, y no festivo.
+      - name: es_cierre_vigencia
+        description: Diciembre, cuando se cierra el presupuesto del año.
+      - name: ley_garantias_directa
+        description: Verdadero si ese día la Ley de Garantías restringe la contratación directa.
+      - name: ley_garantias_convenios
+        description: >-
+          Verdadero si ese día la Ley de Garantías restringe los convenios interadministrativos de las
+          entidades territoriales.
+
+  - name: dim_proveedor
+    description: >-
+      Grano: una fila por proveedor, que es un documento o, si no se conoce uno válido, un código de
+      SECOP II. El nombre solo aparece si es una empresa sin ninguna duda; los demás llevan una
+      etiqueta (ADR-005). Un seudónimo no es anónimo: con el contrato, el nombre se puede ver en SECOP
+      II.
+    columns:
+      - name: proveedor_key
+        description: >-
+          Los primeros 32 caracteres de un hash de la sal y el documento. Es la misma en cada foto
+          mientras no cambie la sal. Vale -1 si el contrato no dice quién es su proveedor.
+        data_tests: [unique, not_null]
+      - name: proveedor_nombre_publico
+        description: >-
+          Nombre de la empresa en su contrato firmado más reciente. Si está protegido, su tipo y los
+          diez primeros caracteres de su clave, como «Persona natural · 3F9A1C2B7D».
+        data_tests:
+          - not_null
+          - unique:
+              name: dim_proveedor_etiqueta_unica
+              config: {where: protegido}
+      - name: tipo_proveedor
+        description: >-
+          «Persona jurídica» si muestra su nombre. En los protegidos, «Persona natural» o «Consorcio o
+          unión temporal» si las señales coinciden, y «Sin clasificar» si faltan o se contradicen.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Persona jurídica
+                  - Persona natural
+                  - Consorcio o unión temporal
+                  - Sin clasificar
+                  - Sin información
+      - name: protegido
+        description: Verdadero si su nombre no se muestra.
+        data_tests: [not_null]
+
+  - name: fct_contratos
+    description: >-
+      Grano: una fila por contrato de la foto más reciente, también los que no se han firmado. Con
+      id_contrato o con el enlace, cualquiera puede abrir el contrato en SECOP II.
+    columns:
+      - name: id_contrato
+        description: Contrato, en SECOP II.
+        data_tests: [unique, not_null]
+      - name: url_proceso
+        description: Enlace al proceso en SECOP II. Varios contratos pueden tener el mismo.
+      - name: entidad_key
+        description: Quién contrata, en dim_entidad.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_entidad
+              arguments: {to: ref('dim_entidad'), field: entidad_key}
+      - name: proveedor_key
+        description: A quién se contrata, en dim_proveedor.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_proveedor
+              arguments: {to: ref('dim_proveedor'), field: proveedor_key}
+      - name: modalidad_key
+        description: Cómo se contrató, en dim_modalidad.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_modalidad
+              arguments: {to: ref('dim_modalidad'), field: modalidad_key}
+      - name: categoria_key
+        description: Qué se contrata, en dim_categoria.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_categoria
+              arguments: {to: ref('dim_categoria'), field: categoria_key}
+      - name: fecha_firma_key
+        description: Día de la firma, en dim_fecha. Vale -1 si no se ha firmado.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_fecha_firma
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_inicio_key
+        description: Día en que empieza, en dim_fecha.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_fecha_inicio
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_fin_key
+        description: Día en que termina, en dim_fecha. Vale -2 si es después del calendario.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_contratos_con_fecha_fin
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_firma
+        description: Día de la firma. Nulo si no se ha firmado.
+      - name: fecha_inicio
+        description: Día en que empieza, aunque caiga fuera del calendario.
+      - name: fecha_fin
+        description: Día en que termina hoy, con sus prórrogas, aunque caiga fuera del calendario.
+      - name: estado_contrato
+        description: Estado del contrato en SECOP II.
+      - name: tipo_de_contrato
+        description: Obra, suministro, prestación de servicios… Nulo si la fuente no lo dice.
+      - name: es_prestacion_servicios
+        description: >-
+          Verdadero si es de prestación de servicios: casi nueve de cada diez contratos del Atlántico.
+        data_tests: [not_null]
+      - name: valor_contrato
+        description: Valor actual, con sus adiciones, en pesos corrientes.
+        data_tests: [not_null]
+      - name: valor_inicial_estimado
+        description: Valor al firmarse, en pesos corrientes. Es una estimación; nulo si no se puede.
+      - name: metodo_valor_inicial
+        description: >-
+          Cómo se estimó: «sin cambios», «primera versión», «adjudicado» o «precio base»
+          (int_contratos__inicial).
+      - name: valor_adicionado
+        description: valor_contrato menos valor_inicial_estimado. Negativo si bajó.
+      - name: valor_pagado
+        description: Lo que la entidad reporta como pagado, en pesos corrientes.
+      - name: plazo_inicial_dias
+        description: Días que duraba al firmarse. Es una estimación; nulo si no se puede.
+      - name: metodo_plazo_inicial
+        description: Cómo se estimó, «sin cambios» o «primera versión».
+      - name: dias_adicionados
+        description: >-
+          Días entre el fin que tenía al firmarse y el actual. Suma todas las prórrogas; negativo si se
+          acortó, y nulo si no se sabe cuándo terminaba.
+      - name: n_modificaciones
+        description: Modificaciones publicadas. Son sus filas en fct_modificaciones.
+        data_tests: [not_null]
+      - name: n_oferentes
+        description: >-
+          Proveedores que respondieron a su proceso, o las respuestas si la fuente no dice de cuántos
+          son. Nulo si no se conoce el proceso, o si dice cero en una modalidad sin competencia.
+      - name: fecha_extraccion
+        description: Fecha de la foto, la misma en todas las filas.
+        data_tests: [not_null]
+
+  - name: fct_modificaciones
+    description: >-
+      Grano: una fila por modificación publicada de un contrato. Las canceladas, las rechazadas y las
+      que están en trámite no entran: las cuenta la regla E02.
+    columns:
+      - name: identificador_modificacion
+        description: Modificación, en SECOP II.
+        data_tests: [unique, not_null]
+      - name: id_contrato
+        description: Contrato modificado.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_modificaciones_con_contrato
+              arguments: {to: ref('fct_contratos'), field: id_contrato}
+      - name: fecha_aprobacion_key
+        description: Día en que se aprobó, en dim_fecha.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_modificaciones_con_fecha
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_aprobacion
+        description: Día en que se aprobó, en hora de Colombia.
+        data_tests: [not_null]
+      - name: orden
+        description: 1 en la primera que se aprobó, 2 en la siguiente…
+        data_tests: [not_null]
+      - name: tipo
+        description: >-
+          Qué cambió, según la fuente: una suspensión, una cesión, una adición en el valor… Nulo si no
+          lo dice.
+      - name: valor_version
+        description: Valor total del contrato en esta versión, en pesos corrientes.
+      - name: valor_anterior
+        description: >-
+          El de la versión que la precede. En la primera, el valor inicial estimado. Nulo si no se
+          conoce, o si esta versión también puede traer otro cambio, del que falta el detalle.
+      - name: cambio_valor
+        description: valor_version menos valor_anterior. Nulo si falta uno de los dos.
+      - name: valor_imposible
+        description: >-
+          Verdadero si la fuente trae un valor negativo, o de 10.000 billones de pesos o más (N09). Su
+          valor queda nulo.
+        data_tests: [not_null]
+      - name: dias_extendidos
+        description: >-
+          Días que trae esta modificación. Solo los de una modificación general mueven el fin del
+          contrato.
+      - name: fecha_fin_version
+        description: Cuándo termina el contrato según esta versión.

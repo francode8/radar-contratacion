@@ -37,6 +37,11 @@ TIPOS = {
     },
     "mapa_modalidades": {"modalidad": "VARCHAR", "grupo_modalidad": "VARCHAR"},
     "mapa_fases": {"fase_fuente": "VARCHAR", "fase": "VARCHAR"},
+    "mapa_tipos_empresa": {
+        "tipo_empresa": "VARCHAR",
+        "tipo_proveedor": "VARCHAR",
+        "muestra_nombre": "BOOLEAN",
+    },
     "reglas_calidad": {
         "regla": "VARCHAR",
         "tabla": "VARCHAR",
@@ -273,6 +278,26 @@ def test_mapa_de_fases_no_junta_fases_distintas():
         "Selección de ofertas (borrador)": "Selección de ofertas (borrador)",
         "Proceso de ofertas": "Proceso de ofertas",
     }
+
+
+def test_solo_los_tipos_de_la_lista_muestran_su_nombre():
+    """Un tipo que suele llevar el nombre de una persona no entra (ADR-005)."""
+    filas = _leer("mapa_tipos_empresa")
+    assert len(filas) == 31
+    protegidos = {f["tipo_empresa"]: f for f in filas if f["muestra_nombre"] == "false"}
+    assert {tipo: fila["tipo_proveedor"] for tipo, fila in protegidos.items()} == {
+        "Persona Natural colombiana": "Persona natural",
+        "Persona Natural Extranjera": "Persona natural",
+        "Consorcio": "Consorcio o unión temporal",
+        "Unión Temporal": "Consorcio o unión temporal",
+        "Promesa de Sociedad Futura": "Consorcio o unión temporal",
+        "Empresa unipersonal colombiana": "Sin clasificar",
+        "Otro": "Sin clasificar",
+        "Veeduria Ciudadana": "Sin clasificar",
+    }
+    mostrados = [f for f in filas if f["tipo_empresa"] not in protegidos]
+    assert {f["muestra_nombre"] for f in mostrados} == {"true"}
+    assert {f["tipo_proveedor"] for f in mostrados} == {"Persona jurídica"}
 
 
 def test_unspsc_cumple_la_jerarquia_del_codigo():

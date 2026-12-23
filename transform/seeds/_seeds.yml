@@ -151,6 +151,35 @@ seeds:
         description: Fase, con una sola escritura.
         data_tests: [not_null]
 
+  - name: mapa_tipos_empresa
+    description: >-
+      Los tipos de empresa del registro de proveedores, escritos como en la fuente, y si con ese tipo
+      se puede mostrar el nombre (ADR-005). El tipo no basta: también hace falta un NIT de empresa. Un
+      tipo que no esté aquí avisa en el staging, y sus proveedores quedan protegidos.
+    config:
+      column_types:
+        tipo_empresa: varchar
+        tipo_proveedor: varchar
+        muestra_nombre: boolean
+    columns:
+      - name: tipo_empresa
+        description: Tipo, tal como lo escribe la fuente.
+        data_tests: [unique, not_null]
+      - name: tipo_proveedor
+        description: Persona jurídica, Persona natural, Consorcio o unión temporal, o Sin clasificar.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Persona jurídica
+                  - Persona natural
+                  - Consorcio o unión temporal
+                  - Sin clasificar
+      - name: muestra_nombre
+        description: Falso si el nombre puede ser el de una persona, o si no se sabe qué es.
+        data_tests: [not_null]
+
   - name: reglas_calidad
     description: >-
       Reglas de calidad de los datos: qué problema busca cada una, en qué tabla y qué se hace con
@@ -166,8 +195,8 @@ seeds:
     columns:
       - name: regla
         description: >-
-          Código de la regla. Q01 a Q06 son las del diseño técnico; E01, la exclusión del mart; las N
-          salieron de los datos.
+          Código de la regla. Q01 a Q06 son las del diseño técnico; las E dicen qué no pasa a un mart;
+          las N salieron de los datos.
         data_tests: [unique, not_null]
       - name: tabla
         description: Tabla en la que se cuenta.
@@ -178,8 +207,8 @@ seeds:
       - name: tratamiento
         description: >-
           «Se marca»: queda, con una columna que lo dice. «Se cuenta»: queda igual. «Se normaliza»:
-          queda corregido. «Queda nulo»: el relleno de la fuente no es un dato. «Se excluye»: no
-          pasa al paso siguiente.
+          queda corregido. «Queda nulo»: la fuente no trae el dato o no se puede estimar. «Se
+          excluye»: no pasa al paso siguiente.
         data_tests:
           - not_null
           - accepted_values:

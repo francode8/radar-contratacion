@@ -7,6 +7,7 @@ no lleven datos personales y corran sin internet.
 import copy
 import csv
 import io
+import os
 import re
 import socket
 from collections.abc import Callable, Iterable
@@ -17,11 +18,14 @@ import duckdb
 import httpx
 import pytest
 
-from muestra_sintetica import MUESTRA, escribir_raw
+from muestra_sintetica import MUESTRA, SAL_INVENTADA, escribir_raw
 from radar.alcance import Alcance, cargar_alcance
 from radar.extract.cliente import ClienteSocrata
 
 RAIZ = Path(__file__).resolve().parents[1]
+
+# dbt lee por su cuenta el .env de la carpeta: las pruebas usarían la sal y el token de verdad.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 # Filas por dataset. Los IDs cruzan entre sí como en SECOP II:
 # - contratos.proceso_de_compra = procesos.id_del_portafolio (dos contratos comparten portafolio),
@@ -238,7 +242,7 @@ FILAS_SINTETICAS: dict[str, list[dict[str, str]]] = {
             "fecha_creacion": "2025-12-01T00:00:00.000",
             "pais": "Colombia",
             "departamento": "Atlántico",
-            "tipo_empresa": "Sociedad por Acciones Simplificada",
+            "tipo_empresa": "Sociedad por acciones simplificada",
             "espyme": "Si",
         },
         # Fuera de la muestra.
@@ -439,7 +443,9 @@ def correr_dbt(tmp_path_factory) -> Callable[..., object]:
     ``raw`` y ``warehouse`` llegan por ``RADAR_RAW`` y ``RADAR_WAREHOUSE``, como en
     ``make build``; ``target/`` y ``logs/`` van a una carpeta temporal, nunca a ``transform/``.
     Las corridas la comparten: dbt guarda ahí el proyecto ya leído y no lo vuelve a leer entero.
-    Devuelve el ``dbtRunnerResult``.
+    Es ``correr_dbt.artefactos``. Devuelve el ``dbtRunnerResult``.
+
+    ``sal`` es la de los seudónimos: la inventada, otra, o ``None`` para correr sin ella.
 
     Es de sesión para que un build pueda servir a varias pruebas; por eso corta internet y fija
     las variables en cada corrida, sin contar con las fixtures de cada prueba.
@@ -449,14 +455,21 @@ def correr_dbt(tmp_path_factory) -> Callable[..., object]:
 
     artefactos = tmp_path_factory.mktemp("dbt")
 
-    def _correr(raw: Path | str, warehouse: Path | str, *comando: str):
+    def _correr(
+        raw: Path | str, warehouse: Path | str, *comando: str, sal: str | None = SAL_INVENTADA
+    ):
         if warehouse:
             Path(warehouse).parent.mkdir(parents=True, exist_ok=True)
-        proyecto = str(RAIZ / "transform")
+        # Relativa, como en el Makefile: la completa quedaría escrita en la documentación.
+        proyecto = os.path.relpath(RAIZ / "transform")
         with pytest.MonkeyPatch.context() as entorno:
             _cortar_internet(entorno)
             entorno.setenv("RADAR_RAW", str(raw))
             entorno.setenv("RADAR_WAREHOUSE", str(warehouse))
+            if sal is None:
+                entorno.delenv("SAL_SEUDONIMOS", raising=False)
+            else:
+                entorno.setenv("SAL_SEUDONIMOS", sal)
             try:
                 return dbtRunner().invoke(
                     [
@@ -476,6 +489,7 @@ def correr_dbt(tmp_path_factory) -> Callable[..., object]:
                 # termina y la suelta. Sin esto, abrirla en solo lectura después falla.
                 DuckDBConnectionManager.close_all_connections()
 
+    _correr.artefactos = artefactos
     return _correr
 
 

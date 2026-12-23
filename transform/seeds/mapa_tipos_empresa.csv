@@ -1,0 +1,32 @@
+tipo_empresa,tipo_proveedor,muestra_nombre
+Asociaciones,Persona jurídica,true
+Cooperativas,Persona jurídica,true
+Corporaciones,Persona jurídica,true
+Entidad Estatal de acuerdo con la definición del Decreto 1082 de 2015,Persona jurídica,true
+Entidades Religiosas,Persona jurídica,true
+Entidades sin ánimo de lucro,Persona jurídica,true
+Federaciones,Persona jurídica,true
+Fundaciones,Persona jurídica,true
+Institución de Educación Superior,Persona jurídica,true
+Junta de Acción Comunal.,Persona jurídica,true
+Organismos de Derecho Internacional,Persona jurídica,true
+Otras Entidades públicas,Persona jurídica,true
+Patrimonios Autónomos,Persona jurídica,true
+Persona Jurídica Extranjera sin domicilio en Colombia,Persona jurídica,true
+Personas Extranjeras de Derecho Público,Persona jurídica,true
+Sociedad Anónima Abierta colombiana,Persona jurídica,true
+Sociedad Anónima Cerrada Colombiana,Persona jurídica,true
+Sociedad de Responsabilidad Limitada colombiana,Persona jurídica,true
+Sociedad en Comandita Simple colombiana,Persona jurídica,true
+Sociedad en Comandita por Acciones colombiana,Persona jurídica,true
+Sociedad por acciones simplificada,Persona jurídica,true
+Sucursal de Sociedad Extranjera,Persona jurídica,true
+Universidades,Persona jurídica,true
+Persona Natural colombiana,Persona natural,false
+Persona Natural Extranjera,Persona natural,false
+Consorcio,Consorcio o unión temporal,false
+Unión Temporal,Consorcio o unión temporal,false
+Promesa de Sociedad Futura,Consorcio o unión temporal,false
+Empresa unipersonal colombiana,Sin clasificar,false
+Otro,Sin clasificar,false
+Veeduria Ciudadana,Sin clasificar,false

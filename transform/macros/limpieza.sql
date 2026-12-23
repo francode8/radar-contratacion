@@ -54,6 +54,12 @@
     try_cast(trim({{ x }}) as decimal({{ precision }}, 2))
 {%- endmacro %}
 
+{#- Menos de cero, o diez mil billones de pesos o más: ningún contrato vale eso, es un error de la
+    fuente (N09). -#}
+{% macro valor_imposible(x) -%}
+    coalesce({{ x }} < 0 or {{ x }} >= 10000000000000000, false)
+{%- endmacro %}
+
 {#- Solo si el valor es entero: DuckDB redondearía «30.5» a 31 sin avisar. -#}
 {% macro entero(x) -%}
     case
@@ -140,18 +146,26 @@
 
 {#- El documento del proveedor, o nulo si no lo parece: la fuente trae ahí nombres, correos y
     fechas. Vale un número (macro nit) o, si el tipo no es cédula de ciudadanía ni NIT, letras y
-    números juntos con al menos cinco dígitos, como un pasaporte. -#}
+    números juntos con al menos cinco dígitos, como un pasaporte. Un mismo dígito repetido, o menos
+    de cinco caracteres, es un relleno: juntaría a proveedores distintos. -#}
 {% macro documento(tipo, x) -%}
     {%- set tipo_limpio = sin_espacios_de_mas(tipo) -%}
-    case
-        when lower({{ tipo_limpio }}) = 'no definido' then null
-        when
-            lower({{ tipo_limpio }}) not in ('nit', 'cédula de ciudadanía')
-            and regexp_full_match(trim({{ x }}), '[0-9]*[A-Za-z][A-Za-z0-9]*')
-            and length(regexp_replace({{ x }}, '[^0-9]', '', 'g')) >= 5
-            then upper(trim({{ x }}))
-        else {{ nit(x) }}
-    end
+    nullif(
+        regexp_replace(
+            case
+                when lower({{ tipo_limpio }}) = 'no definido' then null
+                when
+                    lower({{ tipo_limpio }}) not in ('nit', 'cédula de ciudadanía')
+                    and regexp_full_match(trim({{ x }}), '[0-9]*[A-Za-z][A-Za-z0-9]*')
+                    and length(regexp_replace({{ x }}, '[^0-9]', '', 'g')) >= 5
+                    then upper(trim({{ x }}))
+                else {{ nit(x) }}
+            end,
+            '^(.{1,4}|0+|1+|2+|3+|4+|5+|6+|7+|8+|9+)$',
+            ''
+        ),
+        ''
+    )
 {%- endmacro %}
 
 {#- El aviso (noticeUID) de una URL de SECOP II. El contrato y el proceso tienen URL distintas,

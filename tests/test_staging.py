@@ -53,8 +53,9 @@ NOMBRES = {
 }
 # Las que el staging agrega a partir de otras.
 DERIVADAS = {
-    "contratos": {"aviso", "clase_unspsc", "unidad_de_duracion"},
-    "procesos": {"aviso"},
+    "contratos": dict.fromkeys(("aviso", "clase_unspsc", "unidad_de_duracion"), "VARCHAR"),
+    "procesos": {"aviso": "VARCHAR"},
+    "proveedores": {"tipo_contradictorio": "BOOLEAN"},
 }
 # El tipo de una columna sale del que publica la API, salvo en estas.
 TIPOS_PROPIOS = {
@@ -201,6 +202,13 @@ DOCUMENTOS = {
     ("Cédula de Ciudadanía", "A1234567"): None,
     ("NIT", "A90000001"): None,
     ("NIT", "ABC 123456-1-123456 D.V. 12"): None,
+    # Un relleno juntaría a proveedores distintos: un solo dígito repetido, o menos de cinco.
+    ("NIT", "999999999"): None,
+    ("NIT", "999.999.999-4"): None,
+    ("Cédula de Ciudadanía", "11111"): None,
+    ("Cédula de Ciudadanía", "1234"): None,
+    ("Cédula de Ciudadanía", "12345"): "12345",
+    ("Cédula de Ciudadanía", "1111111112"): "1111111112",
 }
 
 
@@ -252,7 +260,7 @@ FILAS_DISTINTAS = {
             fecha_inicio_liquidacion="2025-10-01",
             fecha_fin_liquidacion="2025-11-01",
             tipodocproveedor="NIT",
-            documento_proveedor="000000000",
+            documento_proveedor="900000007",
             proveedor_adjudicado="Proveedor Ficticio S.A.S.",
             valor_pagado="3000000",
             valor_pendiente_de_pago="2000000",
@@ -357,7 +365,7 @@ def test_cada_columna_del_alcance_llega_con_su_tipo(alcance, build_sintetico, ta
         NOMBRES[tabla].get(columna, columna): _tipo(columna, en_la_fuente)
         for columna, en_la_fuente in alcance.datasets[tabla].tipos.items()
     }
-    esperadas |= dict.fromkeys(DERIVADAS.get(tabla, ()), "VARCHAR")
+    esperadas |= DERIVADAS.get(tabla, {})
     columnas = _consultar(build_sintetico.warehouse, f"DESCRIBE main.stg_secop__{tabla}")
     assert {c: t for c, t, *_ in columnas} == {**esperadas, "fecha_extraccion": "DATE"}
 
@@ -379,6 +387,8 @@ def test_cada_columna_trae_el_valor_de_su_fuente(alcance, formatos, tabla, clave
     nombres = NOMBRES[tabla]
     for fila in filas:
         esperada = {"fecha_extraccion": date.fromisoformat(DIA)}
+        if tabla == "proveedores":
+            esperada["tipo_contradictorio"] = False
         for columna, origen in tipos.items():
             valor = fila[columna]
             tipo = _tipo(columna, origen)
@@ -517,8 +527,8 @@ def test_un_documento_que_no_lo_es_queda_nulo(formatos):
     """La fuente trae nombres y correos en ese campo: no deben pasar a las capas siguientes."""
     documentos = _documentos(formatos)
     assert documentos == DOCUMENTOS
-    assert sum(documento is None for documento in documentos.values()) == 18
-    assert formatos("SELECT count(*) FROM main.int_contratos__calidad WHERE q06") == [(18,)]
+    assert sum(documento is None for documento in documentos.values()) == 22
+    assert formatos("SELECT count(*) FROM main.int_contratos__calidad WHERE q06") == [(22,)]
 
 
 def test_el_estado_empieza_con_mayuscula(formatos):
@@ -596,16 +606,25 @@ def test_un_proveedor_repetido_queda_una_vez(formatos):
 
 
 def test_un_empate_no_depende_del_orden_de_las_filas(formatos):
-    """Si dependiera, dos corridas sobre la misma foto podrían dar resultados distintos."""
+    """Si dependiera, dos corridas sobre la misma foto podrían dar resultados distintos.
+
+    Si las filas dicen tipos distintos, la que queda lo cuenta.
+    """
     usual = proveedor(1)
     esperadas = [
-        (queda["departamento"], queda["tipo_empresa"], SI_NO_ESCRITOS[queda["espyme"]])
+        (
+            queda["departamento"],
+            queda["tipo_empresa"],
+            SI_NO_ESCRITOS[queda["espyme"]],
+            queda["tipo_empresa"] != usual["tipo_empresa"],
+        )
         for queda in (usual | primero for primero, _ in EMPATES)
         for _ in range(ORDENES)
     ]
     assert (
         formatos(
-            "SELECT departamento, tipo_empresa, es_pyme FROM main.stg_secop__proveedores "
+            "SELECT departamento, tipo_empresa, es_pyme, tipo_contradictorio "
+            "FROM main.stg_secop__proveedores "
             "WHERE codigo_proveedor >= '700000100' ORDER BY codigo_proveedor"
         )
         == esperadas
