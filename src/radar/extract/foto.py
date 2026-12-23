@@ -210,9 +210,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Ninguno de los dos trae datos de las filas ni el token (ver radar.extract.carga).
             print(f"Error: {error}", file=sys.stderr)
             return 1
-        except (OSError, duckdb.IOException) as error:
+        except OSError as error:
             # Disco lleno o carpeta sin permiso. Son del sistema de archivos: no traen datos.
             print(f"Error: no se pudo escribir en {args.raw}: {error}", file=sys.stderr)
+            return 1
+        except duckdb.Error as error:
+            # El texto de DuckDB puede traer el valor que no pudo leer, y el registro es público.
+            print(
+                f"Error: DuckDB no pudo armar la foto en {args.raw} ({type(error).__name__}). "
+                "Revisa que haya espacio en el disco.",
+                file=sys.stderr,
+            )
             return 1
     cual = "Foto completa" if args.anio is None else f"Prueba de {args.anio}"
     print(f"\n{cual} del {hoy.isoformat()}, conciliada con la API:\n")

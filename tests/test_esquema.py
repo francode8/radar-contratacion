@@ -34,6 +34,17 @@ def test_tipo_distinto_falla(alcance):
         comprobar_esquema(contratos, fuente)
 
 
+@pytest.mark.parametrize("tipo", [{"top": "SECRETO"}, "SECRETO", "text de SECRETO", "", None])
+def test_un_tipo_que_no_lo_parece_no_se_muestra(alcance, tipo):
+    """La ficha de la fuente también trae valores reales de cada columna, y el error es público."""
+    contratos = alcance.datasets["contratos"]
+    with pytest.raises(
+        ErrorDeEsquema, match=r"proveedor_adjudicado \(era text y ahora no"
+    ) as error:
+        comprobar_esquema(contratos, {**contratos.tipos, "proveedor_adjudicado": tipo})
+    assert "SECRETO" not in str(error.value)
+
+
 def test_junta_todas_las_diferencias(alcance):
     proveedores = alcance.datasets["proveedores"]
     fuente = {"codigo": "number", "fecha_creacion": "calendar_date", "departamento": "text"}

@@ -6,6 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from muestra_sintetica import contrato, escribir_raw
@@ -190,6 +191,29 @@ def test_trae_la_tabla_de_calidad_plegada(build_sintetico, tmp_path):
     texto = resumen(tmp_path, build_sintetico.warehouse)
     _, plegado = texto.split("<details>", 1)
     assert _filas(plegado, "Regla")["Q01"][-1] == "1 %"
+
+
+def test_una_regla_a_medias_no_tapa_la_prueba_que_fallo(tmp_path):
+    """Si falta en el seed, su fila queda sin textos y dbt detiene el build. Hay que poder verlo."""
+    base = tmp_path / "radar.duckdb"
+    with duckdb.connect(str(base)) as con:
+        con.execute(
+            "CREATE TABLE dq_resultados (regla VARCHAR, tabla VARCHAR, problema VARCHAR, "
+            "tratamiento VARCHAR, registros BIGINT, total BIGINT, porcentaje DECIMAL(5, 2), "
+            "tope_porcentaje DECIMAL(5, 2), fecha_extraccion DATE)"
+        )
+        con.execute(
+            "INSERT INTO dq_resultados VALUES "
+            "('N17', 'fct_contratos', 'a', 'b', NULL, NULL, 0, 1.5, '2026-12-28'), "
+            "('N18', NULL, NULL, NULL, 7, 1000, 0.7, NULL, '2026-12-28')"
+        )
+    fallo = _resultado("test", "not_null_dq_resultados_tabla.0a1b2c3d4e", "fail", 1)
+    texto = resumen(_corrida(tmp_path, fallo), base)
+    assert list(_filas(texto, "Qué lo detuvo")) == ["`not_null_dq_resultados_tabla`"]
+    assert _filas(texto, "Regla") == {
+        "N17": ["fct_contratos", "a", "b", "—", "—", "0,00", "1,5 %"],
+        "N18": ["—", "—", "—", "7", "1.000", "0,70", "—"],
+    }
 
 
 def test_imprime_el_resumen_y_termina_bien(monkeypatch, tmp_path, capsys):

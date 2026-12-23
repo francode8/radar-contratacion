@@ -8,6 +8,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from radar.extract import foto, manifiesto
@@ -110,6 +111,23 @@ def test_un_disco_lleno_sale_con_1_y_sin_traza(usar_api, monkeypatch, tmp_path, 
     assert f"Error: no se pudo escribir en {raw}: [Errno 28] No space left on device" in error
     assert "Traceback" not in error
     assert list(raw.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "clase", [duckdb.IOException, duckdb.ConversionException, duckdb.InternalException]
+)
+def test_un_error_de_duckdb_solo_muestra_su_clase(clase, usar_api, monkeypatch, tmp_path, capsys):
+    """Su texto puede traer el valor que no pudo leer, y en GitHub el registro es público."""
+
+    def _fallar(*_):
+        raise clase("Could not convert string 'Persona Ficticia Uno' to INT32")
+
+    usar_api()
+    monkeypatch.setattr(foto, "_escribir_parquet", _fallar)
+    assert foto.main(["--raw", str(tmp_path / "raw")]) == 1
+    error = capsys.readouterr().err
+    assert f"({clase.__name__})" in error
+    assert "Persona" not in error and "Traceback" not in error
 
 
 def test_radar_raw_decide_la_carpeta_y_raw_manda_sobre_ella(
