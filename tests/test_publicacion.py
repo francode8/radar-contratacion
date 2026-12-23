@@ -168,14 +168,16 @@ def test_un_corte_pasajero_se_repite_y_sale_uno_solo(donde, modo, github, client
 
 
 def test_la_corrida_siguiente_borra_el_borrador_que_quedo(github, cliente, foto):
-    """Solo los borradores de datos: uno de otra cosa es de una persona."""
+    """Solo los borradores de datos: uno de una persona se queda, y uno publicado también."""
+    github.agregar("datos-2026-12-21", {"dim_fecha.parquet": b"publicado"})
     github.agregar("datos-2026-12-28", {"dim_fecha.parquet": b"a medias"}, borrador=True)
     github.agregar("datos-2026-12-14", borrador=True)
-    de_una_persona = ["v0.4.0", "datos-prueba", "datos-2026-13-01"]
+    de_una_persona = ["v0.4.0", "datos-prueba", "datos-2026-13-01", "datos-2026-12-28-prueba"]
     for etiqueta in de_una_persona:
         github.agregar(etiqueta, borrador=True)
     publicar(cliente, foto, commit=COMMIT, borrador=False)
     assert github.etiquetas(borrador=True) == de_una_persona
+    assert github.etiquetas(borrador=False) == ["v0.3.0", "datos-2026-12-21", ETIQUETA]
     assert github.etiqueta_latest == ETIQUETA
 
 
@@ -388,6 +390,7 @@ LUNES = date(2026, 12, 28)
         pytest.param([ETIQUETA], "schedule", LUNES, False, id="el respaldo del lunes"),
         pytest.param([ETIQUETA], "schedule", date(2026, 12, 29), False, id="llegó el martes"),
         pytest.param(["datos-2026-12-30"], "schedule", date(2027, 1, 3), False, id="el domingo"),
+        pytest.param([ETIQUETA, "datos-2026-12-30"], "schedule", date(2027, 1, 3), False, id="dos"),
         pytest.param([ETIQUETA], "schedule", date(2027, 1, 4), True, id="el otro lunes"),
         pytest.param([ETIQUETA], "workflow_dispatch", LUNES, True, id="a mano, siempre"),
         pytest.param(["v2026-12-28", "datos-prueba"], "schedule", LUNES, True, id="otra etiqueta"),
