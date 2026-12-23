@@ -72,6 +72,11 @@ def foto_anterior(github, tmp_path) -> dict[str, bytes]:
     return leer(carpeta)
 
 
+def github_archivos(github: GitHubFalso, etiqueta: str) -> dict[str, bytes]:
+    (release,) = [r for r in github.releases.values() if r["tag_name"] == etiqueta]
+    return {nombre: contenido for nombre, (_, contenido) in release["archivos"].items()}
+
+
 @pytest.fixture
 def foto(foto_anterior, tmp_path):
     """La foto nueva: dos contratos y una modificación más."""
@@ -136,8 +141,8 @@ CORTES = {
     "al crear": ("crear", "caída"),
     **{f"al subir {archivo}": (f"subir {archivo}", "caída") for archivo in ARCHIVOS},
     "al publicar": ("publicar", "caída"),
-    "con otro contenido": (f"subir {ARCHIVOS[3]}", "otro contenido"),
-    "con un archivo a medias": (f"subir {ARCHIVOS[3]}", "a medias"),
+    **{f"{a} con otro contenido": (f"subir {a}", "otro contenido") for a in ARCHIVOS},
+    **{f"{a} a medias": (f"subir {a}", "a medias") for a in ARCHIVOS},
 }
 
 
@@ -166,9 +171,11 @@ def test_la_corrida_siguiente_borra_el_borrador_que_quedo(github, cliente, foto)
     """Solo los borradores de datos: uno de otra cosa es de una persona."""
     github.agregar("datos-2026-12-28", {"dim_fecha.parquet": b"a medias"}, borrador=True)
     github.agregar("datos-2026-12-14", borrador=True)
-    github.agregar("v0.4.0", borrador=True)
+    de_una_persona = ["v0.4.0", "datos-prueba", "datos-2026-13-01"]
+    for etiqueta in de_una_persona:
+        github.agregar(etiqueta, borrador=True)
     publicar(cliente, foto, commit=COMMIT, borrador=False)
-    assert github.etiquetas(borrador=True) == ["v0.4.0"]
+    assert github.etiquetas(borrador=True) == de_una_persona
     assert github.etiqueta_latest == ETIQUETA
 
 
@@ -181,6 +188,20 @@ def test_si_se_pierde_la_respuesta_repetir_no_dana_nada(donde, github, cliente, 
     assert github.etiquetas(borrador=False) == ["v0.3.0", ETIQUETA]
     assert github.etiquetas(borrador=True) == []
     assert github.etiqueta_latest == ETIQUETA
+
+
+def test_si_se_pierden_todas_las_respuestas_al_publicar_mira_si_quedo(github, cliente, foto):
+    """GitHub publicó y nunca lo confirmó. Decir que no salió nada sería falso."""
+    github.fallas["publicar"] = Falla("se pierde")
+    assert ETIQUETA in publicar(cliente, foto, commit=COMMIT, borrador=False)
+    assert github.etiqueta_latest == ETIQUETA
+
+
+def test_si_tampoco_se_puede_mirar_dice_que_no_se_sabe(github, cliente, foto):
+    github.fallas["publicar"] = Falla("se cae")
+    with pytest.raises(ErrorDePublicacion, match=f"no se sabe si {ETIQUETA} quedó") as error:
+        publicar(cliente, foto, commit=COMMIT, borrador=False)
+    assert TOKEN not in str(error.value) and error.value.__cause__ is None
 
 
 def test_repetir_la_corrida_del_mismo_dia_no_cambia_nada(github, cliente, foto):
@@ -197,6 +218,47 @@ def test_una_foto_mas_vieja_no_se_publica(github, cliente, foto, tmp_path):
     github.pedidos.clear()
     with pytest.raises(ErrorDePublicacion, match=r"2026-12-27, más vieja .* 2026-12-28"):
         publicar(cliente, vieja, commit=COMMIT, borrador=False)
+    assert github.escrituras == []
+
+
+def test_un_release_viejo_que_se_volvio_a_publicar_no_es_el_anterior(
+    github, cliente, foto, tmp_path
+):
+    """Manda el día de la foto, no cuándo se publicó: si no, una foto vieja taparía a la nueva."""
+    enero = escribir_foto(tmp_path / "enero", date(2027, 1, 4), [contrato(n) for n in range(12)])
+    github.agregar("datos-2027-01-04", leer(enero), latest=True)
+    github.agregar("datos-2026-12-21", github_archivos(github, "v0.3.0"))
+    github.pedidos.clear()
+    assert anterior(cliente.releases()).etiqueta == "datos-2027-01-04"
+    with pytest.raises(ErrorDePublicacion, match="más vieja que la publicada"):
+        publicar(cliente, foto, commit=COMMIT, borrador=False)
+    assert github.escrituras == []
+
+
+@pytest.mark.parametrize(
+    "archivos",
+    [
+        pytest.param(None, id="la etiqueta sola"),
+        pytest.param([], id="un release vacío"),
+        pytest.param(ARCHIVOS, id="uno marcado como previo"),
+    ],
+)
+def test_una_etiqueta_que_ya_existe_no_se_reutiliza(archivos, github, cliente, foto):
+    """GitHub no la movería: los datos quedarían con el código de la corrida que la creó."""
+    if archivos is None:
+        github.etiquetas_de_git.add(ETIQUETA)
+    else:
+        github.agregar(ETIQUETA, {a: b"" for a in archivos}, previo=bool(archivos))
+    with pytest.raises(ErrorDePublicacion, match=f"Ya existe la etiqueta {ETIQUETA}"):
+        publicar(cliente, foto, commit=COMMIT, borrador=False)
+    assert github.escrituras == []
+
+
+def test_si_no_se_puede_buscar_la_etiqueta_no_sigue(github, cliente, foto):
+    """Un 404 dice que no existe. Con otro error no se sabe, y seguir sería adivinar."""
+    github.fallas["etiqueta"] = Falla("caída")
+    with pytest.raises(ErrorDeGitHub, match="buscar la etiqueta"):
+        publicar(cliente, foto, commit=COMMIT, borrador=False)
     assert github.escrituras == []
 
 
@@ -244,12 +306,13 @@ def test_si_latest_no_cambia_dice_que_el_release_ya_esta_publicado(github, clien
     assert 240 <= sum(esperas) <= 360  # unos cinco minutos
 
 
-def test_si_no_se_puede_comprobar_dice_que_ya_esta_publicado(github, cliente, foto):
+def test_si_no_se_puede_comprobar_dice_que_ya_esta_publicado(github, cliente, foto, esperas):
     """Sin decirlo, parecería que no salió nada."""
     github.fallas["bajar de latest"] = Falla("caída")
     with pytest.raises(ErrorDePublicacion, match=f"{ETIQUETA} ya está publicado"):
         publicar(cliente, foto, commit=COMMIT, borrador=False)
     assert github.etiqueta_latest == ETIQUETA
+    assert 240 <= sum(esperas) <= 360  # unos cinco minutos también si GitHub está caído
 
 
 def test_comprueba_lo_que_baja_cualquiera(github, cliente, foto):
@@ -257,6 +320,31 @@ def test_comprueba_lo_que_baja_cualquiera(github, cliente, foto):
     publicar(cliente, foto, commit=COMMIT, borrador=False)
     bajados = [p.rsplit("/", 1)[1] for p in github.pedidos if "/latest/download/" in p]
     assert sorted(bajados) == sorted(ARCHIVOS)
+
+
+def test_si_latest_lleva_a_otro_release_lo_dice(github, cliente, foto):
+    """La foto ya salió, y alguien marcó otro como latest: el tablero no encuentra los datos.
+
+    No se cambia solo: puede que lo hayan hecho a propósito, para devolver esta publicación.
+    """
+    publicar(cliente, foto, commit=COMMIT, borrador=False)
+    github.agregar("v0.4.0", latest=True)
+    github.pedidos.clear()
+    for intento in (
+        lambda: publicar(cliente, foto, commit=COMMIT, borrador=False),
+        lambda: hace_falta(cliente, "schedule", LUNES),
+    ):
+        with pytest.raises(ErrorDePublicacion, match=r"latest lleva a v0\.4\.0") as error:
+            intento()
+        assert f"gh release edit {ETIQUETA} --latest" in str(error.value)
+    assert github.escrituras == []
+
+
+def test_si_al_release_de_hoy_le_falta_un_archivo_no_dice_que_esta_bien(github, cliente, foto):
+    publicar(cliente, foto, commit=COMMIT, borrador=False)
+    del github.releases[github.latest]["archivos"]["dim_fecha.parquet"]
+    with pytest.raises(ErrorDePublicacion, match=r"le falta dim_fecha\.parquet"):
+        publicar(cliente, foto, commit=COMMIT, borrador=False)
 
 
 # --- Desde dónde y hasta dónde -----------------------------------------------------------------
@@ -277,9 +365,10 @@ def test_el_modo_borrador_no_publica(github, cliente, foto):
 
 @pytest.mark.parametrize("donde", ["crear", "publicar"])
 def test_si_main_cambio_un_flujo_lo_dice(donde, github, cliente, foto, esperas):
-    """GitHub responde 404 si el commit ya no tiene los mismos flujos que main. No insiste."""
+    """GitHub responde 404 si el commit ya no tiene los mismos flujos que main. No insiste, y
+    *Re-run jobs* tampoco sirve: vuelve a usar el mismo commit."""
     github.fallas[donde] = Falla("404")
-    with pytest.raises(ErrorDeGitHub, match="vuelve a correr"):
+    with pytest.raises(ErrorDeGitHub, match=r"lanza una corrida nueva.*hasta=publicar"):
         publicar(cliente, foto, commit=COMMIT, borrador=False)
     assert github.etiqueta_latest == "v0.3.0"
     assert esperas == []
@@ -302,24 +391,47 @@ LUNES = date(2026, 12, 28)
         pytest.param([ETIQUETA], "schedule", date(2027, 1, 4), True, id="el otro lunes"),
         pytest.param([ETIQUETA], "workflow_dispatch", LUNES, True, id="a mano, siempre"),
         pytest.param(["v2026-12-28", "datos-prueba"], "schedule", LUNES, True, id="otra etiqueta"),
+        pytest.param(["datos-2026-12-32"], "schedule", LUNES, True, id="un día que no existe"),
+        pytest.param(["datos-2027-12-27"], "schedule", LUNES, True, id="un día que no ha llegado"),
     ],
 )
 def test_hace_falta(publicadas, evento, hoy, esperado, github, cliente):
     for etiqueta in publicadas:
-        github.agregar(etiqueta, {a: b"" for a in ARCHIVOS})
-    assert hace_falta(cliente.releases(), evento, hoy) is esperado
+        github.agregar(etiqueta, {a: b"" for a in ARCHIVOS}, latest=True)
+    assert hace_falta(cliente, evento, hoy) is esperado
+
+
+@pytest.mark.parametrize(
+    ("archivos", "previo"),
+    [
+        pytest.param([], False, id="vacío"),
+        pytest.param(ARCHIVOS[1:], False, id="incompleto"),
+        pytest.param(ARCHIVOS, True, id="previo"),
+    ],
+)
+def test_un_release_sin_terminar_no_cuenta(archivos, previo, github, cliente):
+    """Si contara, las dos corridas del lunes quedarían en verde y sin datos nuevos."""
+    github.agregar(ETIQUETA, {a: b"" for a in archivos}, previo=previo)
+    assert hace_falta(cliente, "schedule", LUNES)
 
 
 def test_el_respaldo_no_hace_nada_si_ya_hay_datos_de_la_semana(github, cliente, foto):
     """GitHub puede atrasar el primer horario y correr los dos seguidos: sale un solo release."""
-    assert hace_falta(cliente.releases(), "schedule", LUNES)
+    assert hace_falta(cliente, "schedule", LUNES)
     publicar(cliente, foto, commit=COMMIT, borrador=False)
-    assert not hace_falta(cliente.releases(), "schedule", LUNES)
+    assert not hace_falta(cliente, "schedule", LUNES)
 
 
 def test_un_borrador_no_cuenta_como_los_datos_de_la_semana(github, cliente):
-    github.agregar(ETIQUETA, borrador=True)
-    assert hace_falta(cliente.releases(), "schedule", LUNES)
+    github.agregar(ETIQUETA, {a: b"" for a in ARCHIVOS}, borrador=True)
+    assert hace_falta(cliente, "schedule", LUNES)
+
+
+def test_un_archivo_que_no_termino_de_subir_no_cuenta(github, cliente):
+    """GitHub lo lista igual, con otro estado."""
+    release = github.agregar(ETIQUETA, {a: b"" for a in ARCHIVOS})
+    release["archivos"][ARCHIVOS[0]] = ("starter", b"")
+    assert hace_falta(cliente, "schedule", LUNES)
 
 
 def test_lee_todos_los_releases(github, cliente):
@@ -372,8 +484,16 @@ def test_los_archivos_deben_ser_de_la_misma_foto(github, cliente, foto):
 # --- El token ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("modo", ["caída", "se pierde", "404"])
-@pytest.mark.parametrize("donde", ["listar", "crear", f"subir {ARCHIVOS[0]}", "publicar", "bajar"])
+@pytest.mark.parametrize(
+    ("donde", "modo"),
+    [
+        (donde, modo)
+        for donde in ("listar", "crear", f"subir {ARCHIVOS[0]}", "publicar", "bajar")
+        for modo in ("caída", "se pierde", "404")
+        # Si se pierde la respuesta al publicar, no hay error: mira y encuentra el release.
+        if (donde, modo) != ("publicar", "se pierde")
+    ],
+)
 def test_ningun_error_muestra_el_token(donde, modo, github, cliente, foto):
     """Las descargas, además, van sin sesión: lo comprueba el GitHub inventado."""
     github.fallas[donde] = Falla(modo)
@@ -466,7 +586,7 @@ def test_revisar_dice_por_que_no_se_puede_publicar(en_github, foto, capsys):
 def test_hace_falta_se_escribe_como_lo_lee_github(en_github, github, capsys):
     assert consola.main(["hace-falta"]) == 0
     assert capsys.readouterr().out == "hace_falta=true\n"
-    github.agregar(ETIQUETA, {a: b"" for a in ARCHIVOS})
+    github.agregar(ETIQUETA, {a: b"" for a in ARCHIVOS}, latest=True)
     assert consola.main(["hace-falta"]) == 0
     dice = capsys.readouterr()
     assert dice.out == "hace_falta=false\n"

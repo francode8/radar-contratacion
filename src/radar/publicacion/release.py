@@ -11,6 +11,9 @@
 
 Si algo falla antes del paso 3, ``latest`` sigue igual. Repetir la corrida no hace daño: una foto
 que ya está publicada no se vuelve a publicar, y una más vieja no puede tapar a una nueva.
+
+Si los datos de hoy ya salieron, pero ``latest`` lleva a otro release, falla y dice cómo corregirlo.
+No lo cambia sola: alguien pudo hacerlo a propósito.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -73,7 +76,7 @@ def fecha_de_la_foto(carpeta: Path) -> date:
 
 
 def anterior(releases: Iterable[Release]) -> Release:
-    """El último publicado que trae con qué comparar, aunque *latest* sea otro."""
+    """El de la foto más reciente que trae con qué comparar, aunque *latest* sea otro."""
     con_datos = [
         r for r in releases if r.publicado and not r.previo and set(r.archivos) >= COMPARADOS
     ]
@@ -81,17 +84,27 @@ def anterior(releases: Iterable[Release]) -> Release:
         raise ErrorDePublicacion(
             "No hay un release publicado con el cual comparar. El primero se publica a mano."
         )
-    return max(con_datos, key=lambda release: release.publicado)
+    return max(con_datos, key=_de_cuando_es)
 
 
-def hace_falta(releases: Iterable[Release], evento: str, hoy: date) -> bool:
+def hace_falta(github: ClienteGitHub, evento: str, hoy: date) -> bool:
     """Si esta corrida debe trabajar: siempre a mano, y sola si la semana aún no tiene datos."""
     if evento != "schedule":
         return True
     lunes = hoy - timedelta(days=hoy.weekday())
-    return not any(
-        dia >= lunes for r in releases if r.publicado and (dia := _dia_de_la_etiqueta(r))
-    )
+    de_la_semana = [
+        release
+        for release in github.releases()
+        if release.publicado
+        and not release.previo
+        and not _faltan(release)
+        and (dia := _dia_de_la_etiqueta(release))
+        and lunes <= dia <= hoy
+    ]
+    if not de_la_semana:
+        return True
+    _exigir_que_se_lea(github, max(de_la_semana, key=_de_cuando_es))
+    return False
 
 
 def revisar(github: ClienteGitHub, carpeta: Path) -> Revision:
@@ -121,14 +134,22 @@ def publicar(
     if revision.motivos:
         raise ErrorDePublicacion(f"No se publica nada. {' '.join(revision.motivos)}")
     if revision.ya_publicada:
+        _exigir_que_se_lea(github, revision.anterior)
         return f"La foto del {fecha} ya está publicada en {revision.anterior.etiqueta}."
     etiqueta = f"{PREFIJO}{fecha}"
+    if github.existe_la_etiqueta(etiqueta):
+        raise ErrorDePublicacion(
+            f"Ya existe la etiqueta {etiqueta}, de un release borrado o sin terminar. GitHub no la "
+            "movería, y los datos quedarían con el código de esa vez. Bórrala y repite la corrida: "
+            f"gh release delete {etiqueta} --cleanup-tag. Si el release ya no está: "
+            f"git push origin --delete {etiqueta}"
+        )
     huellas = {nombre: sha256(carpeta / nombre) for nombre in ARCHIVOS}
     notas = _notas(github.repositorio, revision.novedades, commit)
     nuevo = _borrador_completo(github, carpeta, huellas, etiqueta, notas, commit)
     if borrador:
         return f"Quedó el borrador {etiqueta}, con {len(huellas)} archivos comprobados."
-    github.publicar(nuevo)
+    _hacer_visible(github, nuevo)
     _comprobar_latest(github, etiqueta, huellas)
     return f"Publicado {etiqueta}, con {len(huellas)} archivos, y latest ya lleva a ellos."
 
@@ -145,7 +166,7 @@ def _borrador_completo(
     intento = 1
     while True:
         for release in github.releases():
-            if release.borrador and release.etiqueta.startswith(PREFIJO):
+            if release.borrador and _dia_de_la_etiqueta(release):
                 github.borrar(release)
         try:
             nuevo = github.crear_borrador(
@@ -162,6 +183,37 @@ def _borrador_completo(
                 raise
         github.dormir(ESPERA_ENTRE_INTENTOS * intento)
         intento += 1
+
+
+def _hacer_visible(github: ClienteGitHub, borrador: Release) -> None:
+    """Publica el borrador. Si da un error, mira si GitHub alcanzó a hacerlo sin avisar."""
+    try:
+        github.publicar(borrador)
+    except ErrorDeGitHub:
+        try:
+            visibles = {release.id for release in github.releases() if release.publicado}
+        except ErrorDeGitHub:
+            raise ErrorDePublicacion(
+                f"GitHub dejó de responder, y no se sabe si {borrador.etiqueta} quedó publicado. "
+                "Mira en GitHub cuál dice «Latest» antes de repetir la corrida."
+            ) from None
+        if borrador.id not in visibles:
+            raise
+
+
+def _exigir_que_se_lea(github: ClienteGitHub, release: Release) -> None:
+    """Falla si a un release ya publicado le falta un archivo, o si ``latest`` lleva a otro."""
+    if faltan := _faltan(release):
+        raise ErrorDePublicacion(
+            f"{release.etiqueta} ya está publicado, pero le falta {', '.join(faltan)}. Bórralo y "
+            f"repite la corrida: gh release delete {release.etiqueta} --cleanup-tag"
+        )
+    actual = github.latest()
+    if actual.id != release.id:
+        raise ErrorDePublicacion(
+            f"Los datos ya están en {release.etiqueta}, pero latest lleva a {actual.etiqueta}. Si "
+            f"nadie lo cambió a propósito, corre gh release edit {release.etiqueta} --latest"
+        )
 
 
 def _comprobar_latest(github: ClienteGitHub, etiqueta: str, huellas: Mapping[str, str]) -> None:
@@ -183,7 +235,8 @@ def _comprobar_latest(github: ClienteGitHub, etiqueta: str, huellas: Mapping[str
 
 def _es_el_mismo(github: ClienteGitHub, nombre: str, huella: str, destino: Path) -> bool:
     try:
-        github.descargar(github.url_de_latest(nombre), destino)
+        # Sin repetir: ya insiste quien llama, y los dos a la vez pasarían de los cinco minutos.
+        github.descargar(github.url_de_latest(nombre), destino, repetir=False)
     except ErrorDeGitHub:  # un 404, por ejemplo: latest todavía es otro, que no trae este archivo
         return False
     return sha256(destino) == huella
@@ -207,9 +260,25 @@ def _fecha_de(archivo: Path) -> str:
     return fila[0]
 
 
+def _faltan(release: Release) -> list[str]:
+    return [nombre for nombre in ARCHIVOS if nombre not in release.archivos]
+
+
+def _de_cuando_es(release: Release) -> tuple[date, datetime]:
+    """El día de la foto, no cuándo se publicó: un release viejo se puede volver a publicar.
+
+    La v0.3.0 trae datos y no dice el día en su etiqueta: se usa el de su publicación.
+    """
+    return _dia_de_la_etiqueta(release) or release.publicado.date(), release.publicado
+
+
 def _dia_de_la_etiqueta(release: Release) -> date | None:
+    """El día de ``datos-AAAA-MM-DD``. Nada si la etiqueta es otra, o si ese día no existe."""
     partes = re.fullmatch(rf"{PREFIJO}(\d{{4}}-\d{{2}}-\d{{2}})", release.etiqueta)
-    return date.fromisoformat(partes[1]) if partes else None
+    try:
+        return date.fromisoformat(partes[1]) if partes else None
+    except ValueError:
+        return None
 
 
 def _notas(repositorio: str, novedades: Novedades, commit: str | None) -> str:

@@ -4,14 +4,14 @@ Compara los Parquet del release anterior con los de la foto nueva, contrato por 
 salen dos cosas:
 
 - **Las novedades de la semana** (``en_markdown``): contratos y modificaciones nuevos, cambios de
-  estado y contratos que ya no están en la fuente. Solo conteos y valores totales: el texto va en un
-  release público.
+  estado y contratos que ya no aparecen. Solo conteos y valores totales: el texto va en un release
+  público.
 - **Lo que impide publicar** (``impedimentos``). Una foto puede pasar todas las pruebas de dbt y aun
   así estar mal: con otra sal, las claves de los proveedores no cruzan con las que ya se
   publicaron, y si la fuente respondió a medias, faltan contratos. Solo se nota al comparar.
 
-El tope es el 1 % (``TOPE_PORCENTAJE``), y no cero, porque una cesión cambia el proveedor de un
-contrato. Entre 2015 y 2026, las cesiones nunca tocaron más de 28 contratos en una semana: el
+El tope de cada control es el 1 % (``TOPES``), y no cero, porque una cesión cambia el proveedor de
+un contrato. Entre 2015 y 2026, las cesiones nunca tocaron más de 28 contratos en una semana: el
 0,014 %. Con otra sal cambia el 100 %. El detalle está en el ADR-006.
 """
 
@@ -26,7 +26,9 @@ import duckdb
 
 from radar.extract.carga import miles
 
-TOPE_PORCENTAJE = 1
+# Porcentaje de lo que ya estaba que puede cambiar de clave o faltar. Cada control tiene el suyo:
+# aceptar que la fuente retiró contratos no debe aflojar el que vigila la sal.
+TOPES = {"claves": 1, "contratos": 1, "modificaciones": 1}
 
 # La clave de un contrato sin proveedor en la fuente: no depende de la sal.
 SIN_INFORMACION = "-1"
@@ -152,20 +154,20 @@ def impedimentos(novedades: Novedades) -> list[str]:
     """Por qué no se puede publicar la foto nueva, y qué hacer. Vacía si se puede."""
     n = novedades
     motivos = []
-    if _pasa_el_tope(n.otra_clave, n.comunes):
+    if _pasa_el_tope("claves", n.otra_clave, n.comunes):
         motivos.append(
-            f"Cambió la clave del proveedor en {_parte(n.otra_clave, n.comunes)} contratos. Eso "
-            "pasa cuando la sal es otra: el secret SAL_SEUDONIMOS debe ser la misma con la que se "
-            "publicó la foto anterior."
+            f"Cambió la clave del proveedor en {_parte('claves', n.otra_clave, n.comunes)} "
+            "contratos. Eso pasa cuando la sal es otra: el secret SAL_SEUDONIMOS debe ser la misma "
+            "con la que se publicó la foto anterior."
         )
     for que, faltan, habia in (
         ("contratos", n.desaparecidos, n.comunes + n.desaparecidos),
         ("modificaciones", n.modificaciones_desaparecidas, n.modificaciones_antes),
     ):
-        if _pasa_el_tope(faltan, habia):
+        if _pasa_el_tope(que, faltan, habia):
             motivos.append(
-                f"Ya no están {_parte(faltan, habia)} {que} de la foto anterior. La fuente pudo "
-                "responder a medias: vuelve a correr en unas horas. Si siguen faltando, "
+                f"Ya no están {_parte(que, faltan, habia)} {que} de la foto anterior. La fuente "
+                "pudo responder a medias: vuelve a correr en unas horas. Si siguen faltando, "
                 "docs/operacion.md dice qué hacer."
             )
     return motivos
@@ -178,10 +180,14 @@ def en_markdown(novedades: Novedades) -> str:
         ("Contratos nuevos en la fuente", miles(n.nuevos), _pesos(n.valor_nuevos)),
         ("Contratos que ya estaban", miles(n.comunes), f"cambió en {_pesos(n.cambio_valor)}"),
         ("Contratos que cambiaron de estado", miles(n.otro_estado), ""),
-        ("Contratos que cambiaron de proveedor", miles(n.otra_clave), ""),
-        ("Contratos que ya no están en la fuente", miles(n.desaparecidos), ""),
+        ("Contratos con otra clave de proveedor", miles(n.otra_clave), ""),
+        ("Contratos que ya no aparecen", miles(n.desaparecidos), ""),
         ("Modificaciones nuevas", miles(n.modificaciones_nuevas), ""),
-        ("Modificaciones que ya no están en la fuente", miles(n.modificaciones_desaparecidas), ""),
+        (
+            "Modificaciones que ya no figuran como publicadas",
+            miles(n.modificaciones_desaparecidas),
+            "",
+        ),
     )
     lineas = [
         "## Novedades desde la foto anterior",
@@ -212,15 +218,15 @@ def en_markdown(novedades: Novedades) -> str:
     return "\n".join(lineas)
 
 
-def _pasa_el_tope(parte: int, total: int) -> bool:
+def _pasa_el_tope(control: str, parte: int, total: int) -> bool:
     """Con enteros: el 1 % justo no lo pasa, y sin total no hay nada que comparar."""
-    return parte * 100 > total * TOPE_PORCENTAJE
+    return parte * 100 > total * TOPES[control]
 
 
-def _parte(parte: int, total: int) -> str:
+def _parte(control: str, parte: int, total: int) -> str:
     """``101 de 10.000 (1,01 %; el tope es el 1 %)``."""
     porcentaje = f"{100 * parte / total:.2f}".replace(".", ",")
-    return f"{miles(parte)} de {miles(total)} ({porcentaje} %; el tope es el {TOPE_PORCENTAJE} %)"
+    return f"{miles(parte)} de {miles(total)} ({porcentaje} %; el tope es el {TOPES[control]} %)"
 
 
 def _pesos(valor: Decimal) -> str:

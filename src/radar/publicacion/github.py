@@ -40,7 +40,10 @@ class ErrorDeGitHub(RuntimeError):
 
 @dataclass(frozen=True)
 class Release:
-    """``archivos`` va de nombre a URL. ``publicado`` falta en los borradores."""
+    """``archivos`` va de nombre a URL, y solo trae los que terminaron de subir.
+
+    ``publicado`` falta en los borradores.
+    """
 
     id: int
     etiqueta: str
@@ -93,6 +96,21 @@ class ClienteGitHub:
                 return releases
             pagina += 1
 
+    def latest(self) -> Release:
+        """El release al que lleva ``releases/latest``, que es de donde lee el tablero."""
+        return _release(self._pedir("leer latest", "GET", f"{self._ruta()}/latest"))
+
+    def existe_la_etiqueta(self, etiqueta: str) -> bool:
+        """Si git ya la tiene. Borrar un release no borra la suya, y los borradores no la crean."""
+        ruta = f"{API}/repos/{self.repositorio}/git/ref/tags/{etiqueta}"
+        try:
+            self._pedir("buscar la etiqueta", "GET", ruta)
+        except ErrorDeGitHub as error:
+            if error.estado != 404:
+                raise
+            return False
+        return True
+
     def crear_borrador(self, etiqueta: str, titulo: str, notas: str, commit: str | None) -> Release:
         """Un release que solo ve quien puede escribir en el repositorio.
 
@@ -131,9 +149,9 @@ class ClienteGitHub:
             if error.estado != 404:  # si ya no está, lo borró un intento sin respuesta
                 raise
 
-    def descargar(self, url: str, destino: Path) -> None:
+    def descargar(self, url: str, destino: Path, *, repetir: bool = True) -> None:
         """Baja un archivo publicado, sin sesión."""
-        respuesta = self._repetir(f"bajar {destino.name}", self._web, "GET", url)
+        respuesta = self._repetir(f"bajar {destino.name}", self._web, "GET", url, repetir=repetir)
         destino.write_bytes(respuesta.content)
 
     def url_de_latest(self, archivo: str) -> str:
@@ -195,8 +213,9 @@ def _falla(que: str, metodo: str, estado: int) -> ErrorDeGitHub:
         pista = " Inténtalo más tarde."
     elif metodo in ("POST", "PATCH") and estado in (403, 404):
         pista = (
-            " Pasa si main cambió un flujo de .github/workflows/ durante la corrida: vuelve a "
-            "correrla. Si se repite, revisa que el job tenga contents: write."
+            " Pasa si main cambió un flujo de .github/workflows/ durante la corrida. Repetirla usa "
+            "el mismo código: lanza una corrida nueva desde main, con hasta=publicar. Si pasa otra "
+            "vez, revisa que el job tenga contents: write."
         )
     else:
         pista = ""
@@ -213,5 +232,9 @@ def _release(datos: dict) -> Release:
         borrador=datos["draft"],
         previo=datos["prerelease"],
         publicado=datetime.fromisoformat(publicado) if publicado else None,
-        archivos={uno["name"]: uno["browser_download_url"] for uno in datos["assets"]},
+        archivos={
+            uno["name"]: uno["browser_download_url"]
+            for uno in datos["assets"]
+            if uno["state"] == "uploaded"
+        },
     )

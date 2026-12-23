@@ -14,6 +14,7 @@ import duckdb
 import pytest
 
 from fotos_inventadas import AHORA, ANTES, contrato, escribir_foto, modificacion
+from radar.publicacion import novedades as modulo
 from radar.publicacion.novedades import (
     ErrorDeNovedades,
     Novedades,
@@ -209,15 +210,49 @@ def test_el_tope_es_exacto(cambios, palabra):
     assert palabra in motivo
 
 
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        pytest.param({"otra_clave": 101}, id="claves"),
+        pytest.param({"desaparecidos": 101, "comunes": 9_899}, id="contratos"),
+        pytest.param({"modificaciones_desaparecidas": 101}, id="modificaciones"),
+    ],
+)
+def test_lo_que_llega_nuevo_no_tapa_lo_que_falta(cambios):
+    """El 1 % es de lo que ya estaba. Contra la foto nueva, que creció al doble, sería la mitad."""
+    crecio = {"contratos": 20_000, "nuevos": 10_000, "modificaciones_nuevas": 10_000}
+    (motivo,) = impedimentos(replace(SIN_CAMBIOS, **crecio, **cambios))
+    assert "101 de 10.000" in motivo
+
+
+TODO_CAMBIO = replace(
+    SIN_CAMBIOS,
+    comunes=9_800,
+    desaparecidos=200,
+    otra_clave=200,
+    modificaciones_desaparecidas=200,
+)
+
+
 def test_si_hay_varios_motivos_los_dice_todos():
-    todo = replace(
-        SIN_CAMBIOS,
-        comunes=5_000,
-        desaparecidos=5_000,
-        otra_clave=5_000,
-        modificaciones_desaparecidas=5_000,
-    )
-    assert len(impedimentos(todo)) == 3
+    assert len(impedimentos(TODO_CAMBIO)) == 3
+
+
+@pytest.mark.parametrize(
+    ("control", "palabra"),
+    [
+        ("claves", "SAL_SEUDONIMOS"),
+        ("contratos", "contratos de la foto anterior"),
+        ("modificaciones", "modificaciones de la foto anterior"),
+    ],
+)
+def test_aceptar_un_caso_no_afloja_los_otros(control, palabra, monkeypatch):
+    """Si la fuente retira contratos de verdad, solo ese tope sube: la sal se sigue mirando."""
+    assert [palabra in motivo for motivo in impedimentos(TODO_CAMBIO)].count(True) == 1
+    monkeypatch.setitem(modulo.TOPES, control, 5)
+    quedan = impedimentos(TODO_CAMBIO)
+    assert len(quedan) == 2
+    assert not [motivo for motivo in quedan if palabra in motivo]
 
 
 def test_el_texto_solo_trae_conteos(dos_fotos):
@@ -232,6 +267,14 @@ def test_el_texto_solo_trae_conteos(dos_fotos):
 
 def test_si_los_contratos_valen_menos_el_texto_lo_dice():
     assert "-$1.234" in en_markdown(replace(SIN_CAMBIOS, cambio_valor=Decimal("-1234.40")))
+
+
+def test_el_texto_no_afirma_mas_de_lo_que_dicen_los_archivos():
+    """Una clave también cambia si la fuente corrige un documento, y una modificación deja de estar
+    publicada si la cancelan: eso no prueba otro proveedor ni que ya no esté en la fuente."""
+    texto = en_markdown(replace(SIN_CAMBIOS, otra_clave=7, modificaciones_desaparecidas=8))
+    assert "| Contratos con otra clave de proveedor | 7 |" in texto
+    assert "| Modificaciones que ya no figuran como publicadas | 8 |" in texto
 
 
 def test_el_texto_dice_que_es_una_novedad_y_que_no():

@@ -60,7 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _decir_si_hace_falta(github: ClienteGitHub) -> int:
     evento = os.environ.get("GITHUB_EVENT_NAME", "")
     hoy = hoy_en_colombia()
-    si = hace_falta(github.releases(), evento, hoy)
+    si = hace_falta(github, evento, hoy)
     if not si:
         print(f"Hoy es {hoy}, y esta semana ya tiene datos publicados.", file=sys.stderr)
     print(f"hace_falta={str(si).lower()}")
