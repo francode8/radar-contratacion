@@ -261,6 +261,7 @@ Dos decisiones de orden que vale la pena entender:
 - [ ] Workflow `actualizacion_semanal.yml`: lunes 11:00 UTC y ejecución manual.
 - [ ] *Secrets* en GitHub (el token y la sal, la misma del `.env`) y caché de dependencias.
 - [ ] Puerta de calidad: si falla una prueba que detiene, no se publica nada.
+- [ ] Comprobar que la sal no cambió: los contratos que ya estaban en el release anterior deben conservar la clave de su proveedor. Si no, no se publica ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)).
 - [ ] Exportar marts a Parquet y publicar un release fechado marcado como *latest*.
 - [ ] Novedades de la semana: comparar con el release anterior (contratos nuevos, adiciones nuevas, cambios de estado).
 - [ ] Resumen en la página del job e insignia de estado en el README.

@@ -22,7 +22,7 @@ Hechos medidos en la foto del 22-dic-2026, con 193.681 contratos:
 
 1. **A nadie.** Es lo más seguro, pero ninguna empresa se podría reconocer en el tablero.
 2. **A quien el registro no llame «Persona Natural».** Es lo que preveía el diseño. Mostraría el nombre en esos 23.382 contratos.
-3. **Solo a empresas sin ninguna duda.** Protege de más: 1.122 proveedores con NIT de empresa quedan sin nombre (3.837 contratos, 35 % del valor).
+3. **Solo a empresas sin ninguna duda.** Protege de más: 1.150 proveedores con NIT de empresa quedan sin nombre (3.953 contratos, 36 % del valor).
 
 **Cómo se hace la clave**
 
@@ -34,18 +34,18 @@ Hechos medidos en la foto del 22-dic-2026, con 193.681 contratos:
 
 **El nombre sale solo si se cumplen las cuatro condiciones en todos los contratos del proveedor:**
 
-1. su tipo de empresa está en la lista de 23 tipos permitidos ([`mapa_tipos_empresa`](../../transform/seeds/mapa_tipos_empresa.csv));
+1. su tipo de empresa está en la lista de 23 tipos permitidos ([`mapa_tipos_empresa`](../../transform/seeds/mapa_tipos_empresa.csv)). Si el registro trae su código con dos tipos distintos, no cuenta ninguno;
 2. su documento es un NIT de empresa: nueve dígitos que empiezan por 8 o 9;
 3. la fuente dice que no es un grupo, como un consorcio;
 4. su nombre no da dudas:
    - no dice que es un consorcio o una unión temporal, aunque la fuente diga otra cosa;
-   - no trae un correo ni un número de seis dígitos o más;
+   - no trae un correo ni un número de seis dígitos o más, aunque tenga signos o espacios en medio;
    - no parece el de una persona. Lo parece si dos o más de sus palabras las llevan personas de la foto y ninguna es de empresa: una que usan más de tres empresas por cada persona, como «S.A.S.»;
-   - no lo lleva también alguien protegido.
+   - no es igual al de alguien protegido, ni lleva dentro su nombre completo, como «Ferretería Nombre Apellido».
 
-La cuarta protege a 23 proveedores que cumplen las otras tres (95 contratos).
+La cuarta protege a 51 proveedores que cumplen las otras tres (211 contratos).
 
-Lo muestran 4.087 proveedores, con el 10 % de los contratos y el 48 % del valor. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D» o «Sin clasificar · …» si no se sabe qué son.
+Lo muestran 4.059 proveedores, con el 10 % de los contratos y el 47 % del valor. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D» o «Sin clasificar · …» si no se sabe qué son.
 
 **La clave** (`proveedor_key`) son los primeros 32 caracteres de `sha256(sal + documento)`. No incluye el tipo, para que la misma persona no quede dos veces. Sin un documento válido se usa el código de SECOP II.
 
@@ -55,7 +55,13 @@ Lo muestran 4.087 proveedores, con el 10 % de los contratos y el 48 % del valor.
 - sin ella, dbt no construye nada;
 - vive en tres lugares: el gestor de contraseñas de quien mantiene el proyecto, su `.env` y, desde la F6, un *secret* de GitHub Actions. Las pruebas y el CI usan una inventada.
 
-**Una última revisión antes de publicar.** `make export` mira cada celda de texto de los Parquet. Si una es igual al nombre o al documento de alguien protegido, aunque cambien los signos o las tildes, no exporta nada.
+**Una última revisión antes de publicar.** `make export` mira cada celda de texto de los Parquet, y no exporta nada si alguna:
+
+- es igual al nombre de alguien protegido, o lleva dentro su documento o su nombre completo, aunque cambien los signos, los espacios o las tildes;
+- trae un correo o un número de seis dígitos o más;
+- no tiene la forma de su columna, donde solo cabe una clave, un identificador, un código o un enlace de SECOP II.
+
+Lo que es público, como el nombre de una clase UNSPSC o el de una entidad, solo se acepta en su propia columna.
 
 ## Consecuencias
 
@@ -63,9 +69,9 @@ Lo muestran 4.087 proveedores, con el 10 % de los contratos y el 48 % del valor.
 - **La concentración se calcula igual,** porque los protegidos conservan su clave.
 - **Una empresa que se registró mal queda sin nombre.** Se corrige en la fuente, no aquí. Mostrar un nombre después es fácil; retirarlo de un archivo que ya se descargó, imposible.
 - **Un tipo de empresa nuevo queda protegido** y avisa (`proveedores_tipo_conocido`).
-- **Una razón social puede incluir el nombre del dueño,** como «Nombre Apellido S.A.S.». Se muestra: es el nombre de la empresa.
+- **Una razón social puede incluir el nombre del dueño,** como «Nombre Apellido S.A.S.». Si ese nombre es el de un proveedor protegido, la empresa también se protege: son 28, con 116 contratos y el 1 % del valor. Si no lo es, no hay cómo saber que es el de una persona, y se muestra.
 - **Riesgo que queda:** la regla que reconoce el nombre de una persona no es infalible. Probada con las personas de la foto, reconoce el 97 % de los nombres. Se le escapan los que solo tienen una palabra conocida y los que traen una de empresa. Una empresa inscrita solo con un nombre así todavía lo mostraría.
-- **Si la sal se pierde o cambia,** cambian todas las claves, y una semana ya no se puede comparar con la anterior.
+- **Si la sal se pierde o cambia,** cambian todas las claves, y una semana ya no se puede comparar con la anterior. Todavía nada lo detecta: la F6 comparará las claves con las del release anterior antes de publicar.
 - **Si la sal se filtra,** las claves publicadas se pueden deshacer. Habría que retirar los archivos publicados, crear otra sal y volver a publicar.
 
 ## Cuándo se reconsideraría
