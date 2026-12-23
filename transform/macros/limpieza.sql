@@ -54,9 +54,10 @@
     try_cast(trim({{ x }}) as decimal({{ precision }}, 2))
 {%- endmacro %}
 
-{#- Diez mil billones de pesos o más: ningún contrato vale eso, es un error de la fuente (N09). -#}
+{#- Menos de cero, o diez mil billones de pesos o más: ningún contrato vale eso, es un error de la
+    fuente (N09). -#}
 {% macro valor_imposible(x) -%}
-    {{ x }} >= 10000000000000000
+    coalesce({{ x }} < 0 or {{ x }} >= 10000000000000000, false)
 {%- endmacro %}
 
 {#- Solo si el valor es entero: DuckDB redondearía «30.5» a 31 sin avisar. -#}

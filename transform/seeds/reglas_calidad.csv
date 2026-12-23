@@ -14,7 +14,7 @@ N04,procesos,"Directo y con contrato, pero dice que no se adjudicó",Se cuenta,
 N06,modificaciones,"Sin publicar, pero con fecha de aprobación",Se cuenta,
 N07,contratos,No se sabe de qué proceso salió,Se marca,5
 N08,adiciones,Sin su detalle en modificaciones,Se cuenta,15
-N09,modificaciones,Valor imposible: 10.000 billones de pesos o más,Se cuenta,1
+N09,modificaciones,"Valor imposible: negativo, o de 10.000 billones de pesos o más",Se cuenta,1
 N10,contratos,Sin código UNSPSC,Queda nulo,5
 N11,contratos,Sin ciudad,Queda nulo,
 N12,adiciones,Sin tipo,Queda nulo,

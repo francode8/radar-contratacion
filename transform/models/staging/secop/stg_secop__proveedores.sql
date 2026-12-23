@@ -17,7 +17,11 @@ limpios as (
     from fuente
 )
 
-select *
+select
+    *,
+    -- Las filas que se quitan pueden decir otra cosa: importa para saber a quién se protege.
+    count(*) over (partition by codigo_proveedor)
+    > count(*) over (partition by codigo_proveedor, tipo_empresa) as tipo_contradictorio
 from limpios
 -- Las demás columnas solo desempatan: el resultado no depende del orden de las filas.
 qualify

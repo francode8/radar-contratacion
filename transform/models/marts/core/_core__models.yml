@@ -6,7 +6,7 @@ models:
   - name: dim_entidad
     description: >-
       Grano: una fila por entidad compradora, que es un NIT y un código de SECOP II. Un NIT puede
-      tener varios códigos. Los datos son los de su contrato firmado más reciente.
+      tener varios códigos. Cada dato es el de su contrato firmado más reciente que lo traiga.
     columns:
       - name: entidad_key
         description: Hash del NIT y el código. Vale -1 si al contrato le falta uno de los dos.
@@ -120,9 +120,10 @@ models:
 
   - name: dim_proveedor
     description: >-
-      Grano: una fila por proveedor, que es un documento o, si no trae uno válido, un código de SECOP
-      II. El nombre solo aparece si es una empresa sin ninguna duda; los demás llevan una etiqueta
-      (ADR-005). Un seudónimo no es anónimo: con el contrato, el nombre se puede ver en SECOP II.
+      Grano: una fila por proveedor, que es un documento o, si no se conoce uno válido, un código de
+      SECOP II. El nombre solo aparece si es una empresa sin ninguna duda; los demás llevan una
+      etiqueta (ADR-005). Un seudónimo no es anónimo: con el contrato, el nombre se puede ver en SECOP
+      II.
     columns:
       - name: proveedor_key
         description: >-
@@ -249,14 +250,14 @@ models:
       - name: dias_adicionados
         description: >-
           Días entre el fin que tenía al firmarse y el actual. Suma todas las prórrogas; negativo si se
-          acortó.
+          acortó, y nulo si no se sabe cuándo terminaba.
       - name: n_modificaciones
         description: Modificaciones publicadas. Son sus filas en fct_modificaciones.
         data_tests: [not_null]
       - name: n_oferentes
         description: >-
-          Ofertas que recibió su proceso. Nulo si no se conoce el proceso, o si la fuente dice cero en
-          una modalidad sin competencia.
+          Proveedores que respondieron a su proceso, o las respuestas si la fuente no dice de cuántos
+          son. Nulo si no se conoce el proceso, o si dice cero en una modalidad sin competencia.
       - name: fecha_extraccion
         description: Fecha de la foto, la misma en todas las filas.
         data_tests: [not_null]
@@ -297,13 +298,14 @@ models:
         description: Valor total del contrato en esta versión, en pesos corrientes.
       - name: valor_anterior
         description: >-
-          El de la última versión con valor. En la primera, el valor inicial estimado; nulo si no se
-          pudo estimar.
+          El de la versión que la precede. En la primera, el valor inicial estimado. Nulo si no se
+          conoce, o si esta versión también puede traer otro cambio, del que falta el detalle.
       - name: cambio_valor
-        description: valor_version menos valor_anterior.
+        description: valor_version menos valor_anterior. Nulo si falta uno de los dos.
       - name: valor_imposible
         description: >-
-          Verdadero si la fuente trae 10.000 billones de pesos o más (N09). Su valor queda nulo.
+          Verdadero si la fuente trae un valor negativo, o de 10.000 billones de pesos o más (N09). Su
+          valor queda nulo.
         data_tests: [not_null]
       - name: dias_extendidos
         description: >-

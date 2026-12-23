@@ -263,6 +263,11 @@ models:
               name: proveedores_tipo_conocido
               arguments: {to: ref('mapa_tipos_empresa'), field: tipo_empresa}
               config: {severity: warn}
+      - name: tipo_contradictorio
+        description: >-
+          Verdadero si la fuente repite su código con tipos distintos: no se sabe cuál es, y queda
+          protegido.
+        data_tests: [not_null]
       - name: fecha_creacion
         description: >-
           Fecha de su primer registro en la plataforma. Su zona horaria no se verificó: puede correrse

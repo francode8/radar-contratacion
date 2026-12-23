@@ -4,10 +4,11 @@
 with contratos as (
     select
         id_contrato,
+        id_del_portafolio,
         valor_del_contrato,
         cast(fecha_de_inicio_del_contrato as date) as inicio,
         cast(fecha_de_fin_del_contrato as date) as fin,
-        coalesce(dias_adicionados, 0) > 0 as con_dias_en_la_fuente
+        dias_adicionados is distinct from 0 as con_dias_en_la_fuente
     from {{ ref('stg_secop__contratos') }}
 ),
 
@@ -19,7 +20,7 @@ primeras as (
         valor_version,
         -- Suspender, reactivar o concluir un contrato no cambia su valor.
         tipo in ('Suspensión', 'Reactivación', 'Conclusion') as conserva_el_valor,
-        fecha_de_aprobacion,
+        trae_otro_cambio,
         fecha_inicio,
         -- El fin ya trae los días de ese cambio: se le restan. Solo una modificación general mueve
         -- el fin; las demás a veces traen días, y no lo cambian.
@@ -28,26 +29,17 @@ primeras as (
     qualify orden = 1
 ),
 
--- Adiciones que todavía no traen su detalle: algo cambió y no se sabe qué. Una conclusión solo
--- cierra el contrato.
-pendientes as (
-    select
-        adiciones.id_contrato,
-        min(adiciones.fecha_registro) as desde
-    from {{ ref('stg_secop__adiciones') }} as adiciones
-    where
-        adiciones.tipo is distinct from 'Conclusion'
-        and not exists (
-            select 1
-            from {{ ref('stg_secop__modificaciones') }} as modificaciones
-            where
-                modificaciones.identificador_modificacion = adiciones.identificador
-                and modificaciones.id_contrato = adiciones.id_contrato
-        )
-    group by adiciones.id_contrato
+-- Portafolios con algún contrato del que no se sabe de qué proceso salió.
+portafolios_ambiguos as (
+    select contratos.id_del_portafolio
+    from {{ ref('int_contratos__proceso') }} as cruces
+    inner join contratos
+        on cruces.id_contrato = contratos.id_contrato
+    where cruces.cruce = 'ambiguo'
 ),
 
--- El precio de un proceso es el de su contrato solo si no hay otro.
+-- El precio de un proceso es el de su contrato solo si no puede ser de otro: ni lo comparten, ni el
+-- proceso dice que es de otro, ni hay uno sin resolver en su portafolio.
 precios as (
     select
         min(cruces.id_contrato) as id_contrato,
@@ -56,8 +48,14 @@ precios as (
     from {{ ref('int_contratos__proceso') }} as cruces
     inner join {{ ref('stg_secop__procesos') }} as procesos
         on cruces.id_del_proceso = procesos.id_del_proceso
+    where
+        procesos.id_del_portafolio not in (
+            select portafolios_ambiguos.id_del_portafolio from portafolios_ambiguos
+        )
     group by cruces.id_del_proceso
-    having count(*) = 1
+    having
+        count(*) = 1
+        and coalesce(min(procesos.id_contrato) = min(cruces.id_contrato), true)
 ),
 
 juntos as (
@@ -69,25 +67,25 @@ juntos as (
         coalesce(primeras.cuantas, 0) as n_modificaciones,
         primeras.valor_version,
         primeras.conserva_el_valor,
-        -- Si una de esas adiciones es anterior, la primera versión ya trae ese otro cambio.
-        coalesce(pendientes.desde < primeras.fecha_de_aprobacion, false) as hubo_otro_antes,
+        primeras.trae_otro_cambio,
         primeras.fecha_inicio as inicio_version,
         primeras.fecha_fin as fin_version,
         -- Con dos cifras de sobra, para poder multiplicarlos por diez.
         cast(nullif(precios.adjudicado, 0) as decimal(20, 2)) as adjudicado,
         cast(nullif(precios.precio_base, 0) as decimal(20, 2)) as precio_base,
-        -- Lo que valía después del primer cambio o, si no hay versiones, lo que vale hoy.
+        -- Lo que valía después del primer cambio o, si no se sabe, lo que vale hoy.
         cast(
-            coalesce(primeras.valor_version, contratos.valor_del_contrato) as decimal(20, 2)
+            coalesce(nullif(primeras.valor_version, 0), contratos.valor_del_contrato)
+            as decimal(20, 2)
         ) as valor_conocido,
         primeras.cuantas is null
-        and pendientes.id_contrato is null
-        and not contratos.con_dias_en_la_fuente as sin_cambios
+        and not contratos.con_dias_en_la_fuente
+        and contratos.id_contrato not in (
+            select pendientes.id_contrato from {{ ref('int_adiciones__sin_detalle') }} as pendientes
+        ) as sin_cambios
     from contratos
     left join primeras
         on contratos.id_contrato = primeras.id_contrato
-    left join pendientes
-        on contratos.id_contrato = pendientes.id_contrato
     left join precios
         on contratos.id_contrato = precios.id_contrato
 ),
@@ -96,8 +94,13 @@ juntos as (
 revisados as (
     select
         *,
-        coalesce(conserva_el_valor and valor_version is not null, false) and not hubo_otro_antes
-            as sirve_la_version,
+        -- Una versión que vale cero solo se cree si el contrato también vale cero hoy.
+        coalesce(
+            conserva_el_valor
+            and not trae_otro_cambio
+            and (valor_version > 0 or valor_version = valor_del_contrato),
+            false
+        ) as sirve_la_version,
         adjudicado < 10 * valor_conocido and 10 * adjudicado > valor_conocido
             as sirve_el_adjudicado,
         precio_base < 10 * valor_conocido and 10 * precio_base > valor_conocido
@@ -121,7 +124,7 @@ metodos as (
         if(n_modificaciones = 0, inicio, inicio_version) as inicio_inicial,
         case
             when sin_cambios then fin
-            when not hubo_otro_antes then fin_version
+            when not trae_otro_cambio then fin_version
         end as fin_inicial
     from revisados
 ),
@@ -157,6 +160,8 @@ select
         when plazo > 0 and n_modificaciones > 0 then 'primera versión'
         when plazo > 0 then 'sin cambios'
     end as metodo_plazo_inicial,
-    cast(dias_adicionados as integer) as dias_adicionados,
+    -- Si con esos días terminaba antes de empezar, no son creíbles.
+    cast(if(plazo <= 0 and dias_adicionados <> 0, null, dias_adicionados) as integer)
+        as dias_adicionados,
     cast(n_modificaciones as integer) as n_modificaciones
 from estimados

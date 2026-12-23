@@ -63,6 +63,10 @@ NOMBRES = {
     # Seis dígitos ya pueden ser un documento; cinco, no.
     "Ficticia 100.501 S.A.S.": SIN_CLASIFICAR,
     "Ficticia 10.501 S.A.S.": JURIDICA,
+    "Ficticia 100 - 200 - 301 S.A.S.": SIN_CLASIFICAR,
+    # La palabra va pegada a un número, o a la otra.
+    **dict.fromkeys(("CONSORCIO2025 Vial", "Vial 2025CONSORCIO", "UT2025 Vial"), CONSORCIO),
+    "UNIONTEMPORAL Vial": CONSORCIO,
     # Todas sus palabras son de nombres de personas, o no las lleva nadie más.
     "Inventada Ficticia": SIN_CLASIFICAR,
     "Persona Ficticia Rarísima": SIN_CLASIFICAR,
@@ -71,8 +75,14 @@ NOMBRES = {
     "Inventada Siete": JURIDICA,
     **dict.fromkeys(("Hotel Nueve", "Grupo Nueve"), JURIDICA),
     **dict.fromkeys(("Siete", "Hotel Siete", "Grupo Siete", "Taller Siete"), JURIDICA),
-    # Se llama igual que una empresa protegida.
+    # Se llama igual que una empresa protegida, aunque cambien los signos.
     "EMPRESA DUDOSA S.A.S": SIN_CLASIFICAR,
+    "Empresa Dudosa SAS": SIN_CLASIFICAR,
+    # Igual que alguien que no trae ni documento ni código.
+    "Comercial Huérfana": SIN_CLASIFICAR,
+    # Lleva dentro el nombre completo de una persona protegida. El de otra, «De la», no dice nada.
+    "Ferretería Persona Ficticia S.A.S.": SIN_CLASIFICAR,
+    **dict.fromkeys(("Taller de la Loma", "DE LA LOMA", "Loma de la"), JURIDICA),
     # Ninguna de estas da una duda: «ut» dentro de una palabra, un nombre de persona con la sigla de
     # la sociedad o con una marca, y una sola palabra.
     "Autopartes Utopía S.A.S.": JURIDICA,
@@ -132,8 +142,20 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
         _de(311, 310, "NIT", "1000000310", "Ficticio310"),
         # Ni documento ni código.
         contrato(
-            308, tipodocproveedor=None, documento_proveedor=None, codigo_proveedor="No Definido"
+            308,
+            tipodocproveedor=None,
+            documento_proveedor=None,
+            codigo_proveedor="No Definido",
+            proveedor_adjudicado="Comercial Huérfana",
         ),
+        # Dos palabras tan cortas que no son el nombre de nadie.
+        _de(312, 312, CEDULA, "10000312", "De la"),
+        # Un código con un solo documento, y un contrato que no lo trae. Con dos, no se sabe cuál.
+        _de(320, 320, "NIT", "900000320", "Ficticio320"),
+        _de(321, 320, "No Definido", "No Definido", "Ficticio320"),
+        _de(322, 322, "NIT", "900000322", "Ficticio322"),
+        _de(323, 322, "NIT", "900000323", "Ficticio322"),
+        _de(324, 322, "No Definido", "No Definido", "Ficticio322"),
         # Una empresa que cambió de nombre. El contrato sin firma no tiene fecha, y al más
         # reciente le falta el nombre.
         _de(401, 401, "NIT", "900000401", "Nombre Viejo", fecha_de_firma="2024-01-02"),
@@ -142,6 +164,8 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
         _de(404, 401, "NIT", "900000401", "No Definido", fecha_de_firma="2025-07-08"),
         # Una empresa que nunca trae su nombre.
         _de(405, 405, "NIT", "900000405", "No Definido"),
+        # Empresas que el registro trae dos veces: con otro tipo, sin tipo y con el mismo.
+        *(_de(n, n, "NIT", f"900000{n}", f"Ficticio{n}") for n in (410, 411, 412)),
         *(
             _de(numero, numero, "NIT", f"900000{numero}", nombre)
             for numero, nombre in enumerate(NOMBRES, 501)
@@ -154,6 +178,11 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
     empresas = (201, 303, 304, 305, 401, 405, *range(501, 501 + len(NOMBRES)), 601, 603)
     registro += [proveedor(numero, tipo_empresa=SAS) for numero in empresas]
     registro += [proveedor(numero) for numero in (301, 302, 307, 309)]
+    registro += [proveedor(numero, tipo_empresa=SAS) for numero in (320, 322, 410, 411, 412)]
+    registro += [
+        proveedor(numero, tipo_empresa=tipo, fecha_creacion="2024-05-01T00:00:00.000")
+        for numero, tipo in ((410, "Persona Natural colombiana"), (411, "No Definido"), (412, SAS))
+    ]
 
     carpeta = tmp_path_factory.mktemp("proveedores")
     warehouse = carpeta / "radar.duckdb"
@@ -225,6 +254,17 @@ def test_no_se_muestra_un_nombre_que_tambien_lleva_alguien_protegido(proveedores
     assert protegidos == {601: True, 602: True, 603: True}
 
 
+def test_un_registro_que_se_contradice_protege(proveedores):
+    """El staging deja una fila por código, y la que quita también puede traer la duda."""
+    filas = proveedores(410, 412)
+    assert {numero: tipo for numero, (_, _, tipo, _) in filas.items()} == {
+        410: SIN_CLASIFICAR,
+        411: SIN_CLASIFICAR,
+        412: JURIDICA,
+    }
+    assert [protegido for *_, protegido in filas.values()] == [True, True, False]
+
+
 def test_un_tipo_de_empresa_nuevo_queda_protegido_y_avisa(proveedores, build_sintetico):
     numero = 101 + list(QUIEN_ES).index("tipo nuevo")
     ((_, publico, _, protegido),) = proveedores(numero, numero).values()
@@ -240,6 +280,26 @@ def test_un_documento_es_un_proveedor(proveedores):
     # El relleno no junta a dos proveedores, y un código no se confunde con un documento.
     assert len(set(claves.values())) == len(claves) - 2
     assert claves[308] == "-1"
+
+
+def test_un_codigo_con_un_solo_documento_es_ese_proveedor(proveedores):
+    """También en el contrato que no lo trae: si no, la misma empresa quedaría dos veces."""
+    claves = {numero: clave for numero, (clave, *_) in proveedores(320, 324).items()}
+    assert claves[320] == claves[321]
+    assert len({claves[numero] for numero in (322, 323, 324)}) == 3
+
+
+def test_un_proveedor_sin_su_clave_detiene_el_build(build_sintetico, correr_dbt, tmp_path):
+    """Con un perfil de dbt que no ponga la sal, todos quedarían en la fila «Sin información»."""
+    warehouse = _copia(
+        build_sintetico.warehouse,
+        tmp_path,
+        "UPDATE main.int_contratos__proveedor SET proveedor_key = '-1'",
+    )
+    prueba = "proveedores_con_su_clave"
+    resultado = correr_dbt(build_sintetico.raw, warehouse, "test", "--select", prueba)
+    assert [str(r.status) for r in resultado.result] == ["fail"]
+    assert build_sintetico.estados[prueba] == "pass"
 
 
 def test_sin_documento_ni_codigo_no_hay_informacion(proveedores):
@@ -282,7 +342,7 @@ def dimensiones(correr_dbt, tmp_path_factory) -> tuple[Path, dict[str, str]]:
     """Entidades que cambian y clases sin nombre: la base y el estado de cada prueba de dbt."""
     contratos = [
         contrato(1, nombre_entidad="ENTIDAD VIEJA", fecha_de_firma="2024-01-02"),
-        contrato(2, nombre_entidad="ENTIDAD NUEVA", fecha_de_firma="2025-01-02"),
+        contrato(2, nombre_entidad="ENTIDAD INTERMEDIA", fecha_de_firma="2025-01-02"),
         contrato(3, nombre_entidad="ENTIDAD NUEVA", fecha_de_firma="2025-06-07", ciudad=""),
         contrato(4, nombre_entidad="ENTIDAD VIEJA", fecha_de_firma=None),
         # El mismo NIT con otro código es otra entidad. Nunca trae su ciudad.
@@ -405,6 +465,7 @@ def test_la_clave_sale_solo_de_la_clave_natural(dimensiones, dimension, natural)
 
 
 def test_una_entidad_que_cambia_avisa_y_deja_el_dato_mas_reciente(dimensiones):
+    """La ciudad falta en el último contrato: queda la del anterior, y solo la ciudad."""
     warehouse, estados = dimensiones
     assert estados["entidades_sin_cambios"] == "warn"
     assert _consultar(
@@ -494,6 +555,23 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         *(contrato(numero, valor_del_contrato="130") for numero in (35, 36, 37)),
         # Una adición con el identificador de una modificación de otro contrato.
         contrato(41),
+        # El proceso del 42 dice que es de otro contrato, y el del 43, que es de ese.
+        *(contrato(numero, valor_del_contrato="130") for numero in (42, 43, 44)),
+        # En el portafolio del 44 hay dos procesos, y no se sabe de cuál salió el 45.
+        contrato(45, proceso_de_compra="CO1.BDOS.2000044", urlproceso=""),
+        # Su otra adición no dice cuándo se registró, o fue a la hora de la primera versión.
+        *(contrato(numero, valor_del_contrato="130") for numero in (46, 47)),
+        # La suspensión trae un valor negativo, o cero. El 50 también vale cero hoy.
+        *(contrato(numero, valor_del_contrato="130") for numero in (48, 49)),
+        contrato(50, valor_del_contrato="0"),
+        # Le agregaron más días de los que dura, o los mismos.
+        contrato(52),
+        contrato(56),
+        # La fuente no dice cuántos días le agregaron, o dice que menos de cero.
+        contrato(53, dias_adicionados=None),
+        contrato(54, dias_adicionados="-5"),
+        # Una adición sin su detalle entre dos versiones.
+        contrato(55, valor_del_contrato="170"),
         # Dos prórrogas, de 30 y 60 días. La fuente dice 60, o 0.
         contrato(20, **prorrogado, dias_adicionados="60"),
         contrato(21, **prorrogado, dias_adicionados="0"),
@@ -533,8 +611,12 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         proceso(38, valor_total_adjudicacion="10", precio_base="90"),
         proceso(39, precio_base="100"),
         proceso(41, precio_base="14000000"),
-        *(proceso(numero, precio_base="90") for numero in (35, 36, 37)),
-        *(proceso(numero) for numero in (9, 11, *range(20, 29), 30, 40)),
+        *(proceso(numero, precio_base="90") for numero in (35, 36, 37, *range(46, 51), 55)),
+        proceso(42, valor_total_adjudicacion="100", id_contrato="CO1.PCCNTR.9999999"),
+        proceso(43, valor_total_adjudicacion="100", id_contrato="CO1.PCCNTR.1000043"),
+        proceso(44, valor_total_adjudicacion="100"),
+        proceso(45, id_del_portafolio="CO1.BDOS.2000044"),
+        *(proceso(numero) for numero in (9, 11, *range(20, 29), 30, 40, 52, 53, 54, 56)),
     ]
     adiciones = [
         adicion(80, del_contrato=8, tipo="Adicion en el valor"),
@@ -557,10 +639,16 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
         ),
         # La del 35 se registró antes de aprobarse la primera versión, y la del 36, después. La del
         # 37 solo cierra el contrato.
-        *(adicion(10 * numero, numero, tipo="Suspensión") for numero in (35, 36, 37)),
+        *(adicion(10 * n, n, tipo="Suspensión") for n in (35, 36, 37, *range(46, 51))),
         adicion(351, del_contrato=35, fecharegistro="2025-03-20T15:00:00.000"),
         adicion(361, del_contrato=36, fecharegistro="2025-04-20T15:00:00.000"),
         adicion(371, del_contrato=37, fecharegistro="2025-03-20T15:00:00.000", tipo="Conclusion"),
+        adicion(461, del_contrato=46, fecharegistro=None),
+        adicion(462, del_contrato=46, fecharegistro="2025-04-20T15:00:00.000"),
+        adicion(471, del_contrato=47, fecharegistro="2025-04-01T15:00:00.000"),
+        adicion(520, del_contrato=52),
+        adicion(560, del_contrato=56),
+        adicion(553, del_contrato=55, fecharegistro="2025-04-20T15:00:00.000"),
         adicion(260, del_contrato=26, tipo="Reactivación"),
         adicion(270, del_contrato=27, tipo="Adicion en el valor"),
     ]
@@ -573,8 +661,14 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
                 *((2, "130"), (3, "80"), (12, "120"), (14, "287977824202578611")),
                 *((16, "100"), (17, "100"), (18, "100"), (32, "100")),
                 *((35, "120"), (36, "120"), (37, "120"), (39, "110")),
+                *((42, "120"), (43, "120"), (44, "120"), (46, "120"), (47, "120")),
+                *((48, "-100"), (49, "0"), (50, "0"), (55, "120")),
             )
         ),
+        _version(520, 52, "2025-04-01", dias_extendidos="1800"),
+        _version(560, 56, "2025-04-01", dias_extendidos="183"),
+        _version(551, 55, "2025-05-01", valor_modificacion="150"),
+        _version(552, 55, "2025-06-01", valor_modificacion="170"),
         _version(121, 12, "2025-05-01", valor_modificacion="130"),
         *(
             _version(10 * numero, numero, "2025-04-01", dias_extendidos="30")
@@ -590,11 +684,20 @@ def modificados(correr_dbt, tmp_path_factory) -> Callable[[str], list[tuple]]:
                 )
             )
         ),
-        # Los identificadores van al revés de la aprobación, y la cancelada no cuenta.
-        _version(302, 30, "2025-06-10", numero_version="2"),
-        _version(301, 30, "2025-07-10", numero_version="3"),
-        _version(299, 30, "2025-07-10", numero_version="4"),
+        # Los identificadores van al revés de la aprobación, y la cancelada no cuenta. Tres se
+        # aprobaron a la vez, y dos de ellas también son de la misma hora.
+        _version(302, 30, "2025-06-10", numero_version="9"),
         _version(300, 30, "2025-05-10", estado_modificacion="Cancelado"),
+        *(
+            _version(
+                numero,
+                30,
+                "2025-07-10",
+                fecha_version=f"2025-07-10T14:59:{segundo}.000",
+                numero_version=version,
+            )
+            for numero, segundo, version in ((301, 20, "3"), (299, 10, "4"), (298, 10, "5"))
+        ),
         _version(311, 31, "2025-05-01", valor_modificacion="100"),
         _version(312, 31, "2025-06-01", valor_modificacion="287977824202578611"),
         _version(313, 31, "2025-07-01", valor_modificacion="150"),
@@ -655,8 +758,11 @@ def test_una_modificacion_que_no_cambia_el_valor_dice_el_inicial(modificados):
 def test_un_cambio_sin_detalle_antes_de_la_primera_version(modificados):
     """Esa versión ya trae el otro cambio: no dice cuánto valía ni cuánto duraba al firmarse."""
     columnas = "valor_inicial_estimado, metodo_valor_inicial, plazo_inicial_dias, dias_adicionados"
-    assert _inicial(modificados, columnas, 35, 36, 37) == {
+    assert _inicial(modificados, columnas, 35, 36, 37, 46, 47) == {
         35: (90, "precio base", None, None),
+        # Sin fecha, o a la misma hora, puede haber sido antes.
+        46: (90, "precio base", None, None),
+        47: (90, "precio base", None, None),
         36: (120, "primera versión", 183, 0),
         37: (120, "primera versión", 183, 0),
     }
@@ -683,15 +789,36 @@ def test_un_precio_a_diez_veces_o_mas_no_sirve(modificados):
 
 def test_un_precio_que_no_es_creible_se_cuenta_aparte(modificados):
     """N18: no es lo mismo que no tener precio, o que tenerlo sin que haga falta."""
-    casos = (1, 2, 3, 4, 6, 7, 12, 16, 17, 18, 19, 32, 33, 34, 38, 39)
+    casos = (1, 2, 3, 4, 6, 7, 12, 16, 17, 18, 19, 32, 33, 34, 38, 39, 42, 43, 44)
     marcas = _inicial(modificados, "precio_no_creible", *casos)
     assert marcas == {caso: (caso in (16, 17, 18, 19, 34, 38),) for caso in casos}
+
+
+def test_un_precio_que_puede_ser_de_otro_contrato_no_sirve(modificados):
+    """Porque el proceso lo nombra, o porque no se sabe de cuál salió otro de su portafolio."""
+    columnas = "valor_inicial_estimado, metodo_valor_inicial"
+    assert _inicial(modificados, columnas, 42, 43, 44, 45) == {
+        42: (None, None),
+        43: (100, "adjudicado"),
+        44: (None, None),
+        45: (15_000_000, "sin cambios"),
+    }
+
+
+def test_una_version_que_no_dice_cuanto_valia_no_sirve(modificados):
+    """Un valor negativo es un error. Cero solo se cree si el contrato también vale cero hoy."""
+    columnas = "valor_inicial_estimado, metodo_valor_inicial, valor_adicionado"
+    assert _inicial(modificados, columnas, 48, 49, 50) == {
+        48: (90, "precio base", 40),
+        49: (90, "precio base", 40),
+        50: (0, "primera versión", 0),
+    }
 
 
 def test_una_adicion_pendiente_no_se_da_por_inicial(modificados):
     """El valor del contrato ya suele traer el cambio, aunque falte su detalle (N08)."""
     columnas = "valor_inicial_estimado, metodo_valor_inicial, metodo_plazo_inicial"
-    assert _inicial(modificados, columnas, 8, 9, 10, 11, 41) == {
+    assert _inicial(modificados, columnas, 8, 9, 10, 11, 41, 53, 54) == {
         8: (100, "precio base", None),
         # Una conclusión solo cierra el contrato.
         9: (15_000_000, "sin cambios", "sin cambios"),
@@ -699,6 +826,9 @@ def test_una_adicion_pendiente_no_se_da_por_inicial(modificados):
         11: (15_000_000, "precio base", None),
         # El detalle que tiene su identificador es de otro contrato.
         41: (14_000_000, "precio base", None),
+        # Si la fuente no dice bien cuántos días le agregaron, tampoco se sabe si cambió.
+        53: (15_000_000, "precio base", None),
+        54: (15_000_000, "precio base", None),
     }
 
 
@@ -734,28 +864,54 @@ def test_plazo_inicial_no_evaluable(modificados):
     }
 
 
+def test_mas_dias_de_los_que_dura_no_dicen_cuando_terminaba(modificados):
+    """Habría terminado antes de empezar, o el mismo día: ni el plazo ni los días son creíbles."""
+    columnas = "plazo_inicial_dias, metodo_plazo_inicial, dias_adicionados, n_modificaciones"
+    assert _inicial(modificados, columnas, 52, 56) == dict.fromkeys((52, 56), (None, None, None, 1))
+
+
 def test_solo_entran_las_publicadas_y_en_orden_de_aprobacion(modificados):
     assert modificados(
         "SELECT right(identificador_modificacion, 3), orden, fecha_aprobacion_key, "
         "fecha_aprobacion FROM main.fct_modificaciones WHERE id_contrato LIKE '%030' ORDER BY orden"
     ) == [
         ("302", 1, 20250610, date(2025, 6, 10)),
-        # Las dos se aprobaron a la vez: decide el número de versión, y no el identificador.
-        ("301", 2, 20250710, date(2025, 7, 10)),
-        ("299", 3, 20250710, date(2025, 7, 10)),
+        # Las tres se aprobaron a la vez: decide la hora de la versión y, si es la misma, su número.
+        ("299", 2, 20250710, date(2025, 7, 10)),
+        ("298", 3, 20250710, date(2025, 7, 10)),
+        ("301", 4, 20250710, date(2025, 7, 10)),
     ]
 
 
 def test_un_valor_imposible_queda_nulo_y_marcado(modificados):
-    """La versión siguiente se compara con la última que sí trae un valor."""
+    """La versión siguiente no se compara con nada: no se sabe cuánto cambió en cada una."""
     assert modificados(
         "SELECT orden, tipo, valor_anterior, valor_version, cambio_valor, valor_imposible "
         "FROM main.fct_modificaciones WHERE id_contrato LIKE '%031' ORDER BY orden"
     ) == [
         (1, "Adicion en el valor", 90, 100, 10, False),
         (2, None, 100, None, None, True),
-        (3, None, 100, 150, 50, False),
+        (3, None, None, 150, None, False),
     ]
+    assert modificados(
+        "SELECT valor_version, valor_imposible FROM main.fct_modificaciones "
+        "WHERE id_contrato LIKE '%048'"
+    ) == [(None, True)]
+
+
+def test_un_cambio_que_puede_ser_de_otra_adicion_no_se_atribuye(modificados):
+    """Falta el detalle de una adición: las versiones que la siguen también la pueden traer."""
+    sql = (
+        "SELECT orden, valor_anterior, valor_version, cambio_valor FROM main.fct_modificaciones "
+        "WHERE id_contrato LIKE '%{:03d}' ORDER BY orden"
+    )
+    assert modificados(sql.format(55)) == [
+        (1, 90, 120, 30),
+        (2, None, 150, None),
+        (3, None, 170, None),
+    ]
+    assert modificados(sql.format(35)) == [(1, None, 120, None)]
+    assert modificados(sql.format(36)) == [(1, 120, 120, 0)]
 
 
 def test_fct_modificaciones_tiene_sus_columnas_y_tipos(build_sintetico):
@@ -843,14 +999,24 @@ def test_una_fecha_fuera_del_calendario_se_cuenta_y_se_conserva(build_sintetico)
     ) == [(1,), (1,)]
 
 
-def test_cero_oferentes_solo_dice_algo_si_hay_competencia(correr_dbt, tmp_path):
+def test_cuantos_oferentes_tuvo(correr_dbt, tmp_path):
     """En una contratación directa la fuente pone cero, y no es que nadie haya ofertado."""
+    minima, directa = "Mínima cuantía", "Contratación directa"
+    # Modalidad del contrato y del proceso, respuestas y proveedores que respondieron → oferentes.
     casos = {
-        1: ("Mínima cuantía", "0", 0),
-        2: ("Mínima cuantía", "4", 4),
-        3: ("Contratación directa", "0", None),
-        4: ("Contratación directa", "2", 2),
-        5: ("No Definido", "0", None),
+        1: (minima, minima, "0", "0", 0),
+        2: (minima, minima, "4", "4", 4),
+        3: (directa, directa, "0", "0", None),
+        4: (directa, directa, "2", "2", 2),
+        5: ("No Definido", "No Definido", "0", "0", None),
+        # Las ofertas son del proceso, y manda su modalidad.
+        6: (directa, minima, "0", "0", 0),
+        7: (minima, directa, "0", "0", None),
+        # Un proveedor puede responder varias veces.
+        8: (minima, minima, "3", "1", 1),
+        # La entidad también registra respuestas, y ahí no se sabe de cuántos proveedores son.
+        9: (minima, minima, "3", "0", 3),
+        10: (minima, minima, "-1", "0", None),
     }
     escribir_raw(
         tmp_path / "raw",
@@ -860,8 +1026,13 @@ def test_cero_oferentes_solo_dice_algo_si_hay_competencia(correr_dbt, tmp_path):
                 for numero, (modalidad, *_) in casos.items()
             ],
             "procesos": [
-                proceso(numero, respuestas_al_procedimiento=respuestas)
-                for numero, (_, respuestas, _) in casos.items()
+                proceso(
+                    numero,
+                    modalidad_de_contratacion=modalidad,
+                    respuestas_al_procedimiento=respuestas,
+                    proveedores_unicos_con=proveedores,
+                )
+                for numero, (_, modalidad, respuestas, proveedores, _) in casos.items()
             ],
         },
     )
@@ -871,6 +1042,24 @@ def test_cero_oferentes_solo_dice_algo_si_hay_competencia(correr_dbt, tmp_path):
     assert resultado.success, resultado.exception
     oferentes = {numero: _hecho(warehouse, numero, "n_oferentes")[0] for numero in casos}
     assert oferentes == {numero: esperado for numero, (*_, esperado) in casos.items()}
+
+
+def test_sin_una_parte_de_su_clave_la_entidad_no_se_conoce(correr_dbt, tmp_path):
+    """Falta el NIT o el código. El contrato queda en «Sin información», y la conciliación pasa."""
+    contratos = [
+        contrato(1, nit_entidad="No Definido"),
+        contrato(2, codigo_entidad="No Definido"),
+        contrato(3),
+    ]
+    escribir_raw(tmp_path / "raw", {"contratos": contratos})
+    warehouse = tmp_path / "radar.duckdb"
+    seleccion = ("--select", "+fct_contratos_vuelve_a_la_fuente", "--indirect-selection", "empty")
+    resultado = correr_dbt(tmp_path / "raw", warehouse, "build", *seleccion)
+    assert resultado.result is not None, resultado.exception
+    assert str(resultado.result.results[-1].node.name) == "fct_contratos_vuelve_a_la_fuente"
+    assert resultado.success
+    claves = [_hecho(warehouse, numero, "entidad_key")[0] for numero in (1, 2, 3)]
+    assert claves[:2] == ["-1", "-1"] != claves[2:]
 
 
 UNO, DOS = "id_contrato = 'CO1.PCCNTR.1000001'", "id_contrato = 'CO1.PCCNTR.1000002'"
@@ -976,12 +1165,44 @@ def test_las_pruebas_de_la_estrella_detectan_el_dano(
 
 
 @pytest.mark.parametrize(
+    ("tabla", "fila"),
+    [("fct_contratos", DOS), ("fct_modificaciones", DOS), ("dim_entidad", "entidad_key <> '-1'")],
+    ids=["fct_contratos", "fct_modificaciones", "dim_entidad"],
+)
+def test_la_conciliacion_mira_cada_columna(build_sintetico, correr_dbt, tmp_path, tabla, fila):
+    """Se daña una columna por vez y se corre la consulta que corre dbt: siempre lo nota."""
+    otro = {
+        "VARCHAR": "'otro'",
+        "INTEGER": "987654",
+        "DATE": "DATE '1999-12-31'",
+        "DECIMAL(18,2)": "987654.32",
+        "BOOLEAN": "NOT {columna}",
+    }
+    compilados = correr_dbt.artefactos / "target" / "compiled"
+    (compilada,) = compilados.rglob(f"{tabla}_vuelve_a_la_fuente.sql")
+    consulta = compilada.read_text(encoding="utf-8")
+    sin_notar = []
+    with duckdb.connect(str(_copia(build_sintetico.warehouse, tmp_path))) as con:
+        assert con.execute(consulta).fetchall() == []
+        for columna, tipo, *_ in con.execute(f"DESCRIBE main.{tabla}").fetchall():
+            con.execute("BEGIN")
+            valor = otro[tipo].format(columna=columna)
+            con.execute(f"UPDATE main.{tabla} SET {columna} = {valor} WHERE {fila}")
+            if not con.execute(consulta).fetchall():
+                sin_notar.append(columna)
+            con.execute("ROLLBACK")
+    assert sin_notar == []
+
+
+@pytest.mark.parametrize(
     "dano",
     [
+        "DELETE FROM main.dim_fecha WHERE fecha_key = 20150101",
+        "DELETE FROM main.dim_fecha WHERE fecha_key = 20271231",
         "DELETE FROM main.dim_fecha WHERE fecha_key = 20260228",
         "UPDATE main.dim_fecha SET es_festivo = false WHERE anio = 2027",
     ],
-    ids=["falta un día", "un año sin festivos"],
+    ids=["falta el primero", "falta el último", "falta uno", "un año sin festivos"],
 )
 def test_un_calendario_incompleto_detiene_el_build(build_sintetico, correr_dbt, tmp_path, dano):
     warehouse = _copia(build_sintetico.warehouse, tmp_path, dano)

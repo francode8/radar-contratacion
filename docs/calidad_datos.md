@@ -20,16 +20,16 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 | N06 | modificaciones | Sin publicar, pero con fecha de aprobación | Se cuenta | 18.605 | 158.422 | 11,74 | — |
 | N07 | contratos | No se sabe de qué proceso salió | Se marca | 41 | 193.681 | 0,02 | 5 % |
 | N08 | adiciones | Sin su detalle en modificaciones | Se cuenta | 6.136 | 164.558 | 3,73 | 15 % |
-| N09 | modificaciones | Valor imposible: 10.000 billones de pesos o más | Se cuenta | 3 | 158.422 | 0,00 | 1 % |
+| N09 | modificaciones | Valor imposible: negativo, o de 10.000 billones de pesos o más | Se cuenta | 3 | 158.422 | 0,00 | 1 % |
 | N10 | contratos | Sin código UNSPSC | Queda nulo | 294 | 193.681 | 0,15 | 5 % |
 | N11 | contratos | Sin ciudad | Queda nulo | 17.090 | 193.681 | 8,82 | — |
 | N12 | adiciones | Sin tipo | Queda nulo | 32.567 | 164.558 | 19,79 | — |
 | N13 | proveedores | Sin departamento | Queda nulo | 11.992 | 50.349 | 23,82 | — |
 | N14 | contratos | Sin fecha de inicio o de fin | Se marca | 4.009 | 193.681 | 2,07 | 10 % |
 | N15 | contratos | Fecha de firma, de inicio o de fin fuera del calendario | Se marca | 290 | 193.681 | 0,15 | 1 % |
-| N16 | contratos | No se puede estimar cuánto valía al firmarse | Queda nulo | 25.226 | 193.681 | 13,02 | 30 % |
+| N16 | contratos | No se puede estimar cuánto valía al firmarse | Queda nulo | 25.229 | 193.681 | 13,03 | 30 % |
 | N17 | contratos | No se puede estimar cuánto duraba al firmarse | Queda nulo | 7.667 | 193.681 | 3,96 | 10 % |
-| N18 | contratos | El precio de su proceso no es creíble: está a diez veces o más de lo que valía | Se marca | 74 | 193.681 | 0,04 | 1 % |
+| N18 | contratos | El precio de su proceso no es creíble: está a diez veces o más de lo que valía | Se marca | 72 | 193.681 | 0,04 | 1 % |
 | Q01 | contratos | Termina antes de empezar | Se marca | 23 | 193.681 | 0,01 | 1 % |
 | Q02 | contratos | Valor cero o negativo | Se marca | 654 | 193.681 | 0,34 | 2 % |
 | Q03 | contratos | Sin fecha de firma en un estado que debería tenerla | Se marca | 0 | 193.681 | 0,00 | 1 % |
@@ -75,9 +75,9 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **N11 · Sin ciudad.** La ciudad es la de la entidad, no la del lugar donde se ejecuta el contrato.
 - **N14 · Sin fecha de inicio o de fin.** A 4.008 les falta la de inicio y a uno la de fin. En la estrella van a la fila «Sin información» de `dim_fecha`.
 - **N15 · Con una fecha fuera del calendario.** `dim_fecha` va de 2015 a 2027, los años con festivos conocidos: 289 contratos terminan después y uno empieza en 2007. Van a la fila «Fuera del calendario», y `fct_contratos` conserva la fecha.
-- **N16 · No se sabe cuánto valía al firmarse.** La fuente solo trae el valor actual. Si el contrato cambió, se usa el de su primera versión, cuando ese primer cambio no toca el valor, o el precio de su proceso. Los que quedan nulos no tienen ninguno de los dos: 24.983 comparten el proceso con otros contratos, en 169 el proceso no trae precio, en 53 el precio no es creíble (N18) y 21 no tienen proceso.
+- **N16 · No se sabe cuánto valía al firmarse.** La fuente solo trae el valor actual. Si el contrato cambió, se usa el de su primera versión, cuando ese primer cambio no toca el valor, o el precio de su proceso. Los que quedan nulos no tienen ninguno de los dos: 24.983 comparten el proceso con otros contratos, en 169 el proceso no trae precio, en 51 el precio no es creíble (N18), 21 no tienen proceso y en 5 el proceso dice que es de otro contrato.
 - **N17 · No se sabe cuánto duraba al firmarse.** 4.009 no traen la fecha de inicio (a uno le falta en su primera versión). 2.750 tienen una adición sin su detalle y ninguna versión anterior a ella: algo cambió y no se sabe qué. En 843 el plazo da cero o menos, y en 65 la fuente dice que se agregaron días, pero no hay ninguna modificación publicada.
-- **N18 · El precio de su proceso no es creíble.** Hacía falta para estimar el valor inicial, pero está a diez veces o más de lo que valía el contrato, por encima o por debajo. En 15 de los 74 el contrato dice que valía cero. No se usa: 53 quedan sin valor inicial y en los otros 21, donde el raro era el adjudicado, sirve el precio base. La marca es `precio_no_creible`, en `int_contratos__inicial`.
+- **N18 · El precio de su proceso no es creíble.** Hacía falta para estimar el valor inicial, pero está a diez veces o más de lo que valía el contrato: en 42 por encima y en 30 por debajo. En 13 de los 72 el contrato dice que valía cero. No se usa: 51 quedan sin valor inicial y en los otros 21, donde el raro era el adjudicado, sirve el precio base. La marca es `precio_no_creible`, en `int_contratos__inicial`.
 
 ### Procesos
 
@@ -88,7 +88,7 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **E02 · Sin publicar.** Ver «Qué se excluye».
 - **N06 · Sin publicar, pero con fecha de aprobación.** Más de la mitad están canceladas (10.041); el resto, rechazadas o en trámite, y 4 no dicen su estado. La fecha no basta para saber si una modificación vale: para reconstruir un contrato solo sirven las publicadas.
 - **N08 · Adición sin su detalle en modificaciones.** El detalle es la modificación con el mismo identificador y del mismo contrato. La tabla de modificaciones va atrasada en la fuente: 6.073 de los 6.136 casos son de 2026. Quedan, sin el detalle.
-- **N09 · Valor imposible.** Tres versiones de un mismo contrato dicen que vale unos 288.000 billones de pesos. Es un error al escribirlo. Quedan como vienen.
+- **N09 · Valor imposible.** Tres versiones de un mismo contrato dicen que vale unos 288.000 billones de pesos. Es un error al escribirlo. El staging las deja como vienen; en `fct_modificaciones` quedan sin valor y con la marca `valor_imposible`. Un valor negativo también contaría aquí: hoy no hay ninguno.
 - **N12 · Adición sin tipo.** No se sabe si cambió el valor, el plazo u otra cosa.
 
 ### Proveedores
@@ -112,9 +112,11 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un problema conocido que pasa su tope | `dq_resultados_bajo_su_tope` |
 | Un departamento fuera de la región o una modalidad sin clasificar, a punto de publicarse | `mart_departamento_de_la_region`, `mart_modalidad_conocida` |
 | Un hecho cuya clave no está en su dimensión | `fct_contratos_con_entidad`, `fct_contratos_con_proveedor`, `fct_contratos_con_modalidad`, `fct_contratos_con_categoria`, `fct_contratos_con_fecha_firma`, `fct_contratos_con_fecha_inicio`, `fct_contratos_con_fecha_fin`, `fct_modificaciones_con_contrato`, `fct_modificaciones_con_fecha` |
-| Un contrato o una modificación que falta en la estrella, se repite o no dice lo mismo que el staging | `fct_contratos_vuelve_a_la_fuente`, `fct_modificaciones_vuelve_a_la_fuente` |
+| Un contrato o una modificación que falta en la estrella, se repite o trae algo distinto de lo que dice el staging. El proveedor, las estimaciones y el orden de las versiones se comparan con el modelo intermedio que los calcula: eso prueba que llegan bien, no que la estimación acierte | `fct_contratos_vuelve_a_la_fuente`, `fct_modificaciones_vuelve_a_la_fuente` |
+| Un dato de una entidad que no trae ninguno de sus contratos | `dim_entidad_vuelve_a_la_fuente` |
+| Un proveedor que se conoce, pero quedó sin su clave | `proveedores_con_su_clave` |
 | Un mart mensual distinto del que se calcula con la estrella. También pasa si un contrato llega sin su entidad: la estrella no sabría en qué departamento va | `mart_contratos_mensual_sale_de_la_estrella` |
-| Un calendario con un día de menos, o con un año sin festivos | `dim_fecha_sin_huecos` |
+| Un calendario al que le falta un día entre el 1 de enero de 2015 y el 31 de diciembre de 2027, o con un año sin festivos | `dim_fecha_sin_huecos` |
 | Un mart que no suma lo mismo que el staging en cada mes, departamento y modalidad, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |
 
 | Avisa | Prueba |

@@ -8,16 +8,16 @@ with versiones as (
         publicadas.orden,
         publicadas.tipo,
         publicadas.valor_version,
-        -- Si la anterior trae un valor imposible, la última que sí trae uno. Antes de la primera,
-        -- el valor con el que se firmó.
-        coalesce(
-            last_value(publicadas.valor_version ignore nulls) over (
+        -- Antes de la primera, el valor con el que se firmó. Si esta versión también puede traer
+        -- otro cambio, no se sabe cuánto es de cada uno.
+        case
+            when publicadas.trae_otro_cambio then null
+            when publicadas.orden = 1 then iniciales.valor_inicial_estimado
+            else lag(publicadas.valor_version) over (
                 partition by publicadas.id_contrato
                 order by publicadas.orden
-                rows between unbounded preceding and 1 preceding
-            ),
-            iniciales.valor_inicial_estimado
-        ) as valor_anterior,
+            )
+        end as valor_anterior,
         publicadas.valor_imposible,
         publicadas.dias_extendidos,
         publicadas.fecha_fin

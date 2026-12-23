@@ -30,7 +30,10 @@ models:
         description: Contrato.
         data_tests: [unique, not_null]
       - name: proveedor_key
-        description: Clave del proveedor en dim_proveedor; -1 si no trae documento ni código.
+        description: >-
+          Clave del proveedor en dim_proveedor. Sale de su documento; si el contrato no lo trae, del
+          que siempre trae su código o, si no se conoce ninguno, del código. Vale -1 si tampoco hay
+          código.
         data_tests: [not_null]
       - name: tipo_proveedor
         description: Qué es el proveedor, igual en todos sus contratos.
@@ -39,13 +42,28 @@ models:
         description: >-
           Verdadero si su nombre no se muestra. Para mostrarlo, todos sus contratos deben traer un
           tipo de empresa permitido, un NIT de empresa, decir que no es un grupo y un nombre que no
-          dé dudas: que no diga que es un consorcio, no traiga un correo ni un número largo, no sea
-          el de una persona y no lo lleve también alguien protegido.
+          dé dudas: que no diga que es un consorcio, no traiga un correo ni un número de seis
+          dígitos, no parezca el de una persona y no sea, ni lleve dentro, el de alguien protegido.
         data_tests: [not_null]
       - name: documento
         description: Documento del proveedor, como en el staging. Es un dato personal.
       - name: nombre
         description: Nombre del proveedor, como en el staging. Es un dato personal.
+
+  - name: int_adiciones__sin_detalle
+    description: >-
+      Grano: una fila por adición que todavía no trae su detalle en modificaciones, salvo las
+      conclusiones, que solo cierran el contrato. Algo cambió y no se sabe qué. Con las conclusiones,
+      las cuenta la regla N08.
+    columns:
+      - name: identificador
+        description: Adición. Es el mismo identificador que tendrá su modificación.
+        data_tests: [unique, not_null]
+      - name: id_contrato
+        description: Contrato que cambió.
+        data_tests: [not_null]
+      - name: fecha_registro
+        description: Cuándo se registró, en hora de Colombia. No es cuándo se aprobó.
 
   - name: int_modificaciones__publicadas
     description: >-
@@ -65,8 +83,15 @@ models:
         data_tests: [not_null]
       - name: tipo
         description: Qué cambió, según la tabla de adiciones. Nulo si no está ahí o no lo dice.
+      - name: trae_otro_cambio
+        description: >-
+          Verdadero si antes de aprobarla ya se había registrado una adición de la que falta el
+          detalle: esta versión también puede traer ese otro cambio. Si la adición no dice cuándo se
+          registró, cuenta como anterior.
+        data_tests: [not_null]
       - name: valor_imposible
-        description: Verdadero si la fuente trae un valor de 10.000 billones de pesos o más (N09).
+        description: >-
+          Verdadero si la fuente trae un valor negativo, o de 10.000 billones de pesos o más (N09).
       - name: valor_version
         description: Valor total del contrato en esta versión; nulo si es imposible.
 
@@ -84,9 +109,10 @@ models:
         description: >-
           «sin cambios»: no hay versiones, días adicionados ni adiciones pendientes, y es el valor
           actual. «primera versión»: la primera modificación suspende, reactiva o concluye el
-          contrato, que no cambia su valor, y es el de esa versión; no sirve si antes hubo una adición
-          de la que falta el detalle. «adjudicado» o «precio base»: el del proceso, si solo tiene este
-          contrato y no está a diez veces o más de lo que valía. Nulo si no se puede estimar.
+          contrato, que no cambia su valor, y es el de esa versión; no sirve si también puede traer
+          otro cambio, ni si vale cero y el contrato no. «adjudicado» o «precio base»: el del proceso,
+          si solo puede ser de este contrato y no está a diez veces o más de lo que valía. Nulo si no
+          se puede estimar.
         data_tests:
           - accepted_values:
               arguments:
@@ -104,8 +130,8 @@ models:
       - name: metodo_plazo_inicial
         description: >-
           «sin cambios», como en el valor. «primera versión»: el fin de la primera modificación, menos
-          sus días si es una modificación general, la única que mueve el fin; no sirve si antes hubo
-          una adición de la que falta el detalle. Nulo si no hay plazo.
+          sus días si es una modificación general, la única que mueve el fin; no sirve si también
+          puede traer otro cambio. Nulo si no hay plazo.
         data_tests:
           - accepted_values:
               arguments:
@@ -114,7 +140,7 @@ models:
         description: >-
           Fin actual menos fin inicial, en días; negativo si el contrato se acortó. No es el de la
           fuente, que solo trae los de la última modificación. Nulo si no se sabe cuándo terminaba al
-          firmarse.
+          firmarse, o si habría terminado antes de empezar.
       - name: n_modificaciones
         description: Modificaciones publicadas.
         data_tests: [not_null]

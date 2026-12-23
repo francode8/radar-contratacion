@@ -5,14 +5,26 @@ with contratos as (
     from {{ ref('stg_secop__contratos') }}
 ),
 
--- Cuántas ofertas recibió el proceso de cada contrato.
+-- Cuántos proveedores se presentaron al proceso de cada contrato. Uno puede responder varias veces;
+-- si la fuente trae respuestas y no dice de qué proveedores son, se cuentan las respuestas.
 ofertas as (
     select
         cruces.id_contrato,
-        procesos.respuestas_al_procedimiento as respuestas
+        case
+            when procesos.proveedores_unicos_con_respuestas > 0
+                then procesos.proveedores_unicos_con_respuestas
+            when procesos.respuestas_al_procedimiento > 0 then procesos.respuestas_al_procedimiento
+            -- Donde no hay competencia, el cero no quiere decir que nadie haya ofertado.
+            when
+                procesos.respuestas_al_procedimiento = 0
+                and modalidades.grupo_modalidad = 'Competitiva'
+                then 0
+        end as oferentes
     from {{ ref('int_contratos__proceso') }} as cruces
     inner join {{ ref('stg_secop__procesos') }} as procesos
         on cruces.id_del_proceso = procesos.id_del_proceso
+    left join {{ ref('mapa_modalidades') }} as modalidades
+        on procesos.modalidad_de_contratacion = modalidades.modalidad
 )
 
 select
@@ -48,15 +60,7 @@ select
     iniciales.dias_adicionados,
     iniciales.n_modificaciones,
 
-    -- Donde no hay competencia, la fuente pone cero: no quiere decir que nadie haya ofertado.
-    cast(
-        if(
-            ofertas.respuestas = 0 and modalidades.grupo_modalidad is distinct from 'Competitiva',
-            null,
-            ofertas.respuestas
-        ) as integer
-    ) as n_oferentes,
-
+    cast(ofertas.oferentes as integer) as n_oferentes,
     contratos.fecha_extraccion
 from contratos
 left join {{ ref('int_contratos__proveedor') }} as proveedores
@@ -65,5 +69,3 @@ left join {{ ref('int_contratos__inicial') }} as iniciales
     on contratos.id_contrato = iniciales.id_contrato
 left join ofertas
     on contratos.id_contrato = ofertas.id_contrato
-left join {{ ref('mapa_modalidades') }} as modalidades
-    on contratos.modalidad_de_contratacion = modalidades.modalidad
