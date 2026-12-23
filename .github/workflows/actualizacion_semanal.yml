@@ -1,0 +1,23 @@
+# Canario: comprueba si GitHub dispara los horarios de este repositorio, con cuánto atraso, y si
+# avisa cuando uno falla. No baja, lee ni publica nada. Lo reemplaza la actualización semanal.
+name: Actualización semanal
+on:
+  schedule:
+    - cron: "17 11 * * *" # las dos horas de la versión de verdad, pero todos los días
+    - cron: "17 17 * * *"
+    - cron: "47 * * * *" # y cada hora, para saberlo pronto
+  workflow_dispatch:
+permissions: {}
+jobs:
+  canario:
+    name: Canario del horario
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Anotar la hora esperada y la real
+        env:
+          HORARIO: ${{ github.event.schedule }}
+        run: echo "Horario en UTC $HORARIO · llegó a las $(date -u +%H:%M)"
+      - name: Fallar a propósito la primera vez, para ver si llega el correo
+        if: github.event_name == 'schedule' && github.run_number <= 2
+        run: exit 1
