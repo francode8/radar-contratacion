@@ -382,13 +382,17 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
     assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
 
 
-def test_un_nombre_no_pasa_por_etiqueta_aunque_traiga_su_clave(tmp_path):
-    """Una etiqueta empieza por el tipo de proveedor. Con cualquier otra cosa, se revisa."""
+@pytest.mark.parametrize(
+    "nombre", ["Persona Ficticia Uno", "Persona natural · Persona Ficticia Uno"]
+)
+def test_un_nombre_no_pasa_por_etiqueta_aunque_traiga_su_clave(tmp_path, nombre):
+    """Una etiqueta es el tipo de proveedor y diez caracteres de su clave. Si trae algo más, se
+    revisa como cualquier texto."""
     carpeta = _carpeta(tmp_path)
     base = _cambiar(
         _base(carpeta),
         "UPDATE main.dim_proveedor SET proveedor_key = md5('1'), "
-        "proveedor_nombre_publico = 'Persona Ficticia Uno · ' || upper(left(md5('1'), 10))",
+        f"proveedor_nombre_publico = '{nombre} · ' || upper(left(md5('1'), 10))",
     )
     with pytest.raises(ErrorDeExportacion, match=r"dim_proveedor\.proveedor_nombre_publico trae"):
         exportar(base, carpeta / "export")

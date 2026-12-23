@@ -31,7 +31,7 @@ from radar.export.parquet import FORMAS
 
 UN_MILLON = "1000000"
 MINIMA, DIRECTA = "Mínima cuantía", "Contratación directa"
-ESPECIAL = "Contratación régimen especial"
+ESPECIAL, VENTA = "Contratación régimen especial", "Enajenación de bienes con subasta"
 TODOS, SIN_SERVICIOS = "Todos", "Sin prestación de servicios"
 SIN_EXTREMOS, SIN_AMBOS = "Sin extremos", "Sin prestación de servicios ni extremos"
 # Más de tres billones de pesos. Van dos iguales, para que ninguno pase el percentil de Q05.
@@ -97,6 +97,8 @@ PROCESOS = [
     _abierto(113, fecha_de_recepcion_de="2025-02-20T09:00:00.000"),
     # No dice su modalidad. No es una nueva: no entra, y el build sigue.
     _abierto(114, modalidad_de_contratacion="No Definido"),
+    # De régimen especial: tampoco entra, aunque recibió ofertas y terminó en contrato.
+    _abierto(115, modalidad_de_contratacion=ESPECIAL),
 ]
 CON_PROCESO = [
     *(
@@ -112,6 +114,7 @@ CON_PROCESO = [
     contrato(103),
     # El contrato dice que es directo, y su proceso, que hubo competencia.
     contrato(110, modalidad_de_contratacion=DIRECTA),
+    contrato(115, modalidad_de_contratacion=ESPECIAL),
 ]
 
 _numeros = itertools.count(1001)
@@ -145,13 +148,14 @@ CIEN_MILLONES = [
     *_varios(10, A_MANO, proveedor=1, valor="4000000"),
     *_varios(10, A_MANO, proveedor=2, valor="3000000", modalidad_de_contratacion=ESPECIAL),
     *_varios(5, A_MANO, proveedor=3, valor="4000000", modalidad_de_contratacion=ESPECIAL),
-    *_varios(5, A_MANO, proveedor=4, valor="2000000", modalidad_de_contratacion=ESPECIAL),
+    *_varios(3, A_MANO, proveedor=4, valor="2000000", modalidad_de_contratacion=ESPECIAL),
+    *_varios(2, A_MANO, proveedor=4, valor="2000000", modalidad_de_contratacion=VENTA),
 ]
 
 # Un contrato que sube un millón y dura 30 días más; uno que baja dos millones y termina diez días
 # antes; uno del que no se sabe cuánto valía al firmarse; uno sin inicio, del que no se sabe cuánto
-# duraba, y 27 que no cambian. Los plazos conocidos son todos de 183 días. En 2024 hay uno solo, y
-# tampoco se sabe cuánto valía.
+# duraba, y 27 que no cambian. Los plazos conocidos son todos de 183 días. En 2024 hay uno solo: no
+# se sabe cuánto valía ni, porque hoy no dice cuándo termina, cuántos días se le agregaron.
 CON_CAMBIOS = {
     "contratos": [
         contrato(
@@ -173,7 +177,7 @@ CON_CAMBIOS = {
             valor_del_contrato="1000000",
             fecha_de_inicio_del_contrato=None,
         ),
-        contrato(605, **_partes(CAMBIOS), **_firmado("2024-03-04")),
+        contrato(605, **_partes(CAMBIOS), **_firmado("2024-03-04"), fecha_de_fin_del_contrato=None),
         *_varios(27, CAMBIOS),
     ],
     "procesos": [
@@ -218,7 +222,8 @@ EN_2022 = [
     *_varios(4, VISPERA, valor="2000000", fecha_de_firma="2022-01-01T00:00:00.000"),
     *_varios(5, VISPERA, valor="2000000", fecha_de_firma="2022-01-28T23:59:59.900"),
     *_varios(1, VISPERA, valor="2000000", fecha_de_firma="2022-01-29T00:00:00.000"),
-    *_varios(14, VISPERA, fecha_de_firma="2022-06-10T09:00:00.000"),
+    *_varios(13, VISPERA, fecha_de_firma="2022-06-10T09:00:00.000"),
+    *_varios(1, VISPERA, fecha_de_firma="2022-11-30T23:59:59.900"),
     *_varios(3, VISPERA, valor="5000000", fecha_de_firma="2022-12-01T00:00:00.000"),
     *_varios(3, VISPERA, valor="5000000", fecha_de_firma="2022-12-31T23:59:59.900"),
 ]
@@ -234,9 +239,9 @@ SEIS_Y_UNO = [
     *_varios(30, SIETE_PROVEEDORES, proveedor=7),
 ]
 
-# Procesos publicados en 2024 cuyos contratos se firmaron en 2025: 12 con un solo oferente, 18 con
-# tres y uno que dice que no ofertó nadie.
-OFERENTES = dict(enumerate([*["1"] * 12, *["3"] * 18, "0"], start=701))
+# Procesos publicados en 2024 cuyos contratos se firmaron en 2025: 12 con un solo oferente, seis con
+# dos, 12 con tres y uno que dice que no ofertó nadie.
+OFERENTES = dict(enumerate([*["1"] * 12, *["2"] * 6, *["3"] * 12, "0"], start=701))
 CON_OFERENTES = {
     "contratos": [
         contrato(numero, **_partes(CON_PROCESOS), modalidad_de_contratacion=MINIMA)
@@ -449,7 +454,8 @@ def test_cada_proceso_trae_su_enlace_y_sus_fechas(base):
 
 
 def test_solo_entran_procesos_competitivos_con_contrato(base):
-    """Ni el 103, que es directo, ni el 904, otra fase del 104 que no terminó en contrato."""
+    """Ni el 103, que es directo, ni el 115, de régimen especial, ni el 904, otra fase del 104 que
+    no terminó en contrato."""
     de_estos_casos = [n for n in sorted(_procesos(base, "n_oferentes")) if n < 700]
     assert de_estos_casos == [101, 104, 106, 107, 108, 109, 110, 111, 112, 113]
 
@@ -490,6 +496,10 @@ def test_cero_oferentes_es_un_dato_que_falta(base):
 @pytest.mark.parametrize(
     ("dano", "prueba"),
     [
+        (
+            "INSERT INTO main.ind_proceso SELECT * FROM main.ind_proceso LIMIT 1",
+            "unique_ind_proceso_id_del_proceso",
+        ),
         ("DELETE FROM main.ind_proceso WHERE ventana_dias = 0", "ind_proceso_esta_completo"),
         (
             "UPDATE main.int_contratos__proceso SET id_del_proceso = NULL "
@@ -509,6 +519,7 @@ def test_cero_oferentes_es_un_dato_que_falta(base):
         ("UPDATE main.ind_proceso SET fecha_publicacion_key = 1", "ind_proceso_con_fecha"),
     ],
     ids=[
+        "un proceso repetido",
         "falta un proceso",
         "sobra un proceso",
         "una modalidad que no se conoce",
@@ -727,26 +738,30 @@ def test_el_valor_constante_dice_si_es_provisional(base):
 
 
 def test_directa_en_numero_y_en_valor(base):
-    """Diez de 30 contratos, pero 40 de 100 millones. Los otros 20 son de régimen especial."""
+    """Diez de 30 contratos, pero 40 de 100 millones. Otros 18, por 56 millones, son de régimen
+    especial, y los dos que faltan son ventas de bienes: ni lo uno ni lo otro."""
     directa = _valores(base, A_MANO, "pct_contratos_directa", "pct_valor_directa")
     assert directa == [0.333333, 0.4]
     especial = ("pct_contratos_regimen_especial", "pct_valor_regimen_especial")
-    assert _valores(base, A_MANO, *especial) == [0.666667, 0.6]
+    assert _valores(base, A_MANO, *especial) == [0.6, 0.56]
 
 
 def test_oferentes(base):
-    """12 procesos con uno y 18 con tres: 66 oferentes en 30. El que dice cero no se cuenta."""
+    """12 procesos con uno, seis con dos y 12 con tres: 60 oferentes en 30. El que dice cero no se
+    cuenta."""
     assert _fila(base, CON_PROCESOS, "pct_un_oferente", anio=2024) == (0.4, 12, 30, 30, 31, None)
     promedio = _fila(base, CON_PROCESOS, "oferentes_promedio", anio=2024)
-    assert promedio == (2.2, 66, 30, 30, 31, None)
+    assert promedio == (2, 60, 30, 30, 31, None)
 
 
-def test_sin_un_solo_dato_el_numerador_es_cero_y_no_nulo(base):
+def test_sin_un_solo_dato_los_totales_son_cero_y_no_nulos(base):
     """Nulo quiere decir otra cosa: que esa fila no se puede juntar."""
     ninguno = _fila(base, LA_DE_SIEMPRE, "pct_un_oferente", anio=2023)
     assert ninguno == (None, 0, 0, 0, 1, "Menos de 30 procesos")
-    ninguno = _fila(base, CAMBIOS, "pct_contratos_con_adicion", anio=2024)
-    assert ninguno == (None, 0, 0, 0, 1, "Menos de 30 contratos")
+    de_i07 = ("pct_contratos_con_adicion", "razon_adiciones", "razon_reducciones")
+    for medida in (*de_i07, "pct_contratos_con_dias", "razon_dias"):
+        ninguno = _fila(base, CAMBIOS, medida, anio=2024)
+        assert ninguno == (None, 0, 0, 0, 1, "Menos de 30 contratos"), medida
 
 
 def test_los_oferentes_van_en_el_anio_en_que_se_publico_el_proceso(base):
@@ -832,7 +847,8 @@ def test_dias_adicionados(base):
 
 def test_diciembre_y_la_vispera(base):
     """De 30 contratos por 64 millones, 9 por 18 van del 1 al 28 de enero, y 6 por 30 son de
-    diciembre. El del 29 de enero ya es del primer día de la restricción."""
+    diciembre. El del 29 de enero ya es del primer día de la restricción, y el del 30 de noviembre
+    no es de diciembre."""
     vispera = ("pct_contratos_vispera_garantias", "pct_valor_vispera_garantias")
     diciembre = ("pct_contratos_diciembre", "pct_valor_diciembre")
     assert _valores(base, VISPERA, *vispera, anio=2022) == [0.3, 0.28125]
@@ -887,12 +903,14 @@ def test_i05_e_i06_no_traen_numerador(base):
 
 
 def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
-    """La foto llega con días de atraso: el 4 de enero, a 2026 todavía le pueden faltar firmas."""
+    """La foto llega con días de atraso: hasta el 10 de enero, a 2026 le pueden faltar firmas."""
     warehouse = _construir(
         correr_dbt,
         tmp_path,
-        dia="2027-01-04",
+        dia="2027-01-10",
         contratos=[
+            # La restricción de 2026 empezó el 31 de enero, y su víspera, 30 días antes.
+            *_varios(10, PRIMERA_SEMANA, fecha_de_firma="2026-01-01T00:00:00.000"),
             *_varios(30, PRIMERA_SEMANA, fecha_de_firma="2026-12-10T09:00:00.000"),
             *_varios(2, PRIMERA_SEMANA, fecha_de_firma="2027-01-02T09:00:00.000"),
         ],
@@ -904,20 +922,23 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
         )
 
     assert completos() == {2026: False, 2027: False}
-    for anio, contratos in ((2026, 30), (2027, 2)):
+    # Los de enero de 2026 tienen su índice, 154,07. Con que a uno le falte, el año es provisional.
+    en_2026, en_2027 = 10 * 988317 + 30 * 940460.75, 2 * 940460.75
+    for anio, contratos, pesos in ((2026, 40, en_2026), (2027, 2, en_2027)):
         assert _fila(warehouse, PRIMERA_SEMANA, "contratos", anio=anio).valor == contratos
         constante = _fila(warehouse, PRIMERA_SEMANA, "valor_constante", anio=anio)
-        assert (constante.valor, constante.nota) == (contratos * 940460.75, "IPC provisional")
-    diciembre = _fila(warehouse, PRIMERA_SEMANA, "pct_contratos_diciembre", anio=2026)
-    assert diciembre[::5] == (None, "Año incompleto")
+        assert (constante.valor, constante.nota) == (pesos, "IPC provisional")
+    de_i10 = ("pct_contratos_diciembre", "pct_contratos_vispera_garantias")
+    for medida in de_i10:
+        fila = _fila(warehouse, PRIMERA_SEMANA, medida, anio=2026)
+        assert fila[::5] == (None, "Año incompleto"), medida
 
-    # Una semana después, 2026 ya está completo.
+    # Un día después, 2026 ya está completo.
     _ejecutar(warehouse, "UPDATE main.fct_contratos SET fecha_extraccion = DATE '2027-01-11'")
     modelo = ("--select", "ind_entidad_anual")
     assert correr_dbt(tmp_path / "raw", warehouse, "run", *modelo).success
     assert completos() == {2026: True, 2027: False}
-    diciembre = _fila(warehouse, PRIMERA_SEMANA, "pct_contratos_diciembre", anio=2026)
-    assert diciembre[::5] == (1, None)
+    assert _valores(warehouse, PRIMERA_SEMANA, *de_i10, anio=2026) == [0.75, 0.25]
 
 
 @pytest.mark.parametrize(

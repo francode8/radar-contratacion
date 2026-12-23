@@ -25,8 +25,9 @@ Formato fijo:
 - Escribí [tres hallazgos preliminares](hallazgos_preliminares.md), cada uno con una explicación legítima y lo que no dice.
 - La ejecución financiera (I11) no se publica: el 23 % de los contratos no tiene nada facturado. Por entidad, diría quién registra sus pagos, no quién paga.
 - Dos reglas de calidad nuevas. Ya son 27.
-- Las pruebas corren en cuatro procesos a la vez. En mi Mac tardan menos de dos minutos y medio. Una tras otra, en GitHub tardaban más de nueve, y el CI tiene quince.
+- Las pruebas corren en cuatro procesos a la vez. En mi Mac tardan unos dos minutos y medio. Una tras otra, en GitHub tardaban más de nueve, y el CI tiene quince.
 - Codex revisó toda la rama: 1 hallazgo crítico, 19 importantes y 12 menores, con 4 repetidos. De los 28 distintos se corrigieron 18, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Los otros 10 quedan como están, con el motivo en el PR. En la tabla real solo cambiaron 12 filas que no muestran valor: su total pasó de vacío a cero.
+- Otra sesión de Claude la revisó después. Rehízo las dos tablas completas en Python, desde el crudo: dan igual, salvo un centavo en diez sumas. También dañó el código 113 veces, de a un daño, y las pruebas no notaron 15. Con cuatro de ellos cambiaban cifras publicadas y el build terminaba en verde. Doce ya tienen prueba; los otros tres no cambian ninguna cifra.
 
 **Qué aprendí:**
 - Un total puede ser una sola entidad. Las 25 que contratan todos los años firmaban 65 % más, y ya tenía escrito que todas contrataban más. Al mirarlas una por una, el aumento era de una. Las otras 24 firman lo mismo.
@@ -39,6 +40,7 @@ Formato fijo:
 - Una mediana no dice qué pasa en cada caso. Había escrito que la directa bajaba «entidad por entidad» al separar los servicios, porque la mediana bajaba. Al contar, baja en 74 casillas de 132, y en 24 sube.
 - Una guarda puede fallar por su propia excepción. La de datos personales dejaba pasar todo lo que tuviera forma de etiqueta, y «Persona natural · » con las diez cifras de una cédula la tiene. Ahora esas diez tienen que salir de la clave del proveedor. En la foto real no había pasado.
 - El mismo NIT puede venir escrito de dos maneras. Al comparar por NIT cruzaban 511 de las 562 casillas; por el código de la entidad, todas.
+- Una prueba solo mira los casos que uno le pone. Mis procesos inventados tenían uno o tres oferentes, y ninguno tenía dos. Contar dos como si fueran uno habría cambiado 285 filas publicadas sin que nada avisara.
 - Un número muy grande no siempre cabe. Multiplicar un valor por el índice de precios se desborda en `DECIMAL(18,2)`, y DuckDB detiene el build. Hay que convertirlo antes.
 
 **Qué decidí y por qué:** (el detalle está en el [plan](planes/2026-12-23-f7-indicadores.md))
