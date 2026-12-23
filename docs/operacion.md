@@ -10,7 +10,7 @@ Cada lunes a las 06:17 de Bogotá, GitHub corre el flujo [Actualización semanal
 
 A las 12:17 corre otra vez. Si la primera publicó, termina en segundos. Si no, lo intenta de nuevo.
 
-**Si algo falla antes de publicar, no cambia nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo. Si GitHub deja de responder justo al publicar, el error dice si los datos alcanzaron a salir.
+**Si algo falla antes de publicar, no cambia nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo. Si GitHub deja de responder justo al publicar, el error dice qué mirar.
 
 ## Qué mirar el lunes por la tarde
 
@@ -59,7 +59,7 @@ La descarga ya compara sus filas con el conteo de la fuente. Si faltan contratos
 
 1. Espera a que publique otra versión. Lo hace cada madrugada.
 2. Lanza una corrida con `hasta=comparar`.
-3. Si siguen faltando, la fuente los retiró. En `TOPES`, en [`novedades.py`](../src/radar/publicacion/novedades.py), sube solo el de `contratos`, con un PR que explique cuántos son y por qué se acepta.
+3. Si siguen faltando, la fuente los retiró. Haz un PR que explique cuántos son y por qué se acepta, y sube solo el tope de `contratos`. Está en dos sitios: `TOPES`, en [`novedades.py`](../src/radar/publicacion/novedades.py), y `test_los_topes_de_hoy`, en [`test_novedades.py`](../tests/test_novedades.py).
 4. Publica y vuelve a dejarlo en 1.
 
 Los otros dos topes no se tocan. El de `claves` es el que nota si la sal cambió.

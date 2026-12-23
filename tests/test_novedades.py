@@ -24,6 +24,14 @@ from radar.publicacion.novedades import (
 )
 
 SIN_INFORMACION = "-1"
+TOPES_DE_HOY = dict(modulo.TOPES)
+
+
+@pytest.fixture(autouse=True)
+def topes_en_uno(monkeypatch):
+    """Las pruebas del tope cuentan con el 1 %, así que subir uno no las daña."""
+    for control in TOPES_DE_HOY:
+        monkeypatch.setitem(modulo.TOPES, control, 1)
 
 
 @pytest.fixture
@@ -186,6 +194,11 @@ SIN_CAMBIOS = Novedades(
     modificaciones_nuevas=0,
     modificaciones_desaparecidas=0,
 )
+
+
+def test_los_topes_de_hoy():
+    """Subir uno es una decisión, y se cambia también aquí. docs/operacion.md dice cuándo."""
+    assert TOPES_DE_HOY == {"claves": 1, "contratos": 1, "modificaciones": 1}
 
 
 @pytest.mark.parametrize(
