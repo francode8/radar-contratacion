@@ -14,7 +14,7 @@ Tarda entre 20 y 35 minutos, casi todo en bajar la foto.
 
 **GitHub no promete la hora.** Puede empezar muchas horas después, o perder alguna. Lanzarla a mano sí empieza en segundos.
 
-**Un cambio que agrega un archivo a los que se publican no se fusiona un lunes entre las 06:17 y las 12:17.** Al release de la mañana le faltaría ese archivo: la corrida de las 12:17 fallaría y propondría borrarlo. Si pasa, no lo borres. Los datos de la mañana están bien, y la del martes publica los archivos que faltan.
+**Un cambio que agrega un archivo a los que se publican no se fusiona un lunes.** Si entra después del release de ese día, al release le falta el archivo: la siguiente corrida de ese lunes falla y propone borrarlo. Si pasa, no lo borres. Sus datos están bien, y la corrida del martes publica todos los archivos.
 
 **Si algo falla antes de publicar, no cambia nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo. Si GitHub deja de responder justo al publicar, el error dice qué mirar.
 

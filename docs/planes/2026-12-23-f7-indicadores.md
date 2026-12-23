@@ -306,6 +306,6 @@ El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
 - **Un aviso que pide hacer algo sale a la vista en la página de la corrida.** Antes todos quedaban plegados, y el del IPC habría pasado inadvertido.
 - **Los dos intermedios están en `marts/indicadores/`,** porque leen `fct_contratos` y ningún intermedio lee un mart.
 - **La ficha del HHI no dice «baja», «moderada» ni «alta».** Esos cortes son de la guía de fusiones de Estados Unidos, que los cambió en 2023. En su lugar da la mediana del Atlántico.
-- **No conviene fusionar un lunes entre las 06:17 y las 12:17.** Al release de esa mañana le faltarían los dos archivos nuevos, y el respaldo lo daría por incompleto.
+- **No conviene fusionar un lunes.** Si entra después del release de ese día, le faltarían los dos archivos nuevos, y el respaldo lo daría por incompleto. No basta con evitar unas horas: GitHub atrasa las corridas.
 - **La revisión de Codex encontró 28 problemas distintos** en toda la rama. Se corrigieron 18, y los otros 10 están en el PR con su motivo. En la foto real, ninguno cambiaba un valor de los que se muestran.
 - **La segunda revisión, de otra sesión de Claude, dañó el código 113 veces** y encontró 15 daños que ninguna prueba notaba. Con cuatro cambiaban cifras publicadas. Doce ya tienen prueba, y los otros tres no cambian ninguna cifra.
