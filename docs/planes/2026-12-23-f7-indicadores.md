@@ -67,6 +67,12 @@ I09 es la columna `ventana_dias` de `ind_proceso`. I11 no se publica (decisión 
 
 ## Hechos medidos al planear (foto del 22-dic-2026)
 
+> **Corregido al ejecutar (23-dic-2026).** Todas las cifras se volvieron a calcular, y cuatro cambian:
+> - El +65 % de las 25 entidades es de una sola. Las otras 24, juntas, firman lo mismo (−1 %). El tercer hallazgo se escribió con esa corrección.
+> - Los consorcios y las uniones temporales firman 879 contratos (18,2 % del valor), no 705.
+> - Los contratos sin nada facturado son el 23,4 %, no el 24 %.
+> - `ind_proceso` pesa 0,25 MB, no 0,1.
+
 Las cifras del encargo se repiten en mi build. Esto es lo que agregué o corrige algo:
 
 - **El crecimiento no es solo adopción.** De 2021 a 2026 (hasta el 22 de diciembre) los contratos firmados pasan de 20.685 a 39.786 y las entidades, de 48 a 80. Pero las 25 entidades que contratan todos los años desde 2020 también firman más: de 15.494 a 25.553 (+65 %). Lo que no crece es su valor en pesos constantes y sin extremos: baja 4 %.
@@ -106,7 +112,7 @@ Las cifras del encargo se repiten en mi build. Esto es lo que agregué o corrige
 15. **Los tres hallazgos** que recomiendo, porque cubren lo que debes poder explicar:
     - la contratación directa se adelanta a enero en los años con restricción, y el semestre pesa lo mismo;
     - la directa es el 84,5 % de los contratos, pero el 18,4 % si se quita la prestación de servicios;
-    - más contratos no es más plata: las mismas 25 entidades firman 65 % más y su valor real no sube.
+    - más contratos no es más plata: las mismas 25 entidades firman 65 % más y su valor real no sube. *(Cambió al ejecutar: ver la corrección en «Hechos medidos».)*
 16. **Las pruebas corren en cuatro procesos** con `pytest-xdist`, en el Mac y en el CI. `uv` lo baja de PyPI y queda fijado en `uv.lock`. El límite del CI sigue en 15 minutos.
 17. **Ejecución:** la hago yo en esta sesión, con TDD, porque cada tarea usa las tablas de la anterior. Codex revisa toda la rama y después la sesión principal, antes de subirla.
 
