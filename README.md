@@ -8,9 +8,11 @@
 
 Cuando esté completo, el radar extraerá con Python los contratos de la API de datos abiertos de SECOP II (Colombia Compra Eficiente) y los organizará en un modelo en estrella con SQL, DuckDB y dbt. Calculará indicadores sobre el peso de la contratación directa, la concentración de proveedores, las adiciones y los plazos. Asignará a cada contrato un puntaje con reglas explicables y generará alertas para revisión. Un tablero de Power BI con DAX mostrará los resultados y se actualizará cada semana.
 
-**Hoy** (F6) la cadena funciona de punta a punta, y se actualiza sola, con las cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` las baja completas, comparando cada consulta con el conteo de la API. Con dbt las limpia y mide su calidad: 25 reglas marcan y cuentan cada problema, y ningún registro se pierde sin contarlo ([calidad de los datos](docs/calidad_datos.md)). Luego las organiza en un modelo en estrella, con los contratos y sus modificaciones en el centro, y cualquier cifra se puede [seguir hasta la fuente](docs/diseno_tecnico.md#cómo-rastrear-un-número-hasta-la-fuente). Las personas aparecen con un seudónimo, nunca con su nombre ni su documento ([ADR-005](docs/decisiones/ADR-005-seudonimos-para-las-personas.md)).
+**Hoy** (F7) la cadena funciona de punta a punta, y se actualiza sola, con las cinco fuentes: contratos, procesos, adiciones, modificaciones y proveedores del Atlántico. `make pipeline` las baja completas, comparando cada consulta con el conteo de la API. Con dbt las limpia y mide su calidad: 27 reglas marcan y cuentan cada problema, y ningún registro se pierde sin contarlo ([calidad de los datos](docs/calidad_datos.md)). Luego las organiza en un modelo en estrella, con los contratos y sus modificaciones en el centro, y cualquier cifra se puede [seguir hasta la fuente](docs/diseno_tecnico.md#cómo-rastrear-un-número-hasta-la-fuente). Las personas aparecen con un seudónimo, nunca con su nombre ni su documento ([ADR-005](docs/decisiones/ADR-005-seudonimos-para-las-personas.md)).
 
-Al final exporta ocho tablas a Parquet, y Power BI las lee desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
+Sobre la estrella calcula [los indicadores](docs/indicadores.md) de cada entidad y año: qué tanto contrata de forma directa, cuánta competencia hay, qué tan concentrado está el valor y cuánto cambian los contratos después de firmarse. Cada cifra dice sobre cuántos contratos se calculó o por qué no se muestra. Lo primero que se ve en ellos está en [tres hallazgos preliminares](docs/hallazgos_preliminares.md).
+
+Al final exporta las tablas a Parquet, y Power BI las lee desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
 
 **Cada lunes,** GitHub Actions corre la cadena completa, compara el resultado con el de la semana anterior y publica un [release con los datos](https://github.com/francode8/radar-contratacion/releases/latest) y las novedades de la semana. Si algo no cuadra, no publica nada y los datos anteriores siguen en su lugar ([ADR-006](docs/decisiones/ADR-006-publicacion-semanal.md)). Qué mirar y qué hacer si falla está en la [guía de operación](docs/operacion.md).
 
@@ -31,7 +33,7 @@ Este proyecto habla de **alertas para revisión**, nunca de corrupción: un dato
 | F4 | Staging y calidad de datos | [v0.2.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.2.0) | Hecha |
 | F5 | Modelo en estrella | [v0.3.0](https://github.com/francode8/radar-contratacion/releases/tag/v0.3.0) | Hecha |
 | F6 | Actualización semanal automática | v0.4.0 | En curso |
-| F7 | Indicadores | — | Pendiente |
+| F7 | Indicadores | — | Hecha |
 | F8 | Reglas, puntaje y validación de alertas | v0.5.0 | Pendiente |
 | F9 | Tablero Power BI | v0.6.0 | Pendiente |
 | F10 | Caribe completo y publicación | v1.0.0 | Pendiente |
@@ -60,7 +62,7 @@ make pipeline             # la foto completa del Atlántico, unos 40 minutos
 1. `make extract` baja las cinco fuentes a `data/raw/`, con un manifiesto por tabla que dice qué se bajó y de qué versión de la fuente. Si algo falla, queda lo que había: basta con volver a correrlo.
 2. `make frescura` avisa si alguna tabla de la fuente lleva más de diez días sin datos nuevos. No detiene nada.
 3. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`. Si una prueba que detiene falla, la cadena para ahí.
-4. `make export` deja en `data/export/` el mart mensual y las siete tablas de la estrella: todos o ninguno. Exige que el último `make build` haya terminado bien, que cada tabla traiga solo las columnas previstas y que ninguna celda sea el nombre o el documento de una persona protegida.
+4. `make export` deja en `data/export/` el mart mensual, las tablas de la estrella y las de indicadores: todas o ninguna. Exige que el último `make build` haya terminado bien, que cada tabla traiga solo las columnas previstas y que ninguna celda sea el nombre o el documento de una persona protegida.
 
 Después hay cuatro atajos para mirar el resultado:
 
@@ -90,7 +92,7 @@ Sin token la muestra baja igual, con menos cuota: son unas 700 peticiones y unos
 radar-contratacion/
 ├── config/alcance.yml   # departamentos, años y datasets que procesa el radar
 ├── src/radar/           # paquete Python: alcance, extracción, calidad, exportación, publicación, documentación y exploración
-├── transform/           # proyecto dbt: seeds, staging, reglas de calidad, estrella, marts y pruebas
+├── transform/           # proyecto dbt: seeds, staging, reglas de calidad, estrella, indicadores y pruebas
 ├── powerbi/             # guía para leer los Parquet en Power BI (el PBIP llega en la F9)
 ├── sql/exploracion/     # consultas SQL del perfilamiento de la F1
 ├── tests/               # pruebas con pytest
@@ -107,6 +109,8 @@ La estructura completa a la que se llega está en el [diseño técnico](docs/dis
 
 - [Propuesta de valor](docs/propuesta_de_valor.md): para quién es y qué pregunta responde.
 - [Diseño técnico](docs/diseno_tecnico.md): fuentes, modelo dimensional, indicadores, reglas de alerta y tablero.
+- [Los indicadores](docs/indicadores.md): qué mide cada uno, cómo se lee, qué límites tiene y un ejemplo comprobado desde el crudo.
+- [Tres hallazgos preliminares](docs/hallazgos_preliminares.md): qué se ve en el Atlántico, cómo se comprobó y qué no dice.
 - [Diccionario de datos](docs/diccionario_datos.md): qué significa cada columna que se descarga y qué problemas trae.
 - [Calidad de los datos](docs/calidad_datos.md): qué problemas trae la fuente, cuántos registros toca cada uno y qué se hace con ellos.
 - [Perfilamiento de la fuente](docs/perfilamiento.md): cómo es SECOP II por dentro, con cifras de la muestra.

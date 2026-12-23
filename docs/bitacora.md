@@ -14,6 +14,38 @@ Formato fijo:
 
 ---
 
+## 2026-12-23 · F7 Indicadores
+
+**Qué hice:**
+- Nueve indicadores de cada entidad, por año, en una sola tabla: `ind_entidad_anual` (41.861 filas). Cada fila es una medida, con su numerador, su denominador y sobre cuántos contratos se calculó. Si no se puede mostrar el valor, una nota dice por qué.
+- `ind_proceso` (9.563 filas) dice cuántos proveedores se presentaron a cada proceso competitivo y cuántos días hubo para ofertar.
+- Cada contrato trae ahora su valor en pesos de diciembre de 2025 y si es un valor extremo.
+- Las [fichas](indicadores.md) dicen qué mide cada indicador, cómo se lee y qué límites tiene. El ejemplo se repite con cuatro consultas sobre los archivos crudos, sin usar el SQL del proyecto: las 22 cifras dan igual, salvo un centavo de redondeo.
+- También rehíce desde el crudo la cuenta de las 562 casillas (una entidad en un año). Los contratos, el valor, la directa, el régimen especial, diciembre y la víspera dan igual en todas.
+- Escribí [tres hallazgos preliminares](hallazgos_preliminares.md), cada uno con una explicación legítima y lo que no dice.
+- La ejecución financiera (I11) no se publica: el 23 % de los contratos no tiene nada facturado. Por entidad, diría quién registra sus pagos, no quién paga.
+- Dos reglas de calidad nuevas. Ya son 27.
+- Las pruebas corren en cuatro procesos a la vez. Son 1.176 y tardan 140 segundos en mi Mac; una tras otra, eran más de 7 minutos.
+
+**Qué aprendí:**
+- Un total puede ser una sola entidad. Las 25 que contratan todos los años firmaban 65 % más, y ya tenía escrito que todas contrataban más. Al mirarlas una por una, el aumento era de una. Las otras 24 firman lo mismo.
+- Repetir la cuenta por otro camino encuentra lo que las pruebas no buscan. Mi primera consulta a mano daba 48 procesos y no 47, porque contaba una venta como si fuera una compra. Y daba 36 días de más, porque esas fechas vienen en hora UTC.
+- Los porcentajes no se promedian. Para juntar dos entidades se suman los numeradores, se suman los denominadores y se divide. Por eso la tabla trae los dos.
+- Un cero puede ser un dato que falta. En 230 procesos la fuente dice que nadie ofertó, pero terminaron en contrato.
+- Un vacío sin explicación confunde. Puede ser que haya pocos contratos, que el año no haya terminado o que ese año no hubiera restricción. Son cosas distintas, y ahora cada fila lo dice.
+- Los cortes del HHI que cita todo el mundo, 1.500 y 2.500, son de una guía de fusiones de empresas de Estados Unidos. Allá ya los cambiaron. No sirven para decir si una entidad está «muy concentrada».
+- El mismo NIT puede venir escrito de dos maneras. Al comparar por NIT cruzaban 511 de las 562 casillas; por el código de la entidad, todas.
+- Un número muy grande no siempre cabe. Multiplicar un valor por el índice de precios se desborda en `DECIMAL(18,2)`, y DuckDB detiene el build. Hay que convertirlo antes.
+
+**Qué decidí y por qué:** (el detalle está en el [plan](planes/2026-12-23-f7-indicadores.md))
+- Una tabla larga, con una fila por medida, y no una columna por indicador. Así cada valor trae su nota, y la F8 agrega el suyo sin cambiar las columnas. A cambio, la columna `valor` nunca se suma.
+- Mínimo 30 contratos. Con tres, un proveedor siempre pesa al menos un tercio, y eso no dice nada de la entidad.
+- Los pesos constantes son siempre de diciembre de 2025. Si el mes base se moviera solo, todas las cifras publicadas cambiarían cada semana.
+- Todo se calcula con y sin prestación de servicios, y con y sin extremos: 187 contratos suman el 41,5 % del valor.
+- Ninguna etiqueta de «alto» o «malo», y ninguna lista ordenada. Un indicador describe, no acusa.
+
+---
+
 ## 2026-12-23 · F6 Actualización semanal
 
 **Qué hice:**

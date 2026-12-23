@@ -64,7 +64,7 @@ Cada subpregunta tiene indicadores propios y una página en el tablero.
 | Atlántico | 193.681 contratos · 146 entidades · 51.374 proveedores | El MVP cabe sin problema en un portátil |
 | Caribe (8 departamentos) | ≈ 702.700 contratos | DuckDB lo maneja sin infraestructura adicional |
 | Clave del contrato | `id_contrato` es único en el Atlántico (193.681 filas = 193.681 IDs) | Clave natural de `fct_contratos` |
-| Adopción de SECOP II | Contratos del Atlántico firmados por año: 1.869 (2018) · 10.371 (2020) · 20.685 (2021) · 39.786 (2026) | El crecimiento refleja la adopción de la plataforma, no más gasto. Las tendencias se leen desde 2021 |
+| Adopción de SECOP II | Contratos del Atlántico firmados por año: 1.869 (2018) · 10.371 (2020) · 20.685 (2021) · 39.786 (2026) | El crecimiento no es que cada entidad contrate más. De 2021 a 2026, el 47 % es de las que fueron llegando a la plataforma y el resto, de una sola entidad ([hallazgos](hallazgos_preliminares.md), 3). Las tendencias se leen desde 2021 |
 | Contratación directa | 84% de los contratos del Atlántico. En 2025 (F1): 80,7% de los contratos y 42,7% del valor | De esos, el 98% son prestación de servicios. Los 584 contratos directos de 2025 que no lo son (2,3%) suman el 46,5% del valor directo. El indicador se muestra siempre segmentado ([perfilamiento](perfilamiento.md) §6) |
 | Personas naturales | 87% de los contratos tienen un proveedor con cédula | Se seudonimizan en todo lo que se publique |
 | Datos sensibles en la fuente | Cuenta bancaria, representante legal, supervisor, ordenador del gasto | Esas columnas no se descargan nunca |
@@ -189,7 +189,7 @@ radar-contratacion/
 │   │   ├── intermediate/        # int_contratos__proceso.sql, int_contratos__calidad.sql …
 │   │   └── marts/
 │   │       ├── core/            # dim_*, fct_contratos, fct_modificaciones
-│   │       ├── indicadores/     # ind_entidad_anual, ind_concentracion, ind_proceso
+│   │       ├── indicadores/     # ind_entidad_anual, ind_proceso y sus dos pasos intermedios
 │   │       └── alertas/         # una regla por modelo, fct_alertas, dim_regla
 │   ├── seeds/                   # reglas, modalidades, SMMLV, IPC, festivos, Ley de Garantías, UNSPSC
 │   ├── tests/                   # pruebas singulares: conciliaciones, rangos
@@ -249,10 +249,10 @@ Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar
 | Capa | Prefijo | Qué hace | Se materializa como |
 |---|---|---|---|
 | staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, relleno (`"No Definido"`, `"No Provisto"`, `"Sin Descripción"`) → NULL, espacios, NIT normalizado. Solo quita los proveedores repetidos, y los cuenta | vista |
-| intermediate | `int_*` | Resuelve una pregunta sobre cada contrato: de qué proceso salió, qué problemas de calidad trae, quién es su proveedor y si puede mostrar su nombre, qué modificaciones valen, y cuánto valía y duraba al firmarse. No se publica | tabla |
+| intermediate | `int_*` | Resuelve una pregunta sobre cada contrato: de qué proceso salió, qué problemas de calidad trae, quién es su proveedor y si puede mostrar su nombre, qué modificaciones valen, y cuánto valía y duraba al firmarse. No se publica. Los dos de los indicadores están en `marts/indicadores/`, porque leen `fct_contratos` | tabla |
 | marts | `dim_*`, `fct_*`, `ind_*`, `mart_*`, `dq_resultados` | Estrella, indicadores, alertas y conteos de calidad, listos para BI | tabla |
 
-Convenciones: nombres en `snake_case` y en español; claves `*_key`; fechas `fecha_*`; montos `valor_*` en pesos corrientes y `valor_*_constante` en pesos de un año base.
+Convenciones: nombres en `snake_case` y en español; claves `*_key`; fechas `fecha_*`; montos `valor_*` en pesos corrientes y `valor_*_constante` en pesos de diciembre de 2025, con el IPC del DANE.
 
 ### El grano de cada tabla
 
@@ -267,6 +267,8 @@ Es la decisión más importante del modelo: dice qué representa una fila.
 | `dim_fecha` | un día del calendario, de 2015 a 2027 | `fecha_key` | 4.750 |
 | `dim_modalidad` | una modalidad tal como aparece en la fuente, con su grupo | `modalidad_key` | 14 |
 | `dim_categoria` | una clase UNSPSC, con su familia y su grupo | `categoria_key` | 1.092 |
+| `ind_entidad_anual` | una medida de una entidad, en un año y un ámbito | entidad + año + ámbito + medida | 41.861 |
+| `ind_proceso` | un proceso competitivo que terminó en contrato | `id_del_proceso` | 9.563 |
 | `fct_alertas` (F8) | una regla activada en un contrato | contrato + regla | |
 | `dim_regla` (F8) | una versión de una regla de alerta | regla + versión | |
 
@@ -283,6 +285,11 @@ erDiagram
     dim_fecha ||--o{ fct_contratos : "firma (activa), inicio y fin (inactivas)"
     fct_contratos ||--o{ fct_modificaciones : "tiene"
     dim_fecha ||--o{ fct_modificaciones : "aprobación (inactiva)"
+    dim_entidad ||--o{ ind_entidad_anual : "se mide en"
+    dim_fecha ||--o{ ind_entidad_anual : "año"
+    dim_entidad ||--o{ ind_proceso : "publica"
+    dim_modalidad ||--o{ ind_proceso : "clasifica"
+    dim_fecha ||--o{ ind_proceso : "publicación"
     fct_contratos ||--o{ fct_alertas : "activa (F8)"
     dim_regla ||--o{ fct_alertas : "define (F8)"
 
@@ -300,6 +307,8 @@ erDiagram
         string tipo_de_contrato
         bool es_prestacion_servicios
         decimal valor_contrato
+        decimal valor_contrato_constante
+        bool valor_extremo
         decimal valor_inicial_estimado
         string metodo_valor_inicial
         decimal valor_adicionado
@@ -321,6 +330,26 @@ erDiagram
         decimal cambio_valor
         int dias_extendidos
         date fecha_fin_version
+    }
+    ind_entidad_anual {
+        string entidad_key FK
+        int fecha_anio_key FK
+        string ambito
+        string medida
+        decimal numerador
+        decimal denominador
+        double valor
+        int n_base
+        int n_total
+        string nota
+    }
+    ind_proceso {
+        string id_del_proceso PK
+        string entidad_key FK
+        string modalidad_key FK
+        int fecha_publicacion_key FK
+        int ventana_dias
+        int n_oferentes
     }
     dim_entidad {
         string entidad_key PK
@@ -358,7 +387,7 @@ erDiagram
     }
 ```
 
-Los hechos también traen sus fechas como fecha, y no solo como clave. La lista completa de columnas, con su descripción, está en [`_core__models.yml`](../transform/models/marts/core/_core__models.yml) y en la página que arma `make docs`.
+Los hechos también traen sus fechas como fecha, y no solo como clave. La lista completa de columnas, con su descripción, está en [`_core__models.yml`](../transform/models/marts/core/_core__models.yml), en [`_indicadores__models.yml`](../transform/models/marts/indicadores/_indicadores__models.yml) y en la página que arma `make docs`.
 
 ### Cómo rastrear un número hasta la fuente
 
@@ -385,6 +414,7 @@ No hace falta revisar uno por uno. En cada corrida, estas pruebas detienen el bu
 - `fct_contratos_vuelve_a_la_fuente` y `fct_modificaciones_vuelve_a_la_fuente`: no falta, sobra ni se repite ninguna fila, y cada columna que viene de la fuente dice lo mismo que el staging. El proveedor, las estimaciones y el orden de las versiones los calcula un modelo intermedio, y se comparan con él: eso prueba que llegan bien, no que la estimación acierte.
 - `dim_entidad_vuelve_a_la_fuente`: cada dato de una entidad lo trae alguno de sus contratos.
 - `mart_contratos_mensual_concilia_con_staging` y `mart_contratos_mensual_sale_de_la_estrella`: el mart mensual da lo mismo por los dos caminos, grupo por grupo.
+- `ind_entidad_anual_cuadra`: los indicadores suman los mismos contratos y el mismo valor que la estrella, y los mismos procesos y oferentes que `ind_proceso`.
 - `exclusiones_contadas`: el staging tiene las filas de la fuente, menos las que cuenta una regla.
 
 Un paso antes, `make extract` compara cada consulta con el conteo de la API.
@@ -413,28 +443,37 @@ Un paso antes, `make extract` compara cada consulta con el conteo de la API.
 - **Modificaciones válidas.** `fct_modificaciones` trae solo las publicadas. Las otras 22.117 están canceladas, rechazadas o en trámite, y las cuenta la regla E02 ([calidad](calidad_datos.md)). La fecha de aprobación no sirve para separarlas: 18.605 de ellas la traen (N06).
 - **Oferentes.** `n_oferentes` cuenta los proveedores distintos que respondieron (`proveedores_unicos_con`), no las respuestas: difieren en 122 contratos. Si esa columna dice cero pero hubo respuestas, usa el número de respuestas. Queda nulo cuando la fuente dice cero en una modalidad sin competencia: ahí el cero no significa que nadie se presentó.
 - **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si ninguno lo comparte y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la foto completa de la F4, 41 de 193.681 contratos quedan sin proceso y ninguno queda ambiguo ([calidad](calidad_datos.md), N07).
+- **Pesos constantes.** `valor_contrato_constante` es el valor × el índice de diciembre de 2025 ÷ el del mes de la firma. El mes base es fijo: si se moviera solo, todas las cifras publicadas cambiarían cada semana. Un mes que todavía no tiene índice usa el último publicado, y el indicador lo dice («IPC provisional»).
+- **Valor extremo.** `valor_extremo` es la regla Q05 ([calidad](calidad_datos.md)). El contrato queda en el hecho, y los indicadores se calculan con y sin los extremos.
 - **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones y modificaciones que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se convierten hasta verificar su zona horaria.
 
 ---
 
 ## 8. Indicadores
 
-Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y agrega solo donde tiene sentido.
+Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y agrega solo donde tiene sentido. La ficha de cada uno, con sus límites y un ejemplo comprobado desde el crudo, está en [Los indicadores](indicadores.md).
 
 | Código | Indicador | Cálculo | Grano | Cuidado al interpretar |
 |---|---|---|---|---|
-| I01 | Contratos y valor | Conteo y suma de valor, en pesos corrientes y constantes | entidad × año | Excluir valores ≤ 0 y marcar extremos antes de sumar |
-| I02 | Peso de la contratación directa | Valor (y número) en modalidades directas ÷ total | entidad × año | Mostrar siempre con y sin prestación de servicios † |
+| I01 | Contratos y valor | Conteo y suma de valor, en pesos corrientes y constantes | entidad × año | Unos pocos extremos pesan mucho: leerlo también sin ellos. Un valor negativo sumaría cero. Entrar a SECOP II no es contratar más |
+| I02 | Peso de la contratación directa | Valor (y número) en modalidades directas ÷ total | entidad × año | Mostrar siempre con y sin prestación de servicios |
 | I03 | Peso del régimen especial | Igual que I02, para régimen especial | entidad × año | Hospitales (ESE), universidades y empresas de servicios públicos operan legítimamente bajo este régimen |
-| I04 | Competencia | Promedio de oferentes y % de procesos con un solo oferente | entidad × año × modalidad | Solo modalidades competitivas |
-| I05 | Concentración top-k | Participación del mayor proveedor y de los 5 mayores en el valor | entidad × año | Con pocos contratos la concentración es alta por construcción: exigir un mínimo de contratos |
-| I06 | HHI | Σ (participación de cada proveedor, en %)², de 0 a 10.000 | entidad × año | Calcular con y sin prestación de servicios. Guía de lectura, no norma: < 1.500 baja, 1.500–2.500 moderada, > 2.500 alta |
-| I07 | Adiciones en valor | % de contratos con adición; Σ adiciones ÷ Σ valor inicial | entidad × año | El valor inicial es una estimación y falta en el 13% de los contratos (§7): decir siempre sobre cuántos se calcula |
+| I04 | Competencia | Promedio de oferentes y % de procesos con un solo oferente | entidad × año | Solo procesos competitivos que terminaron en contrato. Por modalidad se calcula desde `ind_proceso`: partido, apenas 84 de 904 casillas llegan a 30 procesos |
+| I05 | Concentración top-k | Participación del mayor proveedor y de los 5 mayores en el valor | entidad × año | Con pocos contratos la concentración es alta por construcción: exigir un mínimo de contratos. Un consorcio cuenta como otro proveedor |
+| I06 | HHI | Σ (participación de cada proveedor, en %)², de 0 a 10.000 | entidad × año | Calcular con y sin prestación de servicios. No hay una norma para las compras de una entidad: se compara con la mediana del Atlántico o con ella misma en otros años |
+| I07 | Adiciones en valor | % de contratos con adición; Σ lo que subió ÷ Σ valor inicial y, aparte, Σ lo que bajó ÷ Σ valor inicial | entidad × año | El valor inicial es una estimación y falta en el 13% de los contratos (§7): decir siempre sobre cuántos se calcula |
 | I08 | Extensiones de plazo | % de contratos con días adicionados; días adicionados ÷ plazo inicial | entidad × año | Usar los días de `fct_contratos`, no los de la fuente (§7): el plazo creció en 34.485 contratos (18%), y la fuente solo lo dice en 24.381 de ellos |
-| I09 | Ventana de ofertas | Días entre publicación y cierre de recepción de ofertas | proceso | Comparar solo dentro de la misma modalidad |
-| I10 | Estacionalidad | % del valor firmado en diciembre y en el mes previo a la Ley de Garantías | entidad × año | Contratar al cierre de la vigencia es frecuente por ejecución presupuestal |
-| I11 | Ejecución financiera | Valor pagado ÷ valor facturado | entidad × año | Medir primero qué tan completos están los campos de pago |
-| I12 | Exposición a alertas | % de contratos y de valor con prioridad alta | entidad × año | Es un indicador para priorizar revisión, no de desempeño |
+| I09 | Ventana de ofertas | Días de calendario entre la publicación y el cierre de ofertas | proceso | Comparar solo dentro de la misma modalidad |
+| I10 | Estacionalidad | % de los contratos y del valor firmados en diciembre, y en los 30 días antes de que se restrinja la contratación directa | entidad × año | Contratar al cierre de la vigencia es frecuente por ejecución presupuestal |
+| I11 | Ejecución financiera | Valor pagado ÷ valor facturado | No se publica | El 23,4 % de los contratos no tiene nada facturado: por entidad diría quién registra sus pagos, no quién paga |
+| I12 (F8) | Exposición a alertas | % de contratos y de valor con prioridad alta | entidad × año | Es un indicador para priorizar revisión, no de desempeño |
+
+**Cómo quedaron en la F7:**
+
+- **Una tabla larga.** Cada medida ocupa una fila de `ind_entidad_anual`, con su numerador, su denominador, sobre cuántos contratos se calculó y una nota. En una tabla ancha, un vacío no dice si faltan contratos, si el año no ha terminado o si no hubo restricción. A cambio, la columna `valor` mezcla pesos y porcentajes, y nunca se suma. I12 entrará como filas nuevas.
+- **Cuatro ámbitos con la misma fórmula:** todos los contratos, sin prestación de servicios, sin extremos y sin los dos. I04 cuenta procesos y solo usa el primero.
+- **Mínimo 30** contratos, o procesos, en la base de cada medida. Con menos, la fila sigue y la nota dice por qué no muestra el valor. En «Todos» quedan 303 de 562 casillas, con el 99 % de los contratos.
+- **Cero oferentes es un dato que falta:** si hubo contrato, alguien se presentó. Lo cuenta la regla N19.
 
 ---
 
@@ -504,11 +543,16 @@ Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Gar
 | Estrella | Cada contrato y cada modificación dicen lo mismo que el staging, sin que falte ni sobre ninguno | Detiene | pruebas singulares `fct_*_vuelve_a_la_fuente` |
 | Estrella | El mart mensual sale igual desde el staging y desde la estrella | Detiene | pruebas singulares `mart_contratos_mensual_*` |
 | Estrella | Ninguna entidad cambia de NIT, nombre, departamento, ciudad, orden, sector ni rama | Avisa | prueba singular `entidades_sin_cambios` |
+| Indicadores | Hay una fila por entidad, año, ámbito y medida, y suma lo mismo que la estrella | Detiene | pruebas singulares `ind_entidad_anual_grano_unico` y `_cuadra` |
+| Indicadores | Un valor se muestra con 30 contratos o más y sale de su numerador y su denominador; uno vacío trae su nota | Detiene | prueba singular `ind_entidad_anual_se_explica` |
+| Indicadores | Las participaciones van de 0 a 1 y las de los proveedores suman 1; el HHI va de 0 a 10.000 | Detiene | prueba genérica `entre` y singular `participaciones_suman_uno` |
+| Indicadores | Los procesos competitivos con contrato están todos, una vez cada uno | Detiene | prueba singular `ind_proceso_esta_completo` y dbt `unique` |
+| Indicadores | El seed `ipc` trae cada mes que el DANE ya debió publicar | Avisa | prueba singular `ipc_al_dia` |
 | Exportación | Cada Parquet trae solo sus columnas, con su tipo, y es idéntico a su tabla | Detiene: no se publica ninguno | Python (`make export`) |
 | Exportación | Ninguna celda de texto es el nombre o el documento de una persona protegida | Detiene: no se publica ninguno | Python (`make export`) |
 | Publicación | Los contratos que ya estaban conservan la clave de su proveedor, salvo un 1 % | Detiene: es otra sal | Python (`make novedades`) |
 | Publicación | No desaparece más del 1 % de los contratos ni de las modificaciones | Detiene: la fuente respondió a medias | Python (`make novedades`) |
-| Publicación | Los ocho archivos son de la misma foto, más nueva que la publicada, y llegan iguales a GitHub (SHA-256) | Detiene: no se publica ninguno | Python (`radar.publicacion`) |
+| Publicación | Todos los archivos son de la misma foto, más nueva que la publicada, y llegan iguales a GitHub (SHA-256) | Detiene: no se publica ninguno | Python (`radar.publicacion`) |
 | Documentación | La página no trae la sal ni rutas del equipo | Detiene | Python (`make docs`) |
 | Alertas | El número de alertas Altas no varía más de 30% semana a semana | Avisa | prueba singular |
 | Frescura | La fecha más reciente de cada tabla tiene menos de 10 días | Avisa | dbt `source freshness` (`make frescura`) |
@@ -553,7 +597,7 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 
 Por qué así: [ADR-006](decisiones/ADR-006-publicacion-semanal.md). Qué mirar cada lunes y qué hacer si falla: [guía de operación](operacion.md).
 
-- **Todo o nada.** Los ocho Parquet se suben a un borrador, se comprueba que llegaron iguales y un solo cambio lo hace visible.
+- **Todo o nada.** Todos los Parquet se suben a un borrador, se comprueba que llegaron iguales y un solo cambio lo hace visible.
 - **Dos clases de etiqueta:** `datos-AAAA-MM-DD` para los datos, siempre *latest*, y `vX.Y.Z` para el código.
 - **Permisos:** cada job tiene los suyos, y solo el que publica puede escribir. Las acciones van fijadas por su SHA.
 - ***Secrets:*** `SOCRATA_APP_TOKEN` y `SAL_SEUDONIMOS`, solo en los pasos que los usan. La sal es la misma del `.env`: con otra cambiarían todas las claves de los proveedores, y la comparación lo detendría.
@@ -620,11 +664,13 @@ Ranking proveedor =
 RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contratos] )
 ```
 
+`HHI entidad` sirve para cualquier filtro, pero no exige un mínimo de contratos. Para una entidad y un año, el que se muestra es el de `ind_entidad_anual`. Cómo se lee esa tabla: [`powerbi/README.md`](../powerbi/README.md), §6.
+
 ### Buenas prácticas del modelo semántico
 
 - Relaciones uno a muchos con filtro en una sola dirección. `dim_fecha` marcada como tabla de fechas, sin las dos filas que no son un día. La lista de relaciones está en [`powerbi/README.md`](../powerbi/README.md), §5.
 - Claves ocultas, medidas en una tabla de medidas con carpetas y descripciones.
-- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`. Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Desde GitHub hay que cargar antes el archivo en memoria con `Binary.Buffer`; sin eso aparece el error «Parquet.Document cannot be used with streamed binary values». La F2 lo probó con `mart_contratos_mensual.parquet` ([`powerbi/README.md`](../powerbi/README.md)). Este ejemplo lee `fct_contratos.parquet`; la guía trae una función que sirve para las ocho tablas:
+- Origen parametrizado: la misma consulta lee el Parquet local o el del release. Para que el refresco en la nube funcione, la URL se arma con `RelativePath`. Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Desde GitHub hay que cargar antes el archivo en memoria con `Binary.Buffer`; sin eso aparece el error «Parquet.Document cannot be used with streamed binary values». La F2 lo probó con `mart_contratos_mensual.parquet` ([`powerbi/README.md`](../powerbi/README.md)). Este ejemplo lee `fct_contratos.parquet`; la guía trae una función que sirve para todas las tablas:
 
 ```m
 let

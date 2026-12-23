@@ -6,7 +6,7 @@ Cada lunes, GitHub corre el flujo [Actualización semanal](https://github.com/fr
 
 1. **¿Hace falta?** Mira si esta semana ya tiene datos. Si los tiene, termina ahí.
 2. **Bajar, construir y comparar.** Corre los mismos pasos de `make pipeline` y compara el resultado con los datos publicados.
-3. **Publicar el release.** Compara otra vez, sube los ocho Parquet a un borrador, comprueba que llegaron iguales y lo hace visible. Desde ese momento, `latest` lleva a ellos.
+3. **Publicar el release.** Compara otra vez, sube todos los Parquet a un borrador, comprueba que llegaron iguales y lo hace visible. Desde ese momento, `latest` lleva a ellos.
 
 Tarda entre 20 y 35 minutos, casi todo en bajar la foto.
 
@@ -110,12 +110,13 @@ Lo que alguien ya descargó no se puede recuperar.
 - El correo le llega a la cuenta que cambió por última vez el horario. Se activa en GitHub, en *Settings → Notifications → Actions*.
 - Los secretos están en *Settings → Secrets and variables → Actions* del repositorio. `gh secret set SAL_SEUDONIMOS` pide el valor y no lo muestra.
 - Si la página de una corrida avisa «Sin SOCRATA_APP_TOKEN», ese secreto quedó vacío. La corrida funciona igual, con menos cuota.
-- Los registros, los resúmenes y los artefactos los ve cualquiera con cuenta de GitHub. Por eso solo llevan conteos y los ocho Parquet que se publican.
+- Los registros, los resúmenes y los artefactos los ve cualquiera con cuenta de GitHub. Por eso solo llevan conteos y los Parquet que se publican.
 
 ## Qué viene
 
 | Cuándo | Qué hacer | Por qué |
 |---|---|---|
+| Cada mes, después del boletín del IPC | Agregar una línea a [`ipc.csv`](../transform/seeds/ipc.csv), en un PR: el primer día del mes y su índice. Está en [dane.gov.co](https://www.dane.gov.co), en «Índices, serie de empalme». Lo haces tú: nada lo trae solo. El de diciembre sale hacia el 8 de enero | Los pesos constantes lo necesitan. Si se olvida, nada se detiene: ese mes usa el último índice, las filas dicen «IPC provisional» y la página de la corrida lo recuerda (`ipc_al_dia`) |
 | Antes de octubre de 2027 | Agregar los festivos de 2028 a [`festivos.csv`](../transform/seeds/festivos.csv) y mover `calendario_hasta` en [`dbt_project.yml`](../transform/dbt_project.yml) | Cuando más del 1 % de los contratos termina después del calendario, el build se detiene. En 2025, eso habría pasado en octubre |
 | Al cumplir 60 días sin commits | Comprobar que el flujo siga activo | GitHub apaga los horarios de un repositorio sin actividad. Publicar un release parece contar, pero no está escrito |
 | Cada mes | Fusionar el PR de Dependabot, si el CI pasa | Mantiene al día las acciones que usan los flujos |

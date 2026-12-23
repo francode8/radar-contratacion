@@ -1,6 +1,6 @@
 # Calidad de los datos
 
-> **Estado:** F5 · 22-dic-2026.
+> **Estado:** F7 · 23-dic-2026.
 > **Cifras:** la foto del 22-dic-2026, con los contratos del Atlántico de todos los años (193.681). Se vuelven a calcular con `make build` y `make calidad`.
 
 SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico), y trae errores. El radar no borra ningún registro en silencio: lo marca, lo cuenta y lo explica aquí. Una regla de calidad dice que un **dato** se debe revisar antes de usarlo. No dice nada malo del contrato, de la entidad ni del proveedor.
@@ -152,7 +152,7 @@ Un *seed* es un CSV pequeño que se versiona con el código (`transform/seeds/`)
 | Seed | Qué trae | Fuente | Cuándo se actualiza |
 |---|---|---|---|
 | `smmlv` | Salario mínimo por año, 2015–2026 | El decreto de cada año, con su enlace | Al salir el decreto del año siguiente |
-| `ipc` | Índice de precios por mes, desde enero de 2015 | DANE, serie de empalme (base diciembre de 2018 = 100) | Con cada boletín mensual |
+| `ipc` | Índice de precios por mes, desde enero de 2015 | DANE, serie de empalme (base diciembre de 2018 = 100) | Con cada boletín mensual ([cómo](operacion.md#qué-viene)) |
 | `festivos` | Festivos de 2015 a 2027 | Ley 51 de 1983 y Ley 2578 de 2026 | Si cambia la ley o hacen falta más años |
 | `ley_garantias` | Periodos en que se restringe la contratación por elecciones | Ley 996 de 2005 y las fechas de cada elección | Al fijarse una elección |
 | `mapa_modalidades` | El grupo de cada modalidad | Propia | Si `make build` avisa de una modalidad nueva |
@@ -169,7 +169,7 @@ Los enlaces a cada norma están en los propios CSV y en [`_seeds.yml`](../transf
 
 - **Solo se detecta lo que tiene una regla.** Un valor equivocado pero posible, como un contrato de $50 millones escrito por $5 millones, pasa sin aviso.
 - **No se compara con los documentos.** El radar lee los datos abiertos, no el expediente. Para sacar una conclusión sobre un contrato hay que abrirlo en SECOP II.
-- **El mart mensual suma todo**, también los valores extremos y los ceros. Qué contratos entran en cada indicador se decide en la F7.
+- **El mart mensual suma todo**, también los valores extremos y los ceros. Los [indicadores](indicadores.md) dicen qué contratos usa cada uno.
 - **Los montos se guardan con centavos.** En 29 contratos el pago adelantado trae más de dos decimales, y se redondea.
 - **Dos fechas no tienen zona horaria verificada:** `fecha_de_carga` en modificaciones y `fecha_creacion` en proveedores. Pueden correrse unas horas.
 - **Once documentos de once dígitos quedan como vienen** (17 contratos). Una cédula tiene máximo diez, así que sobra uno, pero no se sabe cuál. En otros 8 sí se supo: el último era su dígito de verificación, y se quitó. También quedan como vienen los 6 que empiezan por cero (12 contratos).

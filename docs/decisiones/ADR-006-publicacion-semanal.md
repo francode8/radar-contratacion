@@ -53,21 +53,21 @@ Los hechos que condicionan la decisión:
 | `construir` | Baja la foto, corre dbt, exporta y compara | Leer | El token y la sal, solo en los pasos que los usan |
 | `publicar` | Compara otra vez y publica | Escribir | Ninguno |
 
-**Todo o nada.** Los ocho Parquet se suben a un borrador, se compara el SHA-256 de cada uno y un solo cambio lo hace visible. Si algo falla antes, `latest` no cambia, y la corrida siguiente borra el borrador.
+**Todo o nada.** Todos los Parquet se suben a un borrador, se compara el SHA-256 de cada uno y un solo cambio lo hace visible. Si algo falla antes, `latest` no cambia, y la corrida siguiente borra el borrador.
 
 **No se publica nada si:**
 
 - falla una prueba de dbt que detiene, o la guarda de datos personales de `make export`;
 - más del 1 % de los contratos que ya estaban cambió de clave de proveedor;
 - más del 1 % de los contratos, o de las modificaciones, desapareció;
-- la foto no es más nueva que la publicada, o falta uno de los ocho archivos;
+- la foto no es más nueva que la publicada, o falta alguno de los archivos;
 - ya existe la etiqueta de ese día, de un release borrado o sin terminar.
 
 **Avisa, y no lo corrige.** Si los datos de la semana ya salieron, pero `latest` lleva a otro release, la corrida falla y dice con qué comando se arregla. No lo cambia sola: alguien pudo hacerlo a propósito, para devolver esa publicación.
 
 **Dos clases de etiqueta.** `datos-AAAA-MM-DD` para los datos, siempre *latest*, que es lo que lee el tablero. `vX.Y.Z` para el código, desde la v0.4.0 sin archivos y nunca *latest*.
 
-**Los registros llevan solo conteos.** dbt corre con `DBT_LOG_LEVEL=none`, y qué falló lo dice `make resumen`. De un error de DuckDB solo sale su clase. Entre jobs solo pasan los ocho Parquet que se van a publicar.
+**Los registros llevan solo conteos.** dbt corre con `DBT_LOG_LEVEL=none`, y qué falló lo dice `make resumen`. De un error de DuckDB solo sale su clase. Entre jobs solo pasan los Parquet que se van a publicar.
 
 **Cada paso tiene su límite de tiempo,** menor que el de su job. Si se le acaba a un job, GitHub da la corrida por cancelada y no hay resumen. Si se le acaba a un paso, la corrida falla y avisa. Lo medí con dos corridas de prueba.
 
@@ -81,7 +81,7 @@ La lógica está en Python, con pruebas ([`radar.publicacion`](../../src/radar/p
 - **Una corrida que nunca empieza no avisa.** Por eso la fecha de los datos está a la vista en el README, y la guía dice qué mirar el lunes por la tarde.
 - **La sal vive en un tercer lugar,** los secretos de GitHub ([ADR-005](ADR-005-seudonimos-para-las-personas.md)). El flujo que la usa no corre en los PR.
 - **`publicar` puede más de lo que necesita.** GitHub no tiene un permiso solo para releases: `contents: write` también deja crear ramas y etiquetas. `main` sigue protegida.
-- **Los ocho Parquet quedan un día como artefacto,** y se pueden bajar aunque después no se publiquen. Ya pasaron la guarda de datos personales.
+- **Los Parquet quedan un día como artefacto,** y se pueden bajar aunque después no se publiquen. Ya pasaron la guarda de datos personales.
 - **Lo que alguien ya descargó no se puede recuperar.** Devolver una publicación quita el release, no las copias.
 - **Cada semana suma unos 19 MB.** GitHub no limita el total de los releases.
 - **Riesgo que queda:** que un release cuente como actividad es una observación, no una regla escrita. Hay que comprobarlo cuando el repositorio lleve 60 días sin commits.
