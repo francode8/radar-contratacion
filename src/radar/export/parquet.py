@@ -14,9 +14,9 @@ mira cada celda de texto, según su columna:
 - Las claves, los identificadores, los enlaces y las listas cerradas solo admiten su forma exacta
   (``FORMAS``).
 - En las demás no puede haber un correo, un número de seis dígitos o más, ni el nombre completo o el
-  documento de un proveedor protegido, tampoco dentro de un texto más largo y aunque cambien los
-  signos, los espacios o las tildes. Un texto que sale de un seed es público (``PUBLICOS``).
-- Lo que identifica a una entidad es público (``DE_LA_ENTIDAD``).
+  documento de un proveedor protegido, tampoco dentro de un texto más largo, pegado a otra palabra o
+  con otros signos, espacios o tildes. Un texto que sale de un seed es público (``PUBLICOS``).
+- El nombre y el lugar de una entidad son públicos (``DE_LA_ENTIDAD``): ahí solo se busca un correo.
 
 Las tablas se cruzan por sus claves, así que salen todas o ninguna. Cada una se escribe a un
 ``.parcial`` y se relee para comprobar que es idéntica a la tabla; cuando todas están bien, se
@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import combinations
@@ -38,6 +37,7 @@ from typing import NamedTuple
 import duckdb
 
 from radar import __version__, rutas
+from radar.avisos import mostrar_error
 
 _RAIZ = Path(__file__).resolve().parents[3]
 RUTA_WAREHOUSE = _RAIZ / "data" / "warehouse" / "radar.duckdb"
@@ -245,7 +245,14 @@ FORMAS: dict[str, str] = {
     ),
     "clase": "[0-9]{6}",
     "familia": "[0-9]{4}",
+    "nit_entidad": "[0-9]{1,15}",
+    "codigo_entidad": "[0-9]+",
     "tipo_proveedor": TIPOS_DE_PROVEEDOR,
+    # Los que hay en todo el país (22-dic-2026). Las novedades de la semana los escriben tal cual.
+    "estado_contrato": (
+        "En ejecución|Cerrado|Modificado|Terminado|Aprobado|Enviado Proveedor|Cedido|En aprobación"
+        "|Suspendido|Prorrogado|Cancelado|Borrador"
+    ),
     "metodo_valor_inicial": _ESTIMACION,
     "metodo_plazo_inicial": _ESTIMACION,
 }
@@ -265,9 +272,7 @@ PUBLICOS: dict[str, tuple[str, str]] = {
 
 # Lo que identifica a una entidad es público, y hay entidades que también son proveedoras. Que salga
 # de la entidad, y no de un proveedor, lo comprueba dbt (dim_entidad_vuelve_a_la_fuente).
-DE_LA_ENTIDAD = frozenset(
-    {"nit_entidad", "codigo_entidad", "nombre_entidad", "departamento", "ciudad"}
-)
+DE_LA_ENTIDAD = frozenset({"nombre_entidad", "departamento", "ciudad"})
 
 
 @dataclass(frozen=True)
@@ -327,7 +332,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         resumen = exportar(args.base, args.salida)
     except ErrorDeExportacion as error:
-        print(f"Error: {error}", file=sys.stderr)
+        mostrar_error(str(error))
+        return 1
+    except duckdb.Error as error:
+        # El texto de DuckDB puede traer el valor que no pudo leer, y el registro es público.
+        mostrar_error(f"no se pudo exportar ({type(error).__name__})")
         return 1
     for tabla in resumen:
         filas = f"{tabla.filas:,}".replace(",", ".")
@@ -415,13 +424,18 @@ def _cargar_protegidos(con: duckdb.DuckDBPyConnection) -> Protegidos:
     return Protegidos(frozenset(map(_junto, nombres)), frozenset(documentos | completos))
 
 
-def _es_personal(texto: str, simple: str, protegidos: Protegidos) -> bool:
+def _es_personal(columna: str, texto: str, simple: str, protegidos: Protegidos) -> bool:
     """Si el texto trae un correo, un número largo o el dato de un proveedor protegido."""
-    if "@" in texto or re.search("([0-9] ?){6}", simple) or _junto(simple) in protegidos.nombres:
+    if "@" in texto:
         return True
-    palabras = simple.split()
-    tramos = combinations(range(len(palabras) + 1), 2)
-    return any("".join(palabras[desde:hasta]) in protegidos.completos for desde, hasta in tramos)
+    if columna in DE_LA_ENTIDAD:
+        return False
+    junto = _junto(simple)
+    if re.search("([0-9] ?){6}", simple) or junto in protegidos.nombres:
+        return True
+    # Letra por letra y no por palabras: a veces falta el espacio, como en «Ana PérezSAS».
+    tramos = combinations(range(len(junto) + 1), 2)
+    return any(junto[desde:hasta] in protegidos.completos for desde, hasta in tramos)
 
 
 def _buscar_protegidos(
@@ -432,7 +446,7 @@ def _buscar_protegidos(
     El mensaje dice dónde está, nunca qué dice: puede quedar en un registro público.
     """
     for columna, tipo in exportable.columnas:
-        if tipo != "VARCHAR" or columna in DE_LA_ENTIDAD:
+        if tipo != "VARCHAR":
             continue
         # La etiqueta de un protegido trae parte de su clave, que puede tener seis dígitos seguidos.
         filtros = [
@@ -452,18 +466,24 @@ def _buscar_protegidos(
         celdas = sum(
             cuantas
             for texto, simple, cuantas in textos
-            if columna in FORMAS or _es_personal(texto, simple, protegidos)
+            if columna in FORMAS or _es_personal(columna, texto, simple, protegidos)
         )
         if celdas:
-            problema = (
-                "no tiene la forma que debe tener"
-                if columna in FORMAS
-                else "trae un correo, un número largo, o el nombre o el documento de un proveedor "
-                "protegido"
-            )
+            if columna in FORMAS:
+                problema = "no tiene la forma que debe tener"
+                que_hacer = (
+                    "si la fuente cambió cómo lo escribe (míralo en SECOP II), ajusta FORMAS en "
+                    "src/radar/export/parquet.py; si no, revisa el modelo (ADR-005)"
+                )
+            else:
+                problema = (
+                    "trae un correo, un número largo, o el nombre o el documento de un proveedor "
+                    "protegido"
+                )
+                que_hacer = "revisa el modelo (ADR-005)"
             raise ErrorDeExportacion(
                 f"{exportable.tabla}.{columna} {problema} (celdas: {celdas}). No se exporta nada; "
-                "revisa el modelo (ADR-005)."
+                f"{que_hacer}."
             )
 
 

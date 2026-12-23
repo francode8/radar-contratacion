@@ -8,6 +8,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from radar.extract import foto, manifiesto
@@ -65,18 +66,30 @@ def test_un_lote_sin_ids_sale_con_2(tmp_path, capsys, tam_lote):
     assert "--tam-lote" in capsys.readouterr().err
 
 
-def test_sin_token_avisa_y_sigue(usar_api, tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("en_github", "comienzo"), [("true", "::warning::"), ("false", "Aviso: "), (None, "Aviso: ")]
+)
+def test_en_github_el_aviso_sale_en_la_pagina_de_la_corrida(
+    usar_api, monkeypatch, tmp_path, capsys, en_github, comienzo
+):
+    """Un secret vacío no detiene nada, y nadie abre el registro de una corrida que salió bien."""
+    if en_github is not None:
+        monkeypatch.setenv("GITHUB_ACTIONS", en_github)
     usar_api()
     assert foto.main(["--raw", str(tmp_path / "raw")]) == 0
-    assert "sin SOCRATA_APP_TOKEN" in capsys.readouterr().err
+    assert f"{comienzo}Sin SOCRATA_APP_TOKEN" in capsys.readouterr().err.splitlines()[0]
 
 
-def test_un_error_de_la_api_sale_con_1_y_sin_traza(alcance, usar_api, tmp_path, capsys):
+@pytest.mark.parametrize(("en_github", "comienzo"), [("true", "::error::"), ("false", "Error: ")])
+def test_un_error_de_la_api_sale_con_1_y_sin_traza(
+    alcance, usar_api, monkeypatch, tmp_path, capsys, en_github, comienzo
+):
+    monkeypatch.setenv("GITHUB_ACTIONS", en_github)
     contratos = alcance.datasets["contratos"].id
     usar_api(fallar_en=contratos)
     assert foto.main(["--raw", str(tmp_path / "raw")]) == 1
     error = capsys.readouterr().err
-    assert f"Error: No se pudo consultar {contratos} en datos.gov.co tras 7 intentos" in error
+    assert f"\n{comienzo}No se pudo consultar {contratos} en datos.gov.co tras 7 intentos" in error
     assert "Traceback" not in error
 
 
@@ -100,6 +113,23 @@ def test_un_disco_lleno_sale_con_1_y_sin_traza(usar_api, monkeypatch, tmp_path, 
     assert f"Error: no se pudo escribir en {raw}: [Errno 28] No space left on device" in error
     assert "Traceback" not in error
     assert list(raw.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "clase", [duckdb.IOException, duckdb.ConversionException, duckdb.InternalException]
+)
+def test_un_error_de_duckdb_solo_muestra_su_clase(clase, usar_api, monkeypatch, tmp_path, capsys):
+    """Su texto puede traer el valor que no pudo leer, y en GitHub el registro es público."""
+
+    def _fallar(*_):
+        raise clase("Could not convert string 'Persona Ficticia Uno' to INT32")
+
+    usar_api()
+    monkeypatch.setattr(foto, "_escribir_parquet", _fallar)
+    assert foto.main(["--raw", str(tmp_path / "raw")]) == 1
+    error = capsys.readouterr().err
+    assert f"({clase.__name__})" in error
+    assert "Persona" not in error and "Traceback" not in error
 
 
 def test_radar_raw_decide_la_carpeta_y_raw_manda_sobre_ella(
@@ -206,7 +236,7 @@ def test_el_token_no_aparece_en_ninguna_parte(usar_api, tmp_path, capsys, caplog
     assert foto.main(["--raw", str(tmp_path / "raw")]) == 0
     assert all(peticion.headers["X-App-Token"] == TOKEN for peticion in api.peticiones)
     salida = capsys.readouterr()
-    assert "sin SOCRATA_APP_TOKEN" not in salida.err
+    assert "Sin SOCRATA_APP_TOKEN" not in salida.err
     assert TOKEN not in salida.out + salida.err + caplog.text
     archivos = [ruta for ruta in (tmp_path / "raw").rglob("*") if ruta.is_file()]
     assert len(archivos) == 10

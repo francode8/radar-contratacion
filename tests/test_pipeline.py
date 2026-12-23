@@ -2,6 +2,7 @@
 
 import itertools
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ import pytest
 import yaml
 
 from muestra_sintetica import (
+    MUESTRA,
     SAL_INVENTADA,
     adicion,
     contrato,
@@ -74,6 +76,34 @@ def test_corte_vertical_sin_internet(alcance, crear_api, correr_dbt, tmp_path):
     ]
     assert metadatos["licencia"] == "CC BY-SA 4.0"
     assert metadatos["fecha_extraccion"] == "2026-12-21"
+
+
+@pytest.mark.parametrize("firmados", [0, 1], ids=["sin contratos", "con uno"])
+def test_la_foto_de_la_primera_semana_de_enero(
+    firmados, alcance, crear_api, filas_sinteticas, correr_dbt, tmp_path
+):
+    """El 4 de enero la foto ya pide el año nuevo, que puede no tener contratos todavía."""
+    nuevo = filas_sinteticas["contratos"][0] | {
+        "id_contrato": "CO1.PCCNTR.1000009",
+        "fecha_de_firma": "2027-01-02T10:15:00.000",
+        "fecha_de_inicio_del_contrato": "2027-01-04T00:00:00.000",
+        "fecha_de_fin_del_contrato": "2027-06-30T00:00:00.000",
+        "ultima_actualizacion": "2027-01-03T08:00:00.000",
+    }
+    contratos = [*filas_sinteticas["contratos"], *[nuevo] * firmados]
+    raw, warehouse, dia = tmp_path / "raw", tmp_path / "radar.duckdb", date(2027, 1, 4)
+    cliente, _ = crear_api(filas={"contratos": contratos})
+    extraer_foto(cliente, alcance, raw, fecha_extraccion=dia)
+    por_anio = manifiesto.leer(foto.particion(raw, "contratos", dia))["resultado"]["unidades"]
+    assert por_anio["Atlántico 2027"] == firmados
+    assert correr_dbt(raw, warehouse).success
+    mensual, *_ = exportar(warehouse, tmp_path / "export")
+    with duckdb.connect() as con:
+        enero = con.execute(
+            "SELECT contratos, fecha_extraccion FROM read_parquet(?) WHERE mes = '2027-01-01'",
+            [str(mensual.archivo)],
+        ).fetchall()
+    assert enero == [(1, dia)] * firmados
 
 
 def _plan_de_make(objetivo: str, *argumentos: str, carpeta: Path = RAIZ) -> list[str]:
@@ -224,6 +254,21 @@ def con_uv_de_mentira(tmp_path) -> tuple[Callable, Path]:
         )
 
     return correr, llamadas
+
+
+@necesita_make
+@pytest.mark.parametrize(
+    ("objetivo", "modulo"),
+    [("novedades", "radar.publicacion revisar"), ("resumen", "radar.resumen")],
+)
+def test_lo_que_va_a_la_pagina_de_la_corrida_sale_solo(con_uv_de_mentira, objetivo, modulo):
+    """make no puede agregar el comando a lo que imprime, ni callar que falló."""
+    correr, llamadas = con_uv_de_mentira
+    resultado = correr(objetivo)
+    assert (resultado.returncode, resultado.stdout) == (0, "")
+    (llamada,) = llamadas.read_text(encoding="utf-8").splitlines()
+    assert llamada == f"{'|'.join(_carpetas('data').values())}|run --locked python -m {modulo}"
+    assert correr(objetivo, codigo=1).returncode != 0
 
 
 @necesita_make
@@ -404,18 +449,80 @@ def test_la_frescura_avisa_y_no_detiene(correr_dbt, tmp_path):
     }
 
 
+@necesita_make
+def test_la_pagina_publica_sale_de_la_misma_base_inventada():
+    """Primero el build: sin él, dbt armaría la página con una base vacía."""
+    *construir, armar, revisar = _plan_de_make("docs-sintetico")
+    assert construir == _plan_de_make("build-sintetico")
+    assert "dbt docs generate --static " in armar
+    assert revisar.endswith("python -m radar.documentacion --destino data/ci/docs/index.html")
+    for comando in (construir[-1], armar, revisar):
+        assert "--env-file" not in comando
+        assert _variables(comando) == {
+            "PYTHON_DOTENV_DISABLED": "1",
+            "RADAR_RAW": "data/ci/raw",
+            "RADAR_WAREHOUSE": "data/ci/warehouse/radar.duckdb",
+            "SAL_SEUDONIMOS": SAL_INVENTADA,
+        }
+
+
+def _trabajo(flujo: str, job: str) -> dict:
+    ruta = RAIZ / ".github" / "workflows" / flujo
+    return yaml.safe_load(ruta.read_text(encoding="utf-8"))["jobs"][job]
+
+
 def _trabajo_del_ci() -> dict:
-    flujo = yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
-    return flujo["jobs"]["calidad"]
+    return _trabajo("ci.yml", "calidad")
+
+
+def _objetivos_de_make(trabajo: dict) -> list[str]:
+    pasos = [paso.get("run", "") for paso in trabajo["steps"]]
+    return [paso.split()[1] for paso in pasos if paso.startswith("make ")]
 
 
 @necesita_make
 def test_make_check_corre_lo_mismo_que_el_ci():
-    pasos = [paso.get("run", "") for paso in _trabajo_del_ci()["steps"]]
-    objetivos = [paso.removeprefix("make ") for paso in pasos if paso.startswith("make ")]
     assert _plan_de_make("check") == [
-        linea for objetivo in objetivos for linea in _plan_de_make(objetivo)
+        linea
+        for objetivo in _objetivos_de_make(_trabajo_del_ci())
+        for linea in _plan_de_make(objetivo)
     ]
+
+
+@necesita_make
+def test_la_actualizacion_semanal_corre_los_pasos_de_make_pipeline():
+    """Van sueltos para que cada secreto llegue solo al que lo usa. El orden es el mismo."""
+    objetivos = _objetivos_de_make(_trabajo("actualizacion_semanal.yml", "construir"))
+    assert objetivos[-2:] == ["novedades", "resumen"]
+    # make pipeline llama a make por cada paso, y esas llamadas también salen en el plan.
+    llamada = re.compile(r"\S*make( \w+|\[\d+\]: .*)")
+    todo = [linea for linea in _plan_de_make("pipeline") if not llamada.fullmatch(linea)]
+    assert todo == [linea for objetivo in objetivos[:-2] for linea in _plan_de_make(objetivo)]
+
+
+@necesita_make
+def test_un_build_que_falla_no_escribe_nada_en_el_registro(tmp_path):
+    """El registro es público, y un error de dbt puede traer el valor que no pudo convertir. Corre
+    la línea de ``make build``: una opción suya le gana a la variable que pone el flujo."""
+    raw = tmp_path / "raw"
+    escribir_raw(raw, {tabla: filas for tabla, filas in MUESTRA.items() if tabla != "proveedores"})
+    carpetas = f"RADAR_RAW={raw}", f"RADAR_WAREHOUSE={tmp_path / 'radar.duckdb'}"
+    (construir,) = _comandos(_plan_de_make("build", "ENV_FILE=", *carpetas))
+    aparte = f"--target-path {tmp_path / 'target'} --log-path {tmp_path / 'logs'}"
+    variables = {
+        "SAL_SEUDONIMOS": SAL_INVENTADA,
+        "PYTHON_DOTENV_DISABLED": "1",
+        **_trabajo("actualizacion_semanal.yml", "construir")["env"],
+    }
+    resultado = subprocess.run(
+        f"{construir} --select stg_secop__proveedores {aparte}",
+        shell=True,
+        cwd=RAIZ,
+        env=os.environ | variables,
+        capture_output=True,
+        text=True,
+    )
+    assert (resultado.returncode, resultado.stdout + resultado.stderr) == (1, "")
 
 
 def test_ningun_paso_del_ci_se_salta_ni_falla_en_silencio():

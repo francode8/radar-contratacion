@@ -14,6 +14,96 @@ Formato fijo:
 
 ---
 
+## 2026-12-23 · F6 Actualización semanal
+
+**Qué hice:**
+- Cada lunes, GitHub corre la cadena completa en un servidor suyo y publica un release con los ocho Parquet y las novedades de la semana. Está programada para las 06:17 de Bogotá, con dos respaldos que solo trabajan si la semana todavía no tiene datos: el lunes a las 12:17 y el martes a las 06:17.
+- Sale todo o no sale nada. Los archivos se suben a un borrador que nadie más ve, se comprueba que llegaron iguales y un solo cambio los hace visibles.
+- Antes de publicar, compara cada contrato con el de la semana anterior. Se detiene si más del 1 % cambió de clave de proveedor, que quiere decir que la sal es otra, o si más del 1 % desapareció, que quiere decir que la fuente respondió a medias. Con eso queda cerrado el hallazgo que Codex dejó pendiente en la F5.
+- `make resumen` dice qué prueba detuvo la corrida, cuántas filas halló y qué hacer. Sale en la página de la corrida, y nunca trae el dato. Si lo que falla es otra cosa, el motivo también sale ahí.
+- La documentación de dbt quedó en línea, hecha con la muestra inventada: <https://francode8.github.io/radar-contratacion/>.
+- La [guía de operación](operacion.md) dice qué mirar cada lunes, qué hacer con cada fallo y cómo devolver una publicación.
+- Lo ensayé en GitHub antes de fusionar, hasta un borrador que nadie más ve. Bajar la foto completa tardó 32 minutos una vez y 20 la otra; todo lo demás, menos de dos. En los registros no aparece ninguno de los 50.434 nombres ni de los 51.338 documentos de la foto.
+- Mi computador bajó la misma foto a la misma hora. Los ocho archivos traen las mismas filas, en el mismo orden.
+- Quité a propósito una modalidad del catálogo. La corrida se detuvo en las pruebas, no publicó nada y el resumen dijo qué hacer.
+- Codex revisó toda la rama: 31 hallazgos, 7 críticos. Se corrigieron 26, y ninguno de los que tocaban datos personales se cumplía en la foto real. Los otros 5 están explicados en el PR.
+- Otra sesión de Claude la revisó después y dañó el código 105 veces, de a un daño. Las pruebas no notaron tres, y el peor habría borrado los releases ya publicados. Ya tienen prueba.
+
+**Qué aprendí:**
+- El horario de GitHub es una intención, no una promesa. Una corrida que falla manda un correo; una que nunca empieza, no. Por eso la fecha de los datos está en el README.
+- Lo medí con un archivo de prueba. El 23 de diciembre, la corrida de las 06:17 empezó a las 12:56, y la de las 12:17, a las 16:56. De otras 19, una por hora, solo salieron dos. Por eso, un lunes los datos pueden salir por la tarde.
+- En un repositorio público, los registros también se publican. Un error de dbt puede traer el valor que no pudo convertir, y en una prueba salió el nombre, inventado, de una persona. Ahora dbt corre allí sin escribir nada.
+- Que pasen todas las pruebas no quiere decir que los datos estén bien. Con otra sal, dbt termina en verde y ninguna clave cruza con las de la semana anterior. Solo se nota al comparar.
+- Un secreto vacío no falla. El token quedó vacío y la corrida siguió como si nada, con menos cuota. Ahora la página de la corrida lo avisa.
+- Quedarse sin tiempo no siempre cuenta como fallar. Lo medí: si se le acaba a un paso, la corrida falla y avisa. Si se le acaba al job entero, GitHub la da por cancelada y no hay ni resumen. Por eso cada paso tiene su límite.
+- Un tope en cero también es un error. Una cesión cambia el proveedor de un contrato, así que «ningún cambio» habría detenido semanas buenas.
+- Un secreto no llega a toda la corrida, sino al paso que lo pide. Y el permiso de escribir, solo al job que publica, que no ve ningún secreto.
+- «Ya está publicado» tampoco basta. Una etiqueta con la fecha de hoy puede ser de un release a medias, y `latest` puede llevar a otro. Hay que mirar lo que de verdad lee el tablero.
+
+**Qué decidí y por qué:** (el detalle está en el [ADR-006](decisiones/ADR-006-publicacion-semanal.md))
+- GitHub Actions y no mi computador: no depende de que esté encendido, y cualquiera puede ver qué corrió.
+- Un release nuevo cada semana, y no reemplazar los archivos del último: mientras se reemplazan, habría archivos de dos semanas distintas.
+- Dos clases de etiqueta. `datos-AAAA-MM-DD` es lo que lee el tablero; `vX.Y.Z` es el código.
+- Un estado de contrato que no conocemos detiene la semana. Es texto libre de la fuente, y no se publica nada que no se haya revisado.
+- Sin *keepalive*. Publicar cada semana ya es la actividad que GitHub pide para no apagar el horario.
+
+**Con mis palabras:**
+
+*¿Por qué el horario dice 11 y la corrida sale a las 6? ¿Por qué en el minuto 17 y no en la hora en punto?*
+
+Porque el horario está configurado en UTC y Colombia tiene una diferencia de cinco horas menos. Por eso las 11:17 UTC corresponden a las 6:17 a. m. en Colombia.
+
+Se eligió el minuto 17 para evitar la congestión que suele presentarse en GitHub Actions al inicio de cada hora, reduciendo la posibilidad de retrasos.
+
+Además, tenemos una ejecución de respaldo a las 12:17 p. m. que solo trabaja si la primera no consiguió publicar los datos de esa semana.
+
+*¿Qué es un secret, quién puede verlo y a qué pasos llega?*
+
+Un secret es una variable que permite almacenar información sensible de manera segura en GitHub, evitando exponerla en el código.
+
+Una vez guardado, su valor no se puede consultar directamente desde la configuración de GitHub. El flujo puede utilizarlo únicamente cuando se le proporciona explícitamente.
+
+En nuestro proyecto tenemos dos secretos principales:
+
+- SOCRATA_APP_TOKEN: permite autenticarnos ante la API de datos abiertos durante la extracción.
+- SAL_SEUDONIMOS: permite generar identificadores consistentes para proteger la identidad de las personas.
+
+Ambos se utilizan exclusivamente en los pasos que los necesitan dentro de la construcción de los datos, siguiendo el principio de mínimo privilegio.
+
+*¿Para qué sirve una puerta de calidad?*
+
+Es un mecanismo de control que impide que se publiquen datos que no cumplen con las condiciones de calidad establecidas.
+
+En nuestro radar, por ejemplo, se detiene la publicación si:
+
+- Desaparece más del 1 % de los contratos o modificaciones.
+- Cambia la clave del proveedor en más del 1 % de los contratos existentes.
+- Se detecta información personal que no debería publicarse.
+- Falta alguno de los ocho archivos esperados.
+- Fallan las pruebas obligatorias de dbt.
+
+Su finalidad es garantizar que una actualización defectuosa no termine afectando la información que consumen los usuarios.
+
+*¿Qué pasa si algo falla antes de publicar? ¿Y justo al publicar?*
+
+Si algo falla antes de publicar, se conserva la última versión válida de los datos. La nueva información se prepara en un borrador y únicamente se hace pública cuando todos los archivos han sido verificados.
+
+Si GitHub deja de responder justo en el momento de publicar, debemos comprobar manualmente cuál es la versión marcada como `Latest` antes de repetir la ejecución, porque existe la posibilidad de que la publicación sí se haya realizado.
+
+Esto se conoce como publicación atómica, porque se publican los ocho archivos juntos o se mantiene la versión anterior, evitando mezclar información de diferentes semanas.
+
+*De entrevista: ¿cómo monitoreas un pipeline en producción?*
+
+Monitoreo un pipeline en producción mediante controles de ejecución, calidad y actualización de los datos. Reviso que las ejecuciones programadas se hayan realizado, sus tiempos de procesamiento, los registros de errores y las variaciones en el volumen de información.
+
+También implemento pruebas automatizadas y alertas que permiten identificar inconsistencias antes de publicar los resultados.
+
+En el caso del Radar de Contratación Pública, utilizo GitHub Actions para supervisar las ejecuciones, dbt para validar la calidad de los datos y mecanismos de comparación con la última versión publicada. Adicionalmente, cuento con una ejecución de respaldo y con la posibilidad de recuperar versiones anteriores.
+
+Finalmente, verifico que los datos publicados estén actualizados, porque la ausencia de errores no garantiza que el proceso se haya ejecutado.
+
+---
+
 ## 2026-12-22 · F5 Modelo en estrella
 
 **Qué hice:**

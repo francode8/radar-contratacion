@@ -24,7 +24,6 @@ import fcntl
 import logging
 import os
 import shutil
-import sys
 import tempfile
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
@@ -35,6 +34,7 @@ import duckdb
 
 from radar import rutas
 from radar.alcance import Alcance, cargar_alcance
+from radar.avisos import avisar, mostrar_error
 from radar.extract import manifiesto
 from radar.extract.carga import (
     TAM_LOTE,
@@ -182,17 +182,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     hoy = hoy_en_colombia()
     if args.anio is not None and not alcance.anio_desde <= args.anio <= hoy.year:
         rango = f"entre {alcance.anio_desde} y {hoy.year}"
-        print(f"Error: el año debe estar {rango}, y llegó {args.anio}.", file=sys.stderr)
+        mostrar_error(f"el año debe estar {rango}, y llegó {args.anio}.")
         return 2
     if args.tam_lote < 1:
-        print(f"Error: --tam-lote debe ser 1 o más, y llegó {args.tam_lote}.", file=sys.stderr)
+        mostrar_error(f"--tam-lote debe ser 1 o más, y llegó {args.tam_lote}.")
         return 2
     with ClienteSocrata.desde_entorno() as cliente:
         if not cliente.con_token:
-            print(
-                "Aviso: sin SOCRATA_APP_TOKEN la API aplica una cuota menor. "
-                "Si aparece un error 429, agrega el token a .env y vuelve a correr.",
-                file=sys.stderr,
+            avisar(
+                "Sin SOCRATA_APP_TOKEN la API aplica una cuota menor. Si aparece un error 429, "
+                "agrega el token a .env o a los secrets de GitHub y vuelve a correr."
             )
         try:
             manifiestos = extraer_foto(
@@ -205,11 +204,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         except (ErrorDeSocrata, ErrorDeCarga) as error:
             # Ninguno de los dos trae datos de las filas ni el token (ver radar.extract.carga).
-            print(f"Error: {error}", file=sys.stderr)
+            mostrar_error(str(error))
             return 1
-        except (OSError, duckdb.IOException) as error:
+        except OSError as error:
             # Disco lleno o carpeta sin permiso. Son del sistema de archivos: no traen datos.
-            print(f"Error: no se pudo escribir en {args.raw}: {error}", file=sys.stderr)
+            mostrar_error(f"no se pudo escribir en {args.raw}: {error}")
+            return 1
+        except duckdb.Error as error:
+            # El texto de DuckDB puede traer el valor que no pudo leer, y el registro es público.
+            mostrar_error(
+                f"DuckDB no pudo armar la foto en {args.raw} ({type(error).__name__}). "
+                "Revisa que haya espacio en el disco."
+            )
             return 1
     cual = "Foto completa" if args.anio is None else f"Prueba de {args.anio}"
     print(f"\n{cual} del {hoy.isoformat()}, conciliada con la API:\n")

@@ -48,7 +48,8 @@ def tabla_de_resultados(base: Path) -> str:
             f"{porcentaje:.2f}".replace(".", ","),
             _tope(tope),
         )
-        lineas.append(f"| {' | '.join(celdas)} |")
+        # Una regla sin seed, o sin conteo, sale incompleta: aquí se ve, y dbt detiene el build.
+        lineas.append(f"| {' | '.join(celda or '—' for celda in celdas)} |")
     return "\n".join(lineas)
 
 
@@ -75,12 +76,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _entero(numero: int) -> str:
-    return f"{numero:,}".replace(",", ".")
+def _entero(numero: int | None) -> str | None:
+    return None if numero is None else f"{numero:,}".replace(",", ".")
 
 
-def _tope(tope: Decimal | None) -> str:
-    return "—" if tope is None else f"{tope.normalize():f} %".replace(".", ",")
+def _tope(tope: Decimal | None) -> str | None:
+    return None if tope is None else f"{tope.normalize():f} %".replace(".", ",")
 
 
 if __name__ == "__main__":

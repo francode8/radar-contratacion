@@ -9,6 +9,7 @@ Se comprueba antes de pedir datos, para fallar en segundos y no después de una 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 
 from radar.alcance import Dataset
@@ -23,7 +24,7 @@ def comprobar_esquema(dataset: Dataset, fuente: Mapping[str, str]) -> None:
     """Compara la lista blanca con ``fuente`` (``{columna: tipo}``) y junta las diferencias."""
     faltan = [columna for columna in dataset.columnas if columna not in fuente]
     distintas = [
-        f"{columna} (era {dataset.tipos[columna]} y ahora es {fuente[columna]})"
+        f"{columna} (era {dataset.tipos[columna]} y ahora {_que_es(fuente[columna])})"
         for columna in dataset.columnas
         if columna in fuente and fuente[columna] != dataset.tipos[columna]
     ]
@@ -38,3 +39,9 @@ def comprobar_esquema(dataset: Dataset, fuente: Mapping[str, str]) -> None:
             f"{'; '.join(diferencias)}. No se descargó nada. Revisa la ficha del dataset y "
             "actualiza config/alcance.yml y docs/diccionario_datos.md."
         )
+
+
+def _que_es(tipo: object) -> str:
+    """El tipo, si lo parece. La ficha también trae valores reales, y este error es público."""
+    parece = isinstance(tipo, str) and re.fullmatch("[a-z_]+", tipo)
+    return f"es {tipo}" if parece else "no se reconoce"

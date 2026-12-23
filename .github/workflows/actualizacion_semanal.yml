@@ -1,24 +1,201 @@
-# Canario: comprueba si GitHub dispara los horarios de este repositorio, con cuánto atraso, y si
-# avisa cuando uno falla. No baja, lee ni publica nada. Lo reemplaza la actualización semanal.
+# Cada lunes baja la foto completa de SECOP II, la construye y la compara con la publicada. Si todo
+# está bien, publica un release con los datos. Si algo falla, no se publica nada, `latest` sigue como
+# estaba y GitHub avisa por correo. Qué hacer en cada caso: docs/operacion.md.
+#
+# En un repositorio público, cualquiera con cuenta de GitHub ve los registros, los resúmenes y los
+# artefactos. Por eso aquí solo salen conteos, y entre jobs solo pasan los Parquet que se publican.
 name: Actualización semanal
+
 on:
   schedule:
-    - cron: "17 11 * * *" # las dos horas de la versión de verdad, pero todos los días
-    - cron: "17 17 * * *"
-    - cron: "47 * * * *" # y cada hora, para saberlo pronto
+    # GitHub lee la hora en UTC. Bogotá va cinco horas atrás todo el año, porque Colombia no cambia
+    # de hora. Es el minuto 17 porque a las horas en punto GitHub atrasa o pierde más corridas. Aun
+    # así puede tardar horas o perder una: por eso son tres, y las que siguen solo trabajan si la
+    # semana todavía no tiene datos.
+    - cron: "17 11 * * 1" # lunes, 06:17 en Bogotá
+    - cron: "17 17 * * 1" # lunes, 12:17
+    - cron: "17 11 * * 2" # martes, 06:17
   workflow_dispatch:
+    inputs:
+      hasta:
+        description: "comparar no publica nada; borrador solo lo ves tú; publicar exige main"
+        type: choice
+        options: [comparar, borrador, publicar]
+        default: comparar
+
+# Ningún permiso por defecto: cada job pide el suyo.
 permissions: {}
+
+# Una corrida a la vez, y ninguna corta a otra: cancelarla a mitad de camino dejaría un borrador. Las
+# demás esperan en fila. Sin queue: max solo espera una, y otra que llegue la cancela: así, lanzar una
+# a mano podría quitar de la fila un respaldo.
+concurrency:
+  group: actualizacion-semanal
+  cancel-in-progress: false
+  queue: max
+
+# Con bash escrito, un comando con | se detiene si falla cualquiera de sus partes (pipefail).
+defaults:
+  run:
+    shell: bash
+
+# Cada comando tiene su límite de tiempo, y el del job es mayor. Si se le acaba a un paso, la corrida
+# falla: sale el resumen y GitHub avisa. Si se le acaba al job, la da por cancelada y no hay resumen.
 jobs:
-  canario:
-    name: Canario del horario
+  decidir:
+    name: ¿Hace falta?
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      hace_falta: ${{ steps.mirar.outputs.hace_falta }}
     steps:
-      - name: Anotar la hora esperada y la real
+      # Las acciones van fijadas por su SHA completo, como en ci.yml. Dependabot las actualiza.
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Sin caché en todo el flujo: guarda código que después correría con los secretos o con
+      # permiso de escribir, y con una corrida por semana casi siempre estaría vencida.
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: false
+
+      - name: Instalar dependencias
+        timeout-minutes: 5
+        run: uv sync --locked
+
+      - name: Mirar si esta semana ya tiene datos
+        timeout-minutes: 5
+        id: mirar
         env:
-          HORARIO: ${{ github.event.schedule }}
-        run: echo "Horario en UTC $HORARIO · llegó a las $(date -u +%H:%M)"
-      # Solo al mediodía del 23 de diciembre: una vez basta.
-      - name: Fallar a propósito una sola vez, para ver si llega el correo
-        if: github.event.schedule == '17 17 * * *'
-        run: test "$(date -u +%F)" != 2026-12-23
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m radar.publicacion hace-falta >> "$GITHUB_OUTPUT"
+
+  construir:
+    name: Bajar, construir y comparar
+    needs: decidir
+    if: needs.decidir.outputs.hace_falta == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    env:
+      # Un error de dbt puede traer el dato que no pudo convertir. Qué falló lo dice make resumen.
+      DBT_LOG_LEVEL: none
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: false
+
+      - name: Instalar dependencias
+        timeout-minutes: 5
+        run: uv sync --locked
+
+      # Desde aquí, los pasos de make pipeline. Cada secreto llega solo a los que lo usan.
+      - name: Comprobar la sal
+        timeout-minutes: 2
+        env:
+          SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
+        run: make sal
+
+      - name: Bajar la foto completa
+        timeout-minutes: 180
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: make extract
+
+      - name: Mirar la frescura de la fuente
+        timeout-minutes: 5
+        env:
+          SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
+        run: make frescura
+
+      - name: Construir y probar
+        timeout-minutes: 20
+        env:
+          SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
+        run: make build
+
+      - name: Exportar
+        timeout-minutes: 10
+        run: make export
+
+      - name: Comparar con los datos publicados
+        timeout-minutes: 10
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make novedades | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # También si algo falló: dice qué prueba detuvo la corrida y qué hacer.
+      - name: Resumir la corrida
+        timeout-minutes: 3
+        if: ${{ !cancelled() }}
+        env:
+          ESTADO_DEL_JOB: ${{ job.status }}
+        run: make resumen | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Pasar los Parquet al job que publica
+        if: github.event_name == 'schedule' || inputs.hasta != 'comparar'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: datos
+          path: data/export/*.parquet
+          if-no-files-found: error
+          retention-days: 1
+
+  publicar:
+    name: Publicar el release
+    needs: construir
+    if: github.event_name == 'schedule' || inputs.hasta != 'comparar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: write # el único que puede escribir; GitHub no tiene un permiso solo para releases
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: false
+
+      - name: Instalar dependencias
+        timeout-minutes: 5
+        run: uv sync --locked
+
+      - name: Recibir los Parquet
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: datos
+          path: data/export
+
+      # Compara otra vez, sube todo a un borrador y lo hace visible en un solo cambio.
+      - name: Publicar el release completo
+        timeout-minutes: 30
+        if: inputs.hasta != 'borrador'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m radar.publicacion publicar | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Dejar el release en un borrador
+        timeout-minutes: 30
+        if: inputs.hasta == 'borrador'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m radar.publicacion publicar --borrador | tee -a "$GITHUB_STEP_SUMMARY"

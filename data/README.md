@@ -6,10 +6,10 @@ En `data/` solo se versiona este README. El hook `sin-archivos-de-datos` bloquea
 |---|---|---|
 | `raw/` | La foto de las cinco fuentes, en Parquet de solo texto: una carpeta por tabla y fecha de extracción (`raw/contratos/fecha_extraccion=AAAA-MM-DD/`), con `<tabla>.parquet` y su `_manifiesto.json` | `make extract` |
 | `warehouse/` | Base analítica `radar.duckdb`: tablas limpias, estrella, marts y `dq_resultados`. Trae nombres y documentos | dbt (`make build`) |
-| `export/` | Los Parquet que se publican para Power BI: el mart mensual y las siete tablas de la estrella. Desde la F6, también resultados de calidad | `make export` |
+| `export/` | Los Parquet que se publican para Power BI: el mart mensual y las siete tablas de la estrella. Los resultados de calidad se ven en cada corrida, y se publicarán cuando los use el tablero (F9) | `make export` |
 | `docs/` | La documentación de dbt en una sola página: qué trae cada modelo, su SQL y de dónde sale. No trae datos | `make docs` |
 | `prueba/` | Lo mismo que `raw/`, `warehouse/` y `export/`, para las corridas de un solo año | `make pipeline ANIO=2025` |
-| `ci/` | Una muestra inventada y su base, para correr dbt sin la foto real, como en el CI | `make build-sintetico` |
+| `ci/` | Una muestra inventada, su base y la página de dbt que sale de ella: es la que se publica en GitHub Pages | `make build-sintetico` y `make docs-sintetico` |
 | `exploracion/` | La muestra de la F1 (`muestra.duckdb`) y los resultados del perfilamiento | `make muestra` y `make perfil` |
 
 ## La foto y su manifiesto
@@ -25,6 +25,6 @@ En `data/` solo se versiona este README. El hook `sin-archivos-de-datos` bloquea
 
 ## Qué se publica
 
-El contenido de `raw/`, `warehouse/` y `prueba/` nunca se publica: los tres traen el nombre y el documento de los proveedores, y muchos son personas. En GitHub Releases se publica únicamente lo que deja `make export` en `export/`: allí las personas llevan un seudónimo ([ADR-005](../docs/decisiones/ADR-005-seudonimos-para-las-personas.md)), y una guarda busca sus nombres y documentos en cada celda antes de escribir el archivo final.
+El contenido de `raw/`, `warehouse/` y `prueba/` nunca se publica: los tres traen el nombre y el documento de los proveedores, y muchos son personas. En GitHub Releases se publica únicamente lo que deja `make export` en `export/`, cada lunes ([guía de operación](../docs/operacion.md)): allí las personas llevan un seudónimo ([ADR-005](../docs/decisiones/ADR-005-seudonimos-para-las-personas.md)), y una guarda busca sus nombres y documentos en cada celda antes de escribir el archivo final.
 
 Cada publicación conserva la licencia CC BY-SA 4.0 y atribuye los datos de SECOP II a la Agencia Nacional de Contratación Pública – Colombia Compra Eficiente, vía datos.gov.co.

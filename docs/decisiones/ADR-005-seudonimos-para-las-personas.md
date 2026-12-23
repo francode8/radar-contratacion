@@ -41,7 +41,7 @@ Hechos medidos en la foto del 22-dic-2026, con 193.681 contratos:
    - no dice que es un consorcio o una unión temporal, aunque la fuente diga otra cosa;
    - no trae un correo ni un número de seis dígitos o más, aunque tenga signos o espacios en medio;
    - no parece el de una persona. Lo parece si dos o más de sus palabras las llevan personas de la foto y ninguna es de empresa: una que usan más de tres empresas por cada persona, como «S.A.S.»;
-   - no es igual al de alguien protegido, ni lleva dentro su nombre completo, como «Ferretería Nombre Apellido».
+   - no es igual al de alguien protegido, ni lleva dentro su nombre completo, como «Ferretería Nombre Apellido», aunque le falte el espacio que los separa.
 
 La cuarta protege a 51 proveedores que cumplen las otras tres (211 contratos).
 
@@ -57,9 +57,9 @@ Lo muestran 4.059 proveedores, con el 10 % de los contratos y el 47 % del valor.
 
 **Una última revisión antes de publicar.** `make export` mira cada celda de texto de los Parquet, y no exporta nada si alguna:
 
-- es igual al nombre de alguien protegido, o lleva dentro su documento o su nombre completo, aunque cambien los signos, los espacios o las tildes;
+- es igual al nombre de alguien protegido, o lleva dentro su documento o su nombre completo, aunque cambien los signos, los espacios o las tildes, o esté pegado a otra palabra;
 - trae un correo o un número de seis dígitos o más;
-- no tiene la forma de su columna, donde solo cabe una clave, un identificador, un código o un enlace de SECOP II.
+- no tiene la forma de su columna, donde solo cabe una clave, un identificador, un código, un estado conocido o un enlace de SECOP II.
 
 Lo que es público, como el nombre de una clase UNSPSC o el de una entidad, solo se acepta en su propia columna.
 
@@ -71,7 +71,7 @@ Lo que es público, como el nombre de una clase UNSPSC o el de una entidad, solo
 - **Un tipo de empresa nuevo queda protegido** y avisa (`proveedores_tipo_conocido`).
 - **Una razón social puede incluir el nombre del dueño,** como «Nombre Apellido S.A.S.». Si ese nombre es el de un proveedor protegido, la empresa también se protege: son 28, con 116 contratos y el 1 % del valor. Si no lo es, no hay cómo saber que es el de una persona, y se muestra.
 - **Riesgo que queda:** la regla que reconoce el nombre de una persona no es infalible. Probada con las personas de la foto, reconoce el 97 % de los nombres. Se le escapan los que solo tienen una palabra conocida y los que traen una de empresa. Una empresa inscrita solo con un nombre así todavía lo mostraría.
-- **Si la sal se pierde o cambia,** cambian todas las claves, y una semana ya no se puede comparar con la anterior. Todavía nada lo detecta: la F6 comparará las claves con las del release anterior antes de publicar.
+- **Si la sal se pierde o cambia,** cambian todas las claves, y una semana ya no se puede comparar con la anterior. Desde la F6, la actualización semanal compara las claves con las del release anterior, y no publica si cambió más del 1 % ([ADR-006](ADR-006-publicacion-semanal.md)).
 - **Si la sal se filtra,** las claves publicadas se pueden deshacer. Habría que retirar los archivos publicados, crear otra sal y volver a publicar.
 
 ## Cuándo se reconsideraría
