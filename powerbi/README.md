@@ -1,6 +1,6 @@
 # Power BI · leer los Parquet del proyecto
 
-Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, los Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas con el mart mensual ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La sección 5 explica cómo armar el modelo en estrella de la F5. El tablero completo, como proyecto PBIP, llega en la F9.
+Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, los Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas con el mart mensual ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La sección 5 explica cómo armar el modelo en estrella de la F5, y la 6, cómo leer los indicadores de la F7. El tablero completo, como proyecto PBIP, llega en la F9.
 
 El archivo es `mart_contratos_mensual.parquet`: contratos y valor por mes de firma, departamento y modalidad. El de la v0.1.0 trae los contratos del Atlántico firmados en 2025: 119 filas, sin datos personales. Desde la F3, `make pipeline` produce ese archivo con todos los años. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
 
@@ -41,7 +41,7 @@ Instálalo desde Microsoft Store (busca «Power BI Desktop») o desde la página
 
 **Qué trae cada release.** La v0.1.0 trae el Atlántico de 2025: 119 filas y 31.793 contratos. Desde la v0.2.0 el archivo trae todos los años, desde noviembre de 2016. Con `"latest"`, el informe pasa solo de la una a la otra. Entonces cambian el total de la tarjeta y el título del visual, que hablan de 2025. Desde la v0.3.0 hay siete archivos más, los de la estrella, y este conserva sus columnas y sus tipos.
 
-**Los datos de cada semana.** Cada lunes sale un release `datos-AAAA-MM-DD`, con la fecha de la foto y los ocho archivos. Las versiones `vX.Y.Z` son del código, y desde la v0.4.0 no traen archivos.
+**Los datos de cada semana.** Cada lunes sale un release `datos-AAAA-MM-DD`, con la fecha de la foto y todos los archivos. Las versiones `vX.Y.Z` son del código, y desde la v0.4.0 no traen archivos.
 
 **Por qué lleva `Binary.Buffer`.** Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Un archivo pequeño de otra fuente, como GitHub, se lee si antes se carga completo en memoria con `Binary.Buffer`. Sin eso aparece el error *«Parquet.Document cannot be used with streamed binary values»*.
 
@@ -123,3 +123,55 @@ CALCULATE (
 ### Comprobar que quedó bien
 
 Con la foto del 22 de diciembre de 2026, `COUNTROWS(fct_contratos)` da 193.681. Con un filtro en `dim_fecha` que quite «(En blanco)» da 191.548, los contratos firmados: lo mismo que suma `contratos` en el mart mensual.
+
+## 6. Los indicadores
+
+> **Sin probar todavía en Power BI.** Se comprueba en la F9, con la sección 5.
+
+Desde la F7, cada release de datos trae dos tablas más. Se cargan igual, con `LeerTabla`. Qué mide cada indicador, y sus límites, está en [`docs/indicadores.md`](../docs/indicadores.md).
+
+| Archivo | Una fila por |
+|---|---|
+| `ind_entidad_anual` | medida de una entidad, en un año y un ámbito |
+| `ind_proceso` | proceso competitivo que terminó en contrato |
+
+Las relaciones son como las demás, de varios a uno y con filtro en una sola dirección. Todas van activas:
+
+| Desde | Hacia |
+|---|---|
+| `ind_entidad_anual[entidad_key]` | `dim_entidad[entidad_key]` |
+| `ind_entidad_anual[fecha_anio_key]` | `dim_fecha[fecha_key]` |
+| `ind_proceso[entidad_key]` | `dim_entidad[entidad_key]` |
+| `ind_proceso[modalidad_key]` | `dim_modalidad[modalidad_key]` |
+| `ind_proceso[fecha_publicacion_key]` | `dim_fecha[fecha_key]` |
+
+`fecha_anio_key` es el 1 de enero de cada año. Por eso `ind_entidad_anual` se filtra por año, nunca por mes: con un filtro en julio saldría vacía.
+
+### Leer una medida
+
+La columna `valor` mezcla pesos, porcentajes y puntos, así que nunca se suma. En **Herramientas de columnas → Resumen**, ponla en **No resumir**. Haz lo mismo con `n_base` y `n_total`.
+
+Para un visual de una entidad, un año, un ámbito y una medida:
+
+```dax
+Valor del indicador =
+IF ( COUNTROWS ( ind_entidad_anual ) = 1, MAX ( ind_entidad_anual[valor] ) )
+```
+
+Si hay más de una fila, queda en blanco en vez de mostrar una suma que no existe. Si el valor está vacío, la columna `nota` dice por qué: conviene ponerla en la información sobre herramientas del visual.
+
+Para juntar entidades o años se suman los totales, y después se divide:
+
+```dax
+Indicador en conjunto =
+IF (
+    HASONEVALUE ( ind_entidad_anual[medida] ) && HASONEVALUE ( ind_entidad_anual[ambito] ),
+    DIVIDE ( SUM ( ind_entidad_anual[numerador] ), SUM ( ind_entidad_anual[denominador] ) )
+)
+```
+
+Queda en blanco en I05 e I06, que no se pueden juntar, y en I01, que no es una división: para I01 basta con sumar `numerador`.
+
+### Comprobar que quedó bien
+
+Con la foto del 22 de diciembre de 2026, `COUNTROWS(ind_entidad_anual)` da 41.861 y `COUNTROWS(ind_proceso)`, 9.563. Con la medida `pct_un_oferente` y el ámbito «Todos», `Indicador en conjunto` da 33,7 %.

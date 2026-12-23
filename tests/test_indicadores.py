@@ -6,6 +6,7 @@ construirla es lo que más tarda.
 
 import itertools
 import json
+import re
 import shutil
 from datetime import date
 from decimal import Decimal
@@ -15,6 +16,7 @@ from typing import NamedTuple
 import duckdb
 import pytest
 
+from conftest import RAIZ
 from muestra_sintetica import (
     AVISO,
     DIA,
@@ -569,6 +571,40 @@ def test_la_exportacion_admite_justo_lo_que_dice_la_tabla(base, columna):
         f"SELECT DISTINCT {columna} FROM main.ind_entidad_anual WHERE {columna} IS NOT NULL",
     )
     assert sorted(texto for (texto,) in textos) == sorted(FORMAS[columna].split("|"))
+
+
+def _fichas() -> dict[str, str]:
+    """La ficha de cada indicador en la documentación: ``{"I01": texto}``."""
+    texto = (RAIZ / "docs" / "indicadores.md").read_text(encoding="utf-8")
+    return dict(re.findall(r"^### (I\d\d) · (.+?)(?=^##|\Z)", texto, flags=re.M | re.S))
+
+
+def test_cada_medida_tiene_su_ficha(base):
+    """La ficha explica sus medidas, en una tabla, y no una que ya no exista."""
+    del_modelo: dict[str, set[str]] = {}
+    for indicador, medida in _consultar(
+        base, "SELECT DISTINCT indicador, medida FROM main.ind_entidad_anual"
+    ):
+        del_modelo.setdefault(indicador, set()).add(medida)
+    explicadas = {
+        indicador: set(re.findall(r"^\| `(\w+)` \|", ficha, flags=re.M))
+        for indicador, ficha in _fichas().items()
+    }
+    assert {indicador: medidas for indicador, medidas in explicadas.items() if medidas} == (
+        del_modelo
+    )
+
+
+def test_hay_una_ficha_por_indicador():
+    """También la de los que no salen en esa tabla: I09, I11 e I12 dicen por qué."""
+    assert list(_fichas()) == [f"I{numero:02}" for numero in range(1, 13)]
+
+
+@pytest.mark.parametrize("columna", ["ambito", "nota"])
+def test_la_documentacion_explica_cada_ambito_y_cada_nota(columna):
+    texto = (RAIZ / "docs" / "indicadores.md").read_text(encoding="utf-8")
+    explicados = re.findall(r"^\| «(.+?)» \|", texto, flags=re.M)
+    assert [valor for valor in FORMAS[columna].split("|") if valor not in explicados] == []
 
 
 def test_contratos_y_valor(base):
