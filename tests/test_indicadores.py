@@ -95,11 +95,13 @@ PROCESOS = [
         proveedores_unicos_con="0",
     ),
     _abierto(113, fecha_de_recepcion_de="2025-02-20T09:00:00.000"),
+    # No dice su modalidad. No es una nueva: no entra, y el build sigue.
+    _abierto(114, modalidad_de_contratacion="No Definido"),
 ]
 CON_PROCESO = [
     *(
         contrato(n, modalidad_de_contratacion=MINIMA)
-        for n in (101, 104, 106, 107, 108, 109, 111, 112, 113)
+        for n in (101, 104, 106, 107, 108, 109, 111, 112, 113, 114)
     ),
     contrato(
         102,
@@ -939,6 +941,16 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
             "DELETE FROM main.ind_entidad_anual WHERE indicador = 'I04' AND anio = 2024",
             "ind_entidad_anual_cuadra",
         ),
+        (
+            "UPDATE main.ind_entidad_anual SET numerador = numerador + 1 "
+            "WHERE medida = 'oferentes_promedio' AND anio = 2024",
+            "ind_entidad_anual_cuadra",
+        ),
+        (
+            "INSERT INTO main.ind_entidad_anual "
+            "SELECT * REPLACE (1999 AS anio) FROM main.ind_entidad_anual LIMIT 1",
+            "ind_entidad_anual_cuadra",
+        ),
         # Los 30 millones de una entidad pasan a la otra, que tenía cero.
         (
             "UPDATE main.ind_entidad_anual SET numerador = 30000000 - numerador "
@@ -993,6 +1005,11 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
             "ind_entidad_anual_se_explica",
         ),
         (
+            "UPDATE main.ind_entidad_anual SET numerador = 0, denominador = n_base "
+            "WHERE nota = 'Año sin restricción'",
+            "ind_entidad_anual_se_explica",
+        ),
+        (
             "UPDATE main.ind_entidad_anual SET valor = valor + 0.01 "
             "WHERE medida = 'pct_valor_directa' AND valor = 0.4",
             "ind_entidad_anual_se_explica",
@@ -1008,6 +1025,8 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
         "un contrato de menos",
         "un centavo de menos",
         "unos procesos de menos",
+        "un oferente de más",
+        "una fila de más",
         "el valor de otra entidad",
         "una medida que falta",
         "un IPC provisional sin nota",
@@ -1019,6 +1038,7 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
         "una base mayor que el total",
         "un reparto de cero sin nota",
         "un numerador que falta",
+        "un total en un año que no se puede juntar",
         "un valor que no es su cociente",
         "entidad",
         "fecha",

@@ -292,3 +292,19 @@ Las cifras del encargo se repiten en mi build. Esto es lo que agregué o corrige
 - [ ] **Paso 4:** con el CI en verde y tu visto bueno, fusionar con *squash* y el correo noreply, y comprobar el autor en `main`. **Recomiendo esperar a que salgan bien las corridas del 28 y del 29 de diciembre:** así no cambia lo que prueban, y las tablas nuevas salen el 4 de enero.
 
 **Opcional, cuando quieras:** abrir en SECOP II los 8 contratos extremos sin respaldo en su proceso. Te paso los enlaces por aquí, y en el documento solo queda cuántos se confirmaron.
+
+## Qué cambió al ejecutarlo
+
+El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
+
+- **El tercer hallazgo es otro.** El aumento de las 25 entidades es de una sola. Las otras 24, juntas, firman lo mismo.
+- **Los años que I10 no puede medir no traen totales.** Con ellos, juntar varios años bajaba la víspera de 45,4 % a 15,9 %.
+- **Los contratos que no dicen su proveedor no entran en I05 ni I06.** Juntos parecían uno solo. `n_base` dice cuántos entraron.
+- **Una modalidad nueva también detiene el build si solo aparece en un proceso,** cuando ese proceso ya tiene un contrato firmado. Antes, sus procesos desaparecían de I04 con un simple aviso.
+- **La guarda de la exportación es más estricta.** Donde va un código solo cabe ese código, y la etiqueta de un proveedor protegido tiene que salir de su clave.
+- **La conciliación mira cada entidad, año, ámbito y medida.** Antes sumaba todas las entidades, y dos errores que se compensaran no se notaban.
+- **Un aviso que pide hacer algo sale a la vista en la página de la corrida.** Antes todos quedaban plegados, y el del IPC habría pasado inadvertido.
+- **Los dos intermedios están en `marts/indicadores/`,** porque leen `fct_contratos` y ningún intermedio lee un mart.
+- **La ficha del HHI no dice «baja», «moderada» ni «alta».** Esos cortes son de la guía de fusiones de Estados Unidos, que los cambió en 2023. En su lugar da la mediana del Atlántico.
+- **No conviene fusionar un lunes entre las 06:17 y las 12:17.** Al release de esa mañana le faltarían los dos archivos nuevos, y el respaldo lo daría por incompleto.
+- **La revisión de Codex encontró 28 problemas distintos** en toda la rama. Se corrigieron 18, y los otros 10 están en el PR con su motivo. En la foto real, ninguno cambiaba un valor de los que se muestran.
