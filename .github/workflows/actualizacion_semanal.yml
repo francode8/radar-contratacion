@@ -33,11 +33,13 @@ defaults:
   run:
     shell: bash
 
+# Cada comando tiene su límite de tiempo, y el del job es mayor. Si se le acaba a un paso, la corrida
+# falla: sale el resumen y GitHub avisa. Si se le acaba al job, la da por cancelada y no hay resumen.
 jobs:
   decidir:
     name: ¿Hace falta?
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
@@ -58,9 +60,11 @@ jobs:
           enable-cache: false
 
       - name: Instalar dependencias
+        timeout-minutes: 5
         run: uv sync --locked
 
       - name: Mirar si esta semana ya tiene datos
+        timeout-minutes: 5
         id: mirar
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -71,7 +75,7 @@ jobs:
     needs: decidir
     if: needs.decidir.outputs.hace_falta == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     permissions:
       contents: read
     env:
@@ -90,39 +94,47 @@ jobs:
           enable-cache: false
 
       - name: Instalar dependencias
+        timeout-minutes: 5
         run: uv sync --locked
 
       # Desde aquí, los pasos de make pipeline. Cada secreto llega solo a los que lo usan.
       - name: Comprobar la sal
+        timeout-minutes: 2
         env:
           SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
         run: make sal
 
       - name: Bajar la foto completa
+        timeout-minutes: 180
         env:
           SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
         run: make extract
 
       - name: Mirar la frescura de la fuente
+        timeout-minutes: 5
         env:
           SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
         run: make frescura
 
       - name: Construir y probar
+        timeout-minutes: 20
         env:
           SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
         run: make build
 
       - name: Exportar
+        timeout-minutes: 10
         run: make export
 
       - name: Comparar con los datos publicados
+        timeout-minutes: 10
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: make novedades | tee -a "$GITHUB_STEP_SUMMARY"
 
       # También si algo falló: dice qué prueba detuvo la corrida y qué hacer.
       - name: Resumir la corrida
+        timeout-minutes: 3
         if: ${{ !cancelled() }}
         run: make resumen | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -140,7 +152,7 @@ jobs:
     needs: construir
     if: github.event_name == 'schedule' || inputs.hasta != 'comparar'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: write # el único que puede escribir; GitHub no tiene un permiso solo para releases
     steps:
@@ -156,6 +168,7 @@ jobs:
           enable-cache: false
 
       - name: Instalar dependencias
+        timeout-minutes: 5
         run: uv sync --locked
 
       - name: Recibir los Parquet
@@ -166,12 +179,14 @@ jobs:
 
       # Compara otra vez, sube todo a un borrador y lo hace visible en un solo cambio.
       - name: Publicar el release completo
+        timeout-minutes: 30
         if: inputs.hasta != 'borrador'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: uv run --locked python -m radar.publicacion publicar | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Dejar el release en un borrador
+        timeout-minutes: 30
         if: inputs.hasta == 'borrador'
         env:
           GITHUB_TOKEN: ${{ github.token }}

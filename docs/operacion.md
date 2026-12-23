@@ -38,7 +38,7 @@ El paso en rojo dice dónde se detuvo. Si fue una prueba de dbt, el paso no mues
 | «Cambió la clave del proveedor» | La sal es otra | Volver a guardar el secreto `SAL_SEUDONIMOS` con la del gestor de contraseñas |
 | «Ya no están … contratos» | La fuente respondió a medias, o los retiró | Repetir en unas horas. Si siguen faltando, ver [abajo](#si-de-verdad-faltan-contratos) |
 | «Rechazó el token» | El secreto `SOCRATA_APP_TOKEN` no sirve | Volver a guardarlo |
-| «respondió 500» o «503», o falló la conexión | La fuente o GitHub están caídos | Nada: el respaldo lo intenta otra vez. Si tampoco puede, repetir al día siguiente |
+| «respondió 500» o «503», «falló la conexión» o «has timed out» | La fuente o GitHub están caídos, o muy lentos | Nada: el respaldo lo intenta otra vez. Si tampoco puede, repetir al día siguiente |
 | «ya está publicado, pero no se pudo comprobar» | Los datos salieron, pero `latest` tardó en cambiar | No repetir. El mensaje dice qué mirar |
 
 ### Si de verdad faltan contratos

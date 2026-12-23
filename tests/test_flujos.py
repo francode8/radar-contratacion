@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import subprocess
@@ -115,6 +116,15 @@ def test_solo_publicar_puede_escribir():
         "construir": {"contents": "read"},
         "publicar": {"contents": "write"},
     }
+
+
+@pytest.mark.parametrize("job", ["decidir", "construir", "publicar"])
+def test_el_tiempo_se_le_acaba_a_un_paso_y_no_al_job(job):
+    """Si se le acaba al job, GitHub da la corrida por cancelada: no escribe el resumen, y lo que
+    avisa por correo son los fallos. Si se le acaba a un paso, la corrida falla."""
+    trabajo = _flujo(SEMANAL)["jobs"][job]
+    limites = [paso.get("timeout-minutes", math.inf) for paso in trabajo["steps"] if "run" in paso]
+    assert sum(limites) < trabajo["timeout-minutes"]
 
 
 def test_entre_jobs_solo_pasan_los_ocho_parquet():

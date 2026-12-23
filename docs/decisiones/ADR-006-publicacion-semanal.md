@@ -64,6 +64,8 @@ Los hechos que condicionan la decisión:
 
 **Los registros llevan solo conteos.** dbt corre con `DBT_LOG_LEVEL=none`, y qué falló lo dice `make resumen`. Entre jobs solo pasan los ocho Parquet que se van a publicar.
 
+**Cada paso tiene su límite de tiempo,** menor que el de su job. Si se le acaba a un job, GitHub da la corrida por cancelada y no hay resumen. Si se le acaba a un paso, la corrida falla y avisa. Lo medí con dos corridas de prueba.
+
 **Sin *keepalive*.** El release semanal es la actividad.
 
 La lógica está en Python, con pruebas ([`radar.publicacion`](../../src/radar/publicacion/)). El [flujo](../../.github/workflows/actualizacion_semanal.yml) solo la llama. Qué mirar y qué hacer cuando algo falla: [`docs/operacion.md`](../operacion.md).
