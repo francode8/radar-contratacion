@@ -77,6 +77,34 @@ def test_corte_vertical_sin_internet(alcance, crear_api, correr_dbt, tmp_path):
     assert metadatos["fecha_extraccion"] == "2026-12-21"
 
 
+@pytest.mark.parametrize("firmados", [0, 1], ids=["sin contratos", "con uno"])
+def test_la_foto_de_la_primera_semana_de_enero(
+    firmados, alcance, crear_api, filas_sinteticas, correr_dbt, tmp_path
+):
+    """El 4 de enero la foto ya pide el año nuevo, que puede no tener contratos todavía."""
+    nuevo = filas_sinteticas["contratos"][0] | {
+        "id_contrato": "CO1.PCCNTR.1000009",
+        "fecha_de_firma": "2027-01-02T10:15:00.000",
+        "fecha_de_inicio_del_contrato": "2027-01-04T00:00:00.000",
+        "fecha_de_fin_del_contrato": "2027-06-30T00:00:00.000",
+        "ultima_actualizacion": "2027-01-03T08:00:00.000",
+    }
+    contratos = [*filas_sinteticas["contratos"], *[nuevo] * firmados]
+    raw, warehouse, dia = tmp_path / "raw", tmp_path / "radar.duckdb", date(2027, 1, 4)
+    cliente, _ = crear_api(filas={"contratos": contratos})
+    extraer_foto(cliente, alcance, raw, fecha_extraccion=dia)
+    por_anio = manifiesto.leer(foto.particion(raw, "contratos", dia))["resultado"]["unidades"]
+    assert por_anio["Atlántico 2027"] == firmados
+    assert correr_dbt(raw, warehouse).success
+    mensual, *_ = exportar(warehouse, tmp_path / "export")
+    with duckdb.connect() as con:
+        enero = con.execute(
+            "SELECT contratos, fecha_extraccion FROM read_parquet(?) WHERE mes = '2027-01-01'",
+            [str(mensual.archivo)],
+        ).fetchall()
+    assert enero == [(1, dia)] * firmados
+
+
 def _plan_de_make(objetivo: str, *argumentos: str, carpeta: Path = RAIZ) -> list[str]:
     """Las líneas que correría ``make <objetivo>``, sin correrlo (``make -n``).
 
