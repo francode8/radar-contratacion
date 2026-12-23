@@ -258,15 +258,15 @@ Dos decisiones de orden que vale la pena entender:
 
 **Objetivo:** el sistema se actualiza solo y avisa si algo falla.
 
-- [ ] Workflow `actualizacion_semanal.yml`: lunes 11:00 UTC y ejecución manual.
-- [ ] *Secrets* en GitHub (el token y la sal, la misma del `.env`) y caché de dependencias.
+- [ ] Workflow `actualizacion_semanal.yml`: lunes a las 06:17 de Bogotá, con un respaldo a las 12:17, y ejecución manual.
+- [ ] *Secrets* en GitHub: el token y la sal, la misma del `.env`.
 - [ ] Puerta de calidad: si falla una prueba que detiene, no se publica nada.
-- [ ] Comprobar que la sal no cambió: los contratos que ya estaban en el release anterior deben conservar la clave de su proveedor. Si no, no se publica ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)).
+- [ ] Comprobar que la sal no cambió: los contratos que ya estaban en el release anterior deben conservar la clave de su proveedor. Se acepta hasta el 1 %, porque una cesión también la cambia ([ADR-006](decisiones/ADR-006-publicacion-semanal.md)).
 - [ ] Exportar marts a Parquet y publicar un release fechado marcado como *latest*.
-- [ ] Novedades de la semana: comparar con el release anterior (contratos nuevos, adiciones nuevas, cambios de estado).
+- [ ] Novedades de la semana: comparar con el release anterior (contratos nuevos, modificaciones nuevas, cambios de estado y contratos que ya no están).
 - [ ] Resumen en la página del job e insignia de estado en el README.
-- [ ] Mecanismo *keepalive* contra la regla de 60 días sin actividad.
-- [ ] Workflow `docs.yml`: la página de `make docs` en GitHub Pages.
+- [ ] La regla de 60 días sin actividad: el release semanal es la actividad, sin *keepalive* ([ADR-006](decisiones/ADR-006-publicacion-semanal.md)).
+- [ ] Workflow `docs.yml`: la documentación de dbt en GitHub Pages, hecha con la muestra inventada.
 
 **Entregables:** dos corridas automáticas exitosas seguidas.
 **Terminado cuando:** sin tocar nada, el lunes aparece un release nuevo con datos frescos.
@@ -375,7 +375,8 @@ Con menos horas por semana, el orden se mantiene y las semanas se estiran. Nunca
 | Que una alerta se lea como acusación | Media | Muy alto | Glosario, aviso en cada página, validación documentada, seudonimización |
 | Exposición de datos personales | Media | Alto | Lista blanca de columnas, seudónimos con sal, ítem en el checklist del PR |
 | Crecimiento del alcance | Alta | Medio | No-metas explícitas; las ideas nuevas van al backlog de v2 |
-| Workflows programados desactivados a los 60 días | Media | Medio | *Keepalive* |
+| Workflows programados desactivados a los 60 días | Baja | Medio | El release semanal cuenta como actividad; comprobarlo al cumplir 60 días sin commits ([ADR-006](decisiones/ADR-006-publicacion-semanal.md)) |
+| GitHub atrasa o pierde la corrida del lunes | Media | Bajo | Respaldo el mismo día, fecha de los datos en el README y qué mirar en la [guía de operación](operacion.md) |
 | Abandono a mitad de camino | Media | Alto | Un hito mostrable cada 1–2 semanas; la v0.1 ya se puede enseñar |
 
 ---

@@ -71,7 +71,7 @@ Lo que es público, como el nombre de una clase UNSPSC o el de una entidad, solo
 - **Un tipo de empresa nuevo queda protegido** y avisa (`proveedores_tipo_conocido`).
 - **Una razón social puede incluir el nombre del dueño,** como «Nombre Apellido S.A.S.». Si ese nombre es el de un proveedor protegido, la empresa también se protege: son 28, con 116 contratos y el 1 % del valor. Si no lo es, no hay cómo saber que es el de una persona, y se muestra.
 - **Riesgo que queda:** la regla que reconoce el nombre de una persona no es infalible. Probada con las personas de la foto, reconoce el 97 % de los nombres. Se le escapan los que solo tienen una palabra conocida y los que traen una de empresa. Una empresa inscrita solo con un nombre así todavía lo mostraría.
-- **Si la sal se pierde o cambia,** cambian todas las claves, y una semana ya no se puede comparar con la anterior. Todavía nada lo detecta: la F6 comparará las claves con las del release anterior antes de publicar.
+- **Si la sal se pierde o cambia,** cambian todas las claves, y una semana ya no se puede comparar con la anterior. Desde la F6, la actualización semanal compara las claves con las del release anterior, y no publica si cambió más del 1 % ([ADR-006](ADR-006-publicacion-semanal.md)).
 - **Si la sal se filtra,** las claves publicadas se pueden deshacer. Habría que retirar los archivos publicados, crear otra sal y volver a publicar.
 
 ## Cuándo se reconsideraría

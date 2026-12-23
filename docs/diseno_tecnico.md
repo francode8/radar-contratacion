@@ -160,7 +160,7 @@ flowchart LR
     GH -.-> E
 ```
 
-**Un solo comando, cuatro pasos:** `make pipeline` = extraer → `dbt build` (modelos + pruebas) → exportar Parquet y resultados de calidad → (en la nube) publicar el release.
+**Un solo comando, cuatro pasos:** `make pipeline` = extraer → mirar la frescura → `dbt build` (modelos + pruebas) → exportar los Parquet. Cada lunes GitHub corre esos mismos pasos, compara el resultado con la semana anterior y publica el release.
 
 ### Estructura del repositorio
 
@@ -168,7 +168,7 @@ flowchart LR
 radar-contratacion/
 ├── README.md
 ├── LICENSE                      # MIT para el código (los datos van con CC BY-SA 4.0)
-├── Makefile                     # setup · extract · build · export · pipeline · test · docs
+├── Makefile                     # setup · extract · build · export · novedades · pipeline · test · docs
 ├── pyproject.toml · uv.lock     # dependencias fijadas con uv
 ├── .env.example                 # SOCRATA_APP_TOKEN=  SAL_SEUDONIMOS=
 ├── .pre-commit-config.yaml      # ruff, sqlfluff, detector de secretos
@@ -180,7 +180,9 @@ radar-contratacion/
 │   ├── sal.py                   # la sal de los seudónimos, para dbt
 │   ├── calidad.py               # imprime dq_resultados
 │   ├── documentacion.py         # revisa la página de dbt antes de publicarla
-│   └── export/                  # marts → Parquet, resultados de calidad
+│   ├── export/                  # marts → Parquet
+│   ├── publicacion/             # compara con la semana anterior y publica el release
+│   └── resumen.py               # qué falló y qué hacer, para la página de la corrida
 ├── transform/                   # proyecto dbt
 │   ├── models/
 │   │   ├── staging/secop/       # stg_secop__contratos.sql … + _sources.yml
@@ -504,6 +506,9 @@ Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Gar
 | Estrella | Ninguna entidad cambia de NIT, nombre, departamento, ciudad, orden, sector ni rama | Avisa | prueba singular `entidades_sin_cambios` |
 | Exportación | Cada Parquet trae solo sus columnas, con su tipo, y es idéntico a su tabla | Detiene: no se publica ninguno | Python (`make export`) |
 | Exportación | Ninguna celda de texto es el nombre o el documento de una persona protegida | Detiene: no se publica ninguno | Python (`make export`) |
+| Publicación | Los contratos que ya estaban conservan la clave de su proveedor, salvo un 1 % | Detiene: es otra sal | Python (`make novedades`) |
+| Publicación | No desaparece más del 1 % de los contratos ni de las modificaciones | Detiene: la fuente respondió a medias | Python (`make novedades`) |
+| Publicación | Los ocho archivos son de la misma foto, más nueva que la publicada, y llegan iguales a GitHub (SHA-256) | Detiene: no se publica ninguno | Python (`radar.publicacion`) |
 | Documentación | La página no trae la sal ni rutas del equipo | Detiene | Python (`make docs`) |
 | Alertas | El número de alertas Altas no varía más de 30% semana a semana | Avisa | prueba singular |
 | Frescura | La fecha más reciente de cada tabla tiene menos de 10 días | Avisa | dbt `source freshness` (`make frescura`) |
@@ -521,6 +526,8 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 **Seudónimos para las personas** ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)). El nombre de un proveedor sale solo si es una empresa sin ninguna duda, en todos sus contratos: su tipo está en la lista permitida, su documento es un NIT de empresa, no es un consorcio ni una unión temporal, y su nombre no parece el de una persona ni lo lleva alguien protegido. Los demás aparecen con una etiqueta, como «Persona natural · 3F9A1C2B7D». Si hay una duda o una contradicción, se protege.
 
 `proveedor_key` son los primeros 32 caracteres de `sha256(sal + documento)`. La sal es obligatoria: sin ella, cualquiera calcula la clave de todas las cédulas en minutos y sabe de quién es cada una. No se escribe en el SQL, los registros, la base ni la documentación.
+
+**En GitHub Actions, solo conteos.** Los registros, los resúmenes y los artefactos de un repositorio público los ve cualquiera con cuenta de GitHub, y un error de dbt puede traer el dato que no pudo convertir. Por eso dbt corre allí sin escribir nada en el registro, el resumen dice qué prueba falló y cuántas filas halló, y la foto y la base nunca salen del servidor.
 
 **Un seudónimo no es anónimo.** Con `id_contrato`, cualquiera abre SECOP II y ve el nombre, que es público. Lo que se evita es que nuestros archivos sirvan para buscar a una persona.
 
@@ -541,12 +548,17 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 | Workflow | Cuándo corre | Qué hace |
 |---|---|---|
 | `ci.yml` | En cada PR | `ruff`, `pytest`, lint de SQL y `dbt build` sobre datos de muestra sin datos personales |
-| `actualizacion_semanal.yml` | Lunes 11:00 UTC (06:00 en Bogotá) y a mano | Extrae → `dbt build` → si alguna prueba que detiene falla, **no publica** → exporta Parquet → compara con la semana anterior → publica un release fechado como *latest* → escribe un resumen en la página del job |
-| `docs.yml` | Al fusionar a `main` | Publica la documentación de dbt en GitHub Pages |
+| `actualizacion_semanal.yml` | Lunes 11:17 UTC (06:17 en Bogotá), otra vez a las 17:17 UTC si esa semana no tiene datos, y a mano | Extrae → `dbt build` → si alguna prueba que detiene falla, **no publica** → exporta Parquet → compara con la semana anterior → publica un release fechado como *latest*. Escribe un resumen en la página de la corrida, también si algo falla |
+| `docs.yml` | Al fusionar a `main` | Publica la [documentación de dbt](https://francode8.github.io/radar-contratacion/) en GitHub Pages, hecha con la muestra inventada |
 
-- *Secrets:* `SOCRATA_APP_TOKEN` y `SAL_SEUDONIMOS`. La sal es la misma del `.env`: con otra cambiarían todas las claves de los proveedores.
-- GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad. Hace falta un mecanismo *keepalive* (se define en la Fase 6).
-- GitHub avisa por correo cuando un workflow falla. La insignia de estado va en el README.
+Por qué así: [ADR-006](decisiones/ADR-006-publicacion-semanal.md). Qué mirar cada lunes y qué hacer si falla: [guía de operación](operacion.md).
+
+- **Todo o nada.** Los ocho Parquet se suben a un borrador, se comprueba que llegaron iguales y un solo cambio lo hace visible.
+- **Dos clases de etiqueta:** `datos-AAAA-MM-DD` para los datos, siempre *latest*, y `vX.Y.Z` para el código.
+- **Permisos:** cada job tiene los suyos, y solo el que publica puede escribir. Las acciones van fijadas por su SHA.
+- ***Secrets:*** `SOCRATA_APP_TOKEN` y `SAL_SEUDONIMOS`, solo en los pasos que los usan. La sal es la misma del `.env`: con otra cambiarían todas las claves de los proveedores, y la comparación lo detendría.
+- **Avisos:** GitHub manda un correo cuando una corrida falla, pero no cuando nunca empieza. Por eso la fecha de los datos está en el README.
+- **Los 60 días:** GitHub apaga los horarios de un repositorio público sin actividad. El release semanal es la actividad.
 - Power BI: con Service, refresco programado el martes contra las URLs del release *latest*; sin Service, refresco manual en Desktop.
 
 ---

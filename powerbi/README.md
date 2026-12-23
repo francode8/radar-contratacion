@@ -39,13 +39,15 @@ Instálalo desde Microsoft Store (busca «Power BI Desktop») o desde la página
 3. Si pregunta cómo conectarse a `https://github.com/`, elige **Anónimo**: el release es público.
 4. Revisa los tipos como en el paso anterior. Si también cargaste el archivo local, cambia el nombre de esta consulta para distinguirlas. Luego **Cerrar y aplicar.**
 
-**Qué trae cada release.** La v0.1.0 trae el Atlántico de 2025: 119 filas y 31.793 contratos. Desde la v0.2.0 el archivo trae todos los años, de noviembre de 2016 a diciembre de 2026: 904 filas y 191.548 contratos. Con `"latest"`, el informe pasa solo de la una a la otra. Entonces cambian el total de la tarjeta y el título del visual, que hablan de 2025. Desde la v0.3.0 hay siete archivos más, los de la estrella, y este conserva sus columnas y sus tipos.
+**Qué trae cada release.** La v0.1.0 trae el Atlántico de 2025: 119 filas y 31.793 contratos. Desde la v0.2.0 el archivo trae todos los años, desde noviembre de 2016. Con `"latest"`, el informe pasa solo de la una a la otra. Entonces cambian el total de la tarjeta y el título del visual, que hablan de 2025. Desde la v0.3.0 hay siete archivos más, los de la estrella, y este conserva sus columnas y sus tipos.
+
+**Los datos de cada semana.** Cada lunes sale un release `datos-AAAA-MM-DD`, con la fecha de la foto y los ocho archivos. Las versiones `vX.Y.Z` son del código, y desde la v0.4.0 no traen archivos.
 
 **Por qué lleva `Binary.Buffer`.** Según la [documentación del conector Parquet](https://learn.microsoft.com/en-us/power-query/connectors/parquet), `Parquet.Document` solo lee directamente archivos locales, de Azure Blob Storage y de ADLS Gen2. Un archivo pequeño de otra fuente, como GitHub, se lee si antes se carga completo en memoria con `Binary.Buffer`. Sin eso aparece el error *«Parquet.Document cannot be used with streamed binary values»*.
 
 **Por qué `RelativePath`.** Con la URL partida en una base fija (`https://github.com`) y una ruta relativa, el servicio de Power BI puede validar el origen y programar el refresco en la nube. Este proyecto no lo usa todavía: el servicio pide una cuenta de trabajo o de estudio.
 
-**`Etiqueta`.** `"v0.1.0"` lee siempre el mismo archivo. `"latest"` lee el del último release publicado, así que sigue las actualizaciones. GitHub no cuenta los pre-releases como «latest».
+**`Etiqueta`.** `"v0.1.0"` o `"datos-AAAA-MM-DD"` leen siempre el mismo archivo. `"latest"` lee el de la última semana publicada: basta con actualizar el informe. Ninguna versión de código queda como «latest».
 
 ## 4. El visual de la F2
 
@@ -60,7 +62,7 @@ La F2 probó la cadena con un gráfico de contratos por mes. Así se arma, con u
 
 > **Sin probar todavía en Power BI.** Esta sección sale de la documentación de Microsoft y se comprueba en la F9.
 
-Desde la v0.3.0 cada release trae también las siete tablas de la estrella. En el centro están los hechos, que se cuentan y se suman; alrededor, las dimensiones, por las que se filtra.
+Desde la v0.3.0, cada release de datos trae también las siete tablas de la estrella. En el centro están los hechos, que se cuentan y se suman; alrededor, las dimensiones, por las que se filtra.
 
 | Archivo | Una fila por |
 |---|---|
