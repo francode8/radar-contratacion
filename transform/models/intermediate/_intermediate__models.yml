@@ -109,10 +109,10 @@ models:
         description: >-
           «sin cambios»: no hay versiones, días adicionados ni adiciones pendientes, y es el valor
           actual. «primera versión»: la primera modificación suspende, reactiva o concluye el
-          contrato, que no cambia su valor, y es el de esa versión; no sirve si también puede traer
-          otro cambio, ni si vale cero y el contrato no. «adjudicado» o «precio base»: el del proceso,
-          si solo puede ser de este contrato y no está a diez veces o más de lo que valía. Nulo si no
-          se puede estimar.
+          contrato, lo que casi nunca cambia su valor, y es el de esa versión; no sirve si también
+          puede traer otro cambio, ni si vale cero y el contrato no. «adjudicado» o «precio base»:
+          el del proceso, si solo puede ser de este contrato y no está a diez veces o más de lo
+          que valía. Nulo si no se puede estimar.
         data_tests:
           - accepted_values:
               arguments:

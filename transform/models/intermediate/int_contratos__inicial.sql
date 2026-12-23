@@ -18,7 +18,7 @@ primeras as (
         id_contrato,
         count(*) over (partition by id_contrato) as cuantas,
         valor_version,
-        -- Suspender, reactivar o concluir un contrato no cambia su valor.
+        -- Suspender, reactivar o concluir un contrato casi nunca cambia su valor.
         tipo in ('Suspensión', 'Reactivación', 'Conclusion') as conserva_el_valor,
         trae_otro_cambio,
         fecha_inicio,
