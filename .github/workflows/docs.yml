@@ -50,6 +50,8 @@ jobs:
   publicar:
     name: Publicar en GitHub Pages
     needs: armar
+    # Lanzado a mano desde otra rama, el flujo arma la página para probarla y no la publica.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

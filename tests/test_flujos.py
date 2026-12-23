@@ -6,13 +6,10 @@ import math
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
-
-from muestra_sintetica import MUESTRA, SAL_INVENTADA, escribir_raw
 
 RAIZ = Path(__file__).resolve().parents[1]
 FLUJOS = sorted((RAIZ / ".github" / "workflows").glob("*.yml"))
@@ -23,8 +20,35 @@ SAL = "${{ secrets.SAL_SEUDONIMOS }}"
 TOKEN_SOCRATA = "${{ secrets.SOCRATA_APP_TOKEN }}"
 TOKEN_GITHUB = "${{ github.token }}"
 
-PUBLICAR = 'uv run --locked python -m radar.publicacion publicar | tee -a "$GITHUB_STEP_SUMMARY"'
-BORRADOR = PUBLICAR.replace("publicar |", "publicar --borrador |")
+A_LA_PAGINA = ' | tee -a "$GITHUB_STEP_SUMMARY"'
+HACE_FALTA = 'uv run --locked python -m radar.publicacion hace-falta >> "$GITHUB_OUTPUT"'
+PUBLICAR = f"uv run --locked python -m radar.publicacion publicar{A_LA_PAGINA}"
+BORRADOR = f"uv run --locked python -m radar.publicacion publicar --borrador{A_LA_PAGINA}"
+
+# Lo que corre cada job, en orden, y con qué condición.
+PREPARAR = [("actions/checkout", None), ("astral-sh/setup-uv", None), ("uv sync --locked", None)]
+SI_VA_A_SALIR = "github.event_name == 'schedule' || inputs.hasta != 'comparar'"
+PASOS = {
+    "decidir": [*PREPARAR, (HACE_FALTA, None)],
+    "construir": [
+        *PREPARAR,
+        ("make sal", None),
+        ("make extract", None),
+        ("make frescura", None),
+        ("make build", None),
+        ("make export", None),
+        (f"make novedades{A_LA_PAGINA}", None),
+        # También si algo falló: es el que lo explica.
+        (f"make resumen{A_LA_PAGINA}", "${{ !cancelled() }}"),
+        ("actions/upload-artifact", SI_VA_A_SALIR),
+    ],
+    "publicar": [
+        *PREPARAR,
+        ("actions/download-artifact", None),
+        (PUBLICAR, "inputs.hasta != 'borrador'"),
+        (BORRADOR, "inputs.hasta == 'borrador'"),
+    ],
+}
 
 en_cada_flujo = pytest.mark.parametrize("ruta", FLUJOS, ids=lambda ruta: ruta.stem)
 
@@ -39,6 +63,18 @@ def _pasos(ruta: Path) -> list[tuple[str, dict]]:
     """Cada paso, con el nombre de su job."""
     jobs = _flujo(ruta)["jobs"]
     return [(nombre, paso) for nombre, job in jobs.items() for paso in job["steps"]]
+
+
+def _que_corre(paso: dict) -> str:
+    """El comando, o la acción sin su versión."""
+    return paso["run"] if "run" in paso else paso["uses"].split("@")[0]
+
+
+def _que_leen_secretos(ruta: Path) -> list[str]:
+    """Las expresiones que dan un secreto o el token de GitHub, estén donde estén. Hay más de una
+    forma de escribirlas: ``secrets.SAL``, ``secrets['SAL']``, ``toJSON(secrets)``."""
+    expresiones = re.findall(r"\$\{\{.*?\}\}", ruta.read_text(encoding="utf-8"), re.DOTALL)
+    return [e for e in expresiones if re.search("secrets|token|tojson", e, re.IGNORECASE)]
 
 
 # --- En todos los flujos ---
@@ -77,11 +113,44 @@ def test_un_comando_no_lleva_expresiones(ruta):
 @en_cada_flujo
 def test_el_flujo_con_secretos_no_corre_en_pr(ruta):
     """El código de un PR puede ser de cualquiera."""
-    if "secrets." in ruta.read_text(encoding="utf-8"):
+    if _que_leen_secretos(ruta):
         assert _flujo(ruta)["on"].keys() <= {"schedule", "workflow_dispatch"}
 
 
 # --- La actualización semanal ---
+
+
+def test_corre_los_lunes_en_la_manana_y_al_mediodia():
+    """En UTC: las 06:17 y las 12:17 de Bogotá. Con otro número pasaría a otro día, sin avisar."""
+    assert _flujo(SEMANAL)["on"]["schedule"] == [
+        {"cron": "17 11 * * 1"},
+        {"cron": "17 17 * * 1"},
+    ]
+
+
+@pytest.mark.parametrize("job", list(PASOS))
+def test_cada_job_corre_estos_pasos_y_ninguno_mas(job):
+    """A un paso con una condición de más, GitHub lo salta y da la corrida por buena. Y cada comando
+    es uno solo: lo que se le agregue con ``&&`` corre con los mismos datos y permisos."""
+    pasos = _flujo(SEMANAL)["jobs"][job]["steps"]
+    assert [(_que_corre(paso), paso.get("if")) for paso in pasos] == PASOS[job]
+
+
+def test_ninguna_parte_del_flujo_trae_opciones_de_mas():
+    """``defaults`` o ``shell`` cambian cómo falla un comando; ``continue-on-error`` lo tapa; un
+    ``env`` del flujo le llega a todos."""
+    flujo = _flujo(SEMANAL)
+    assert flujo.keys() == {"name", "on", "permissions", "concurrency", "defaults", "jobs"}
+    assert flujo["defaults"] == {"run": {"shell": "bash"}}
+    assert flujo["jobs"].keys() == PASOS.keys()
+    basicas = {"name", "runs-on", "timeout-minutes", "permissions", "steps"}
+    assert {nombre: job.keys() - basicas for nombre, job in flujo["jobs"].items()} == {
+        "decidir": {"outputs"},
+        "construir": {"needs", "if", "env"},
+        "publicar": {"needs", "if"},
+    }
+    conocidas = {"name", "id", "if", "env", "run", "uses", "with", "timeout-minutes"}
+    assert [paso["name"] for _, paso in _pasos(SEMANAL) if paso.keys() - conocidas] == []
 
 
 def test_cada_secreto_llega_solo_a_sus_pasos():
@@ -91,21 +160,19 @@ def test_cada_secreto_llega_solo_a_sus_pasos():
     con_sal = {"SAL_SEUDONIMOS": SAL}
     con_github = {"GITHUB_TOKEN": TOKEN_GITHUB}
     assert variables == {
-        ("decidir", 'uv run --locked python -m radar.publicacion hace-falta >> "$GITHUB_OUTPUT"'): (
-            con_github
-        ),
+        ("decidir", HACE_FALTA): con_github,
         ("construir", "make sal"): con_sal,
         ("construir", "make extract"): {"SOCRATA_APP_TOKEN": TOKEN_SOCRATA},
         ("construir", "make frescura"): con_sal,
         ("construir", "make build"): con_sal,
-        ("construir", 'make novedades | tee -a "$GITHUB_STEP_SUMMARY"'): con_github,
+        ("construir", f"make novedades{A_LA_PAGINA}"): con_github,
         ("publicar", PUBLICAR): con_github,
         ("publicar", BORRADOR): con_github,
     }
     # Ni en el flujo, ni en un job, ni en los datos de una acción.
     en_los_pasos = [valor for variable in variables.values() for valor in variable.values()]
-    texto = SEMANAL.read_text(encoding="utf-8")
-    assert len(re.findall(r"secrets\.|github\.token", texto)) == len(en_los_pasos)
+    assert sorted(_que_leen_secretos(SEMANAL)) == sorted(en_los_pasos)
+    assert _flujo(SEMANAL)["jobs"]["construir"]["env"] == {"DBT_LOG_LEVEL": "none"}
 
 
 def test_solo_publicar_puede_escribir():
@@ -229,45 +296,14 @@ def test_ningun_paso_falla_en_silencio(comando, tmp_path):
     assert resultado.returncode == 3
 
 
-def test_ningun_paso_sigue_como_si_nada():
-    flujo = _flujo(SEMANAL)
-    partes = [*flujo["jobs"].values(), *(paso for _, paso in _pasos(SEMANAL))]
-    assert not [parte for parte in partes if "continue-on-error" in parte or "shell" in parte]
-    # Solo el resumen corre después de una falla: es el que la explica.
-    aunque_falle = [paso for _, paso in _pasos(SEMANAL) if re.search(r"\w\(\)", paso.get("if", ""))]
-    assert [paso["run"] for paso in aunque_falle] == [
-        'make resumen | tee -a "$GITHUB_STEP_SUMMARY"'
-    ]
-
-
-def test_una_corrida_no_corta_a_otra():
-    """Cancelarla a mitad de camino dejaría un borrador, y dos a la vez se borrarían el suyo."""
-    turno = _flujo(SEMANAL)["concurrency"]
-    assert turno["cancel-in-progress"] is False
-    assert "${{" not in turno["group"]
-
-
-def test_un_build_que_falla_no_escribe_nada_en_el_registro(tmp_path):
-    """El registro es público, y un error de dbt puede traer el valor que no pudo convertir."""
-    raw = tmp_path / "raw"
-    escribir_raw(raw, {tabla: filas for tabla, filas in MUESTRA.items() if tabla != "proveedores"})
-    orden = [Path(sys.executable).with_name("dbt"), "build", "--select", "stg_secop__proveedores"]
-    carpetas = ["--target-path", tmp_path / "target", "--log-path", tmp_path / "logs"]
-    proyecto = ["--project-dir", "transform", "--profiles-dir", "transform"]
-    variables = {
-        "RADAR_RAW": str(raw),
-        "RADAR_WAREHOUSE": str(tmp_path / "radar.duckdb"),
-        "SAL_SEUDONIMOS": SAL_INVENTADA,
-        "PYTHON_DOTENV_DISABLED": "1",
+def test_una_corrida_no_corta_a_otra_ni_le_quita_el_turno():
+    """Cancelarla a mitad de camino dejaría un borrador, y dos a la vez se borrarían el suyo. Sin
+    ``queue: max`` solo espera una: otra que llegue cancela a esa, y podría ser el respaldo."""
+    assert _flujo(SEMANAL)["concurrency"] == {
+        "group": "actualizacion-semanal",
+        "cancel-in-progress": False,
+        "queue": "max",
     }
-    resultado = subprocess.run(
-        [*orden, *proyecto, *carpetas],
-        cwd=RAIZ,
-        env={**os.environ, **variables, **_flujo(SEMANAL)["jobs"]["construir"]["env"]},
-        capture_output=True,
-        text=True,
-    )
-    assert (resultado.returncode, resultado.stdout + resultado.stderr) == (1, "")
 
 
 # --- La página de dbt ---
@@ -275,7 +311,7 @@ def test_un_build_que_falla_no_escribe_nada_en_el_registro(tmp_path):
 
 def test_la_pagina_sale_de_la_muestra_inventada():
     """Es pública: al servidor que la arma no llegan ni los secretos ni los datos reales."""
-    assert "secrets." not in PAGINA.read_text(encoding="utf-8")
+    assert _que_leen_secretos(PAGINA) == []
     comandos = [paso["run"] for _, paso in _pasos(PAGINA) if "run" in paso]
     assert comandos == ["uv sync --locked", "make docs-sintetico"]
 
@@ -293,3 +329,5 @@ def test_quien_publica_la_pagina_no_puede_tocar_el_codigo():
         "publicar": {"pages": "write", "id-token": "write"},
     }
     assert flujo["on"]["push"] == {"branches": ["main"]}
+    # A mano se puede lanzar desde otra rama: ahí solo se arma, para probarla.
+    assert flujo["jobs"]["publicar"]["if"] == "github.ref == 'refs/heads/main'"

@@ -17,6 +17,7 @@ import pytest
 import yaml
 
 from muestra_sintetica import (
+    MUESTRA,
     SAL_INVENTADA,
     adicion,
     contrato,
@@ -497,6 +498,31 @@ def test_la_actualizacion_semanal_corre_los_pasos_de_make_pipeline():
     llamada = re.compile(r"\S*make( \w+|\[\d+\]: .*)")
     todo = [linea for linea in _plan_de_make("pipeline") if not llamada.fullmatch(linea)]
     assert todo == [linea for objetivo in objetivos[:-2] for linea in _plan_de_make(objetivo)]
+
+
+@necesita_make
+def test_un_build_que_falla_no_escribe_nada_en_el_registro(tmp_path):
+    """El registro es público, y un error de dbt puede traer el valor que no pudo convertir. Corre
+    la línea de ``make build``: una opción suya le gana a la variable que pone el flujo."""
+    raw = tmp_path / "raw"
+    escribir_raw(raw, {tabla: filas for tabla, filas in MUESTRA.items() if tabla != "proveedores"})
+    carpetas = f"RADAR_RAW={raw}", f"RADAR_WAREHOUSE={tmp_path / 'radar.duckdb'}"
+    (construir,) = _comandos(_plan_de_make("build", "ENV_FILE=", *carpetas))
+    aparte = f"--target-path {tmp_path / 'target'} --log-path {tmp_path / 'logs'}"
+    variables = {
+        "SAL_SEUDONIMOS": SAL_INVENTADA,
+        "PYTHON_DOTENV_DISABLED": "1",
+        **_trabajo("actualizacion_semanal.yml", "construir")["env"],
+    }
+    resultado = subprocess.run(
+        f"{construir} --select stg_secop__proveedores {aparte}",
+        shell=True,
+        cwd=RAIZ,
+        env=os.environ | variables,
+        capture_output=True,
+        text=True,
+    )
+    assert (resultado.returncode, resultado.stdout + resultado.stderr) == (1, "")
 
 
 def test_ningun_paso_del_ci_se_salta_ni_falla_en_silencio():

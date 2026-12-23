@@ -23,10 +23,13 @@ on:
 # Ningún permiso por defecto: cada job pide el suyo.
 permissions: {}
 
-# Una corrida a la vez, y ninguna corta a otra: cancelarla a mitad de camino dejaría un borrador.
+# Una corrida a la vez, y ninguna corta a otra: cancelarla a mitad de camino dejaría un borrador. Las
+# demás esperan en fila. Sin queue: max solo espera una, y otra que llegue la cancela: así, lanzar una
+# a mano podría quitar de la fila el respaldo del lunes.
 concurrency:
   group: actualizacion-semanal
   cancel-in-progress: false
+  queue: max
 
 # Con bash escrito, un comando con | se detiene si falla cualquiera de sus partes (pipefail).
 defaults:
