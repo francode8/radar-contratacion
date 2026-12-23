@@ -25,6 +25,10 @@ Comparar, impedir, publicar y resumir es Python con pruebas. El YAML solo los ll
 
 Lo firma `github-actions[bot]`. Los releases anteriores no se tocan. **Lo que alguien ya descargó no se puede recuperar.**
 
+**Además, en cada corrida quedan a la vista:**
+- **los ocho Parquet, como artefacto, durante un día.** Así pasan de `construir` a `publicar`. Quien tenga cuenta de GitHub puede bajarlos, aunque la publicación se cancele o falle después;
+- **el registro y el resumen,** desde que se escriben. Llevan solo conteos.
+
 ### Con qué permisos
 
 | Job | Permiso en GitHub | Secretos |
@@ -47,13 +51,17 @@ No se publica nada si:
 ### Cómo lo detienes tú
 
 - **Pausarlo:** en GitHub, *Actions → Actualización semanal → ··· → Disable workflow*.
-- **Cortar una corrida:** *Cancel workflow*. Hasta el último paso, nada es público.
-- **Devolver una publicación:** `gh release edit <anterior> --latest` y `gh release delete datos-AAAA-MM-DD --cleanup-tag`.
+- **Cortar una corrida:** *Cancel workflow*. Hasta el último paso, ni los releases ni *latest* cambian.
+- **Devolver una publicación,** en este orden:
+  1. pausarlo. Si no, el respaldo del mismo lunes no ve datos de la semana y publica otra vez lo mismo;
+  2. `gh release edit <anterior> --latest`;
+  3. `gh release delete datos-AAAA-MM-DD --cleanup-tag`;
+  4. corregir el problema y activarlo de nuevo.
 
 ### Qué más subo o publico, una sola vez
 
-1. **El canario** (Task 0): un PR a `main` con un archivo de 16 líneas, sin permisos ni secretos. Corre unos segundos cada media hora, hasta que lo reemplace la versión de verdad. Va antes de las revisiones porque GitHub solo dispara horarios desde `main`. Es lo único que se fusiona sin pasar por Codex ni por la sesión principal.
-2. **La rama de la F6,** antes de las revisiones, para ensayar con tus secretos en los servidores de GitHub. Los ensayos llegan como máximo a un borrador, que solo ves tú. Los ocho Parquet sí quedan un día como artefacto de la corrida, y quien tenga cuenta de GitHub podría bajarlos: son del mismo tipo que los ya publicados. **El PR no se abre hasta que terminen las dos revisiones.**
+1. **El canario** (Task 0): un PR a `main` con un archivo corto, sin permisos ni secretos. Corre unos segundos cada hora, hasta que lo reemplace la versión de verdad, y **falla a propósito la primera vez** para ver si te llega el correo. Va antes de las revisiones porque GitHub solo dispara horarios desde `main`. Es lo único que se fusiona sin la revisión de Codex.
+2. **La rama de la F6,** antes de las revisiones, para ensayar con tus secretos en los servidores de GitHub. Los ensayos llegan como máximo a un borrador, que solo ves tú, y dejan el mismo artefacto de un día. **El PR no se abre hasta que terminen las dos revisiones.**
 3. **La primera publicación,** lanzada a mano después de fusionar y antes del lunes. Así el lunes no estrena nada.
 4. **La v0.4.0,** solo código y nunca *latest*, después del segundo lunes.
 
@@ -61,7 +69,7 @@ No se publica nada si:
 
 1. Aprobar este plan.
 2. Encender GitHub Pages antes de fusionar: *Settings → Pages → Source: GitHub Actions*. Es un cambio de configuración del repositorio.
-3. Decirme si te llegó el correo del fallo que voy a provocar (Task 8).
+3. Decirme si te llega el correo del canario. Es un fallo a propósito, y prueba el aviso que importa: el de una corrida programada.
 4. Responder las preguntas de la Task 10 antes de fusionar.
 
 ## Fechas
@@ -79,14 +87,16 @@ Si el domingo 27 en la noche no está listo y probado, todo se corre una semana:
 **GitHub**
 - `schedule` y `workflow_dispatch` solo funcionan si el archivo ya está en `main`. Una vez ahí, una corrida a mano puede usar la versión de otra rama: así se ensaya el archivo exacto que se va a fusionar ([documentación](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)).
 - Un horario puede atrasarse, y en horas de mucha carga, como el inicio de cada hora, algunas corridas se pierden.
-- **Riesgo nuevo:** hay varios reportes recientes de repositorios nuevos donde el horario nunca se dispara, aunque a mano sí funcione ([1](https://github.com/orgs/community/discussions/215653), [2](https://github.com/orgs/community/discussions/215257), [3](https://github.com/orgs/community/discussions/201738)). El nuestro es del 21 de diciembre.
+- **Riesgo nuevo:** hay reportes recientes de repositorios nuevos donde el horario nunca se dispara, aunque a mano sí funcione ([1](https://github.com/orgs/community/discussions/215653), [2](https://github.com/orgs/community/discussions/215257)), y otro donde llega con 8 a 14 horas de atraso y se pierde un día ([3](https://github.com/orgs/community/discussions/201738)). El nuestro es del 21 de diciembre.
+- **Una corrida que falla avisa; una que nunca empieza, no.** Por eso la fecha de los últimos datos va a la vista en el README.
 - Si varios releases salen del mismo commit, hay que decir cuál es *latest*. Un borrador o un pre-release nunca lo es.
-- **La regla de los 60 días:** la documentación no define «actividad», pero hay evidencia de que publicar un release cuenta. Un repositorio con release diario siguió activo casi 15 meses sin un solo commit; cuando dejó de publicar, GitHub lo apagó justo a los 60 días ([daoudeddy/xmltv-epg](https://github.com/daoudeddy/xmltv-epg)). Una acción de *keepalive* muy conocida, `gautamkrishnar/keepalive-workflow`, está bloqueada desde abril de 2025 por los términos de GitHub.
+- **La regla de los 60 días:** la documentación no define «actividad», pero hay evidencia de que publicar un release cuenta. Un repositorio con release diario siguió activo casi 15 meses sin un solo commit; cuando dejó de publicar, GitHub lo apagó justo a los 60 días ([daoudeddy/xmltv-epg](https://github.com/daoudeddy/xmltv-epg)). Una acción de *keepalive* muy conocida, `gautamkrishnar/keepalive-workflow`, está bloqueada desde abril de 2025 por los términos de GitHub. Otros tres repositorios que publican solos llevan entre 8 y 25 meses sin commits y siguen activos. Como no es una regla escrita, queda anotado comprobarlo cuando este lleve 60 días sin commits.
 - El correo de un fallo le llega a quien cambió por última vez el horario. Será tu cuenta, porque con ella se fusiona.
 
 **Los datos**
 - Las últimas actualizaciones de la fuente fueron entre las 00:47 y las 03:41 de Bogotá. A las 06:17 ya debería haber terminado.
 - La foto lleva la fecha de Bogotá, no la del servidor, que usa UTC. El extractor ya lo hace, y tiene prueba.
+- La hora y los hilos del servidor no cambian los datos: la misma foto da los ocho Parquet idénticos con `TZ=UTC` y con 1 o 4 hilos. Falta verlo en Linux (Task 8).
 - Las cesiones nunca han tocado más de 28 contratos en una semana: el 0,014 %. Con otra sal cambia el 100 %.
 - No hay dos fotos de versiones distintas para medir cuántos contratos desaparecen en una semana. La primera medida saldrá del ensayo.
 
@@ -101,20 +111,23 @@ Si el domingo 27 en la noche no está listo y probado, todo se corre una semana:
 
 1. **Primero lo que puede tumbar la fase:** si GitHub dispara horarios en este repositorio (Task 0) y si datos.gov.co responde desde sus servidores (Task 1).
    - Si el horario no se dispara, te lo digo antes de fusionar y lo decidimos. Lo más simple sería que tu Mac lance la corrida los lunes; lo demás no cambia.
-2. **Dos horarios el mismo lunes:** 06:17 y 12:17 (`17 11 * * 1` y `17 17 * * 1` en UTC). El segundo solo trabaja si esta semana no hay datos. Cubre un horario perdido, la fuente caída y una fuente que cambió a mitad de la foto. Por eso no hay reintentos dentro de la corrida. Costo: si una prueba detiene la primera, te llegan dos correos.
+2. **Dos horarios el mismo lunes:** 06:17 y 12:17 (`17 11 * * 1` y `17 17 * * 1` en UTC). El segundo solo trabaja si esta semana no hay datos. Cubre un horario perdido, la fuente caída y una fuente que cambió a mitad de la foto. Por eso no hay reintentos dentro de la corrida.
+   - Costo: si una prueba detiene la primera, te llegan dos correos.
+   - Si el canario muestra atrasos de horas o corridas perdidas, agrego un tercero el martes a las 06:17. Con 14 horas de atraso, el de las 12:17 caería cuando la fuente se está actualizando.
+   - GitHub ya permite escribir la hora de Bogotá (`timezone`). Uso UTC, que es lo de siempre: Colombia no cambia de hora y da lo mismo.
 3. **Dos clases de etiqueta.** `datos-AAAA-MM-DD` para los datos, siempre *latest*. `vX.Y.Z` para el código, siempre con `--latest=false`: sin archivos de datos, dejaría roto el tablero.
 4. **Tope del 1 % para las claves** *(cambia el plan de trabajo, que pedía cero cambios)*. Son unos 1.900 contratos, casi tantos como todas las cesiones publicadas desde que hay datos (2.174). Exigir cero detendría corridas buenas.
 5. **Todo o nada.** Los ocho archivos se suben a un borrador, se compara el SHA-256 de cada uno y un solo cambio lo hace visible. Si se corta antes, *latest* no se entera, y la corrida siguiente borra el borrador. Repetir la corrida del mismo día no cambia nada.
 6. **Sin *keepalive*** *(cambia el plan de trabajo)*. El release semanal ya es la actividad, sin permisos extra. Si el flujo fallara 60 días seguidos, GitHub lo apagaría, pero antes habría enviado unos 17 correos.
 7. **La página de dbt sale de la muestra inventada,** que no necesita secretos. Muestra lo mismo: modelos, columnas, SQL y linaje.
 8. **`dq_resultados` no se publica todavía.** Sus conteos se ven en el resumen de cada corrida. Será la novena tabla cuando el tablero la use (F9). Corrijo `data/README.md`, que la prometía para esta fase.
-9. **Tres modos a mano:** `comparar` (por defecto, sin permiso de escribir), `borrador` y `publicar`, que solo funciona desde `main`.
+9. **Tres modos a mano:** `comparar` (por defecto, sin permiso de escribir ni artefacto), `borrador` y `publicar`, que solo funciona desde `main`.
 10. **Ejecución:** la hago yo en esta sesión, con TDD, porque cada tarea usa la anterior. Codex revisa toda la rama y después la sesión principal.
 
 ## Restricciones globales
 
 - `make check` en verde antes de cada commit. Las pruebas no salen a internet.
-- **Registros, resúmenes y artefactos llevan solo conteos:** ni nombres, ni documentos, ni filas de ejemplo. Nunca se sube `data/raw/`, la base ni `transform/target/`, tampoco a la caché. Entre jobs solo pasan los ocho Parquet, y se borran al día siguiente.
+- **Registros y resúmenes llevan solo conteos:** ni nombres, ni documentos, ni filas de ejemplo. Nunca se sube `data/raw/`, la base ni `transform/target/`, tampoco a la caché. Entre jobs solo pasan los ocho Parquet, y se borran al día siguiente.
 - La sal y el token llegan solo al paso que los usa. Las acciones van fijadas por SHA. Claude no escribe secretos ni muestra su valor.
 - Commits con Conventional Commits en español y el trailer `Co-Authored-By` de Claude. Nunca directo a `main`.
 - Ni el correo personal ni rutas locales en ningún archivo.
@@ -138,12 +151,14 @@ Si el domingo 27 en la noche no está listo y probado, todo se corre una semana:
 - [ ] **Paso 1:** el archivo completo, que la Task 5 reemplaza:
 
 ```yaml
-# Canario: solo comprueba que GitHub dispara los horarios de este repositorio. No baja, lee ni
-# publica nada. Lo reemplaza la actualización semanal de verdad.
+# Canario: comprueba si GitHub dispara los horarios de este repositorio, con cuánto atraso, y si
+# avisa cuando uno falla. No baja, lee ni publica nada. Lo reemplaza la actualización semanal.
 name: Actualización semanal
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "17 11 * * *" # las dos horas de la versión de verdad, pero todos los días
+    - cron: "17 17 * * *"
+    - cron: "47 * * * *" # y cada hora, para saberlo pronto
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -152,21 +167,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Decir a qué hora llegó
-        run: date -u
+      - name: Anotar la hora esperada y la real
+        env:
+          HORARIO: ${{ github.event.schedule }}
+        run: echo "Horario en UTC $HORARIO · llegó a las $(date -u +%H:%M)"
+      - name: Fallar a propósito la primera vez, para ver si llega el correo
+        if: github.event_name == 'schedule' && github.run_number <= 2
+        run: exit 1
 ```
 
 - [ ] **Paso 2:** `make check`, PR con el milestone F6, CI en verde y fusión con el correo noreply.
-- [ ] **Paso 3:** lanzarlo una vez a mano: GitHub lo exige para poder correrlo después desde otra rama.
-- [ ] **Paso 4:** ver si se dispara solo: `gh api "repos/francode8/radar-contratacion/actions/runs?event=schedule"` debe traer corridas. Si en 12 horas no hay ninguna, aplicar la decisión 1.
+- [ ] **Paso 3:** lanzarlo una vez a mano: GitHub lo exige para poder correrlo después desde otra rama. Es la corrida 1, y la primera programada es la 2.
+- [ ] **Paso 4:** ver si se dispara solo: `gh api "repos/francode8/radar-contratacion/actions/runs?event=schedule"`. La primera debe fallar, y **(tú)** me dices si llegó el correo. Si en 12 horas no hay ninguna, aplicar la decisión 1. El aviso se configura en [Settings → Notifications → Actions](https://github.com/settings/notifications).
+- [ ] **Paso 5:** antes de fusionar la F6, anotar la hora esperada y la real de los dos horarios diarios, y cuántas corridas de cada hora se perdieron. Con eso se decide el tercer horario.
 
 ### Task 1: datos.gov.co y los secretos, desde GitHub
 
 **Archivos:** una versión provisional de `actualizacion_semanal.yml` en la rama de la F6. No se fusiona: la reemplaza la Task 5.
 
-- [ ] **Paso 1:** un solo job, a mano y con `contents: read`: `make sal`, y `make extract`, `make build` y `make export` con `ANIO=2025`. Al final, contar cuántos contratos tienen otra `proveedor_key` que en la v0.3.0. Sin artefactos y con `DBT_LOG_LEVEL=none`.
-- [ ] **Paso 2:** subir la rama y correrlo: `gh workflow run actualizacion_semanal.yml --ref ci/f6-actualizacion-semanal`.
-- [ ] **Paso 3: qué debe pasar.** Termina en menos de 30 minutos; no aparece el aviso de que falta el token ni un 403; menos del 1 % de las claves cambia, así que la sal es la misma. Si datos.gov.co rechaza a GitHub, me detengo y te aviso.
+- [ ] **Paso 1: primero en el Mac,** porque el registro de GitHub se puede leer desde que se escribe. Correr los mismos pasos con la misma configuración, guardar toda la salida y buscar en ella los nombres y documentos de la foto, contando coincidencias. También con un fallo provocado. Deben ser cero.
+- [ ] **Paso 2:** un solo job, a mano y con `contents: read`: `make sal`, y `make extract`, `make build` y `make export` con `ANIO=2025`. Al final, contar cuántos contratos tienen otra `proveedor_key` que en la v0.3.0.
+  - La salida de `build` y `export` va a un archivo del servidor; al registro solo llega si pasó o falló, porque la protección de la Task 4 todavía no existe. Sin artefactos.
+- [ ] **Paso 3:** subir la rama y correrlo: `gh workflow run actualizacion_semanal.yml --ref ci/f6-actualizacion-semanal`.
+- [ ] **Paso 4: qué debe pasar.** Termina en menos de 30 minutos; no aparece el aviso de que falta el token ni un 403; menos del 1 % de las claves cambia, así que la sal es la misma. Si datos.gov.co rechaza a GitHub, me detengo y te aviso.
 
 ### Task 2: Novedades
 
@@ -195,19 +218,21 @@ jobs:
 **Interfaces — produce:**
 - `github.Release`: `id: int, etiqueta: str, borrador: bool, previo: bool, publicado: datetime | None, archivos: Mapping[str, str]` (nombre → URL);
 - `github.ClienteGitHub(repositorio: str, token: str | None, *, transporte=None, dormir=time.sleep)` con `releases()`, `crear_borrador(etiqueta, titulo, notas, commit)`, `subir(release, archivo) -> str` (el SHA-256 que calculó GitHub), `publicar(release)`, `borrar(release)` y `descargar(url, destino)`. Repite lo pasajero con `segundos_de_espera`. Ningún error lleva el token;
-- `release.ARCHIVOS`, los ocho de `EXPORTABLES`; `release.fecha_de_la_foto(carpeta: Path) -> date`, que falla si falta un archivo o no son de la misma fecha;
-- `release.anterior(releases) -> Release`: el más reciente ya publicado que trae los ocho;
+- `release.ARCHIVOS`, los de `EXPORTABLES`, que hoy son ocho; `release.fecha_de_la_foto(carpeta: Path) -> date`, que falla si falta un archivo o no son de la misma fecha;
+- `release.anterior(releases) -> Release`: el más reciente ya publicado que trae `fct_contratos` y `fct_modificaciones`, los dos que se comparan. No exige los ocho: el día que se agregue una tabla, ningún release anterior la tendría;
 - `release.hace_falta(releases, evento: str, hoy: date) -> bool`: con `schedule`, solo si no hay un `datos-*` desde el lunes;
 - `release.publicar(github, carpeta: Path, *, commit: str | None, borrador: bool) -> str`: dice qué hizo;
 - `python -m radar.publicacion hace-falta | revisar | publicar [--borrador]`. Las notas llevan las novedades, el commit, la licencia y la atribución.
 
-**El orden de `publicar`:** comparar con el anterior → borrar borradores `datos-*` que quedaron → crear el borrador → subir y comprobar cada SHA-256 → hacerlo visible y *latest* → bajar los ocho sin sesión desde `latest` y comparar otra vez.
+**El orden de `publicar`:** comparar con el anterior → borrar borradores `datos-*` que quedaron → crear el borrador → subir y comprobar cada SHA-256 → hacerlo visible y *latest* → bajarlos sin sesión desde `latest` y comparar otra vez, insistiendo hasta cinco minutos, porque GitHub puede tardar en mostrar el cambio.
 
 - [ ] **Paso 1: escribir las pruebas que fallan,** contra un GitHub falso en memoria (`httpx.MockTransport`):
   - `test_publica_los_ocho_y_quedan_como_latest`;
   - `test_si_se_corta_latest_no_cambia[...]`: un corte al crear, en cada una de las ocho subidas y al publicar; un SHA-256 distinto; y un archivo que GitHub dejó a medias;
   - `test_la_corrida_siguiente_borra_el_borrador_que_quedo`, y nunca un borrador con otra etiqueta;
   - `test_repetir_la_corrida_del_mismo_dia_no_cambia_nada`;
+  - `test_una_tabla_nueva_no_impide_publicar`: el anterior trae ocho archivos y la foto nueva, nueve;
+  - `test_latest_tarda_en_cambiar`: si al final cambia, la corrida pasa. Si no, el mensaje dice que el release ya está publicado y qué hacer;
   - `test_un_impedimento_no_deja_ni_un_borrador`;
   - `test_solo_se_publica_desde_main` y `test_el_modo_borrador_no_publica`;
   - `test_si_main_cambio_un_flujo_lo_dice`: GitHub responde 404 y el mensaje pide volver a correrlo;
@@ -245,7 +270,7 @@ jobs:
 
 - Dos horarios y `workflow_dispatch` con `hasta: comparar | borrador | publicar`. `concurrency` con un solo grupo y `cancel-in-progress: false`: una corrida nunca corta a otra.
 - `construir` llama en orden a `make sal`, `extract`, `frescura`, `build`, `export` y `novedades`, con `DBT_LOG_LEVEL=none`. Aunque algo falle, escribe `make resumen` en la página de la corrida. `timeout-minutes: 120`, que se ajusta con lo que mida la Task 8.
-- Los ocho Parquet pasan a `publicar` solo si la comparación no halló impedimentos. La base y `data/raw/` nunca salen de `construir`.
+- Los ocho Parquet pasan a `publicar` solo si la comparación no halló impedimentos, y nunca en el modo `comparar`. La base y `data/raw/` nunca salen de `construir`.
 - `publicar` baja esos archivos, compara otra vez y publica. Instala las dependencias sin caché, porque puede escribir.
 
 - [ ] **Paso 1: escribir las pruebas que fallan,** leyendo los YAML:
@@ -280,15 +305,19 @@ jobs:
 ### Task 8: Ensayos en GitHub
 
 - [ ] **Paso 1: completo hasta un borrador.** `hasta=borrador` desde la rama, con la foto completa. Medir cada paso y poner `timeout-minutes` en el doble de lo medido o más.
-- [ ] **Paso 2: que no se vio nada.** Sin sesión, el borrador da 404 y `latest` sigue siendo la v0.3.0. Bajar el registro completo y buscar en él, en mi computador, los nombres y documentos de la foto: cero coincidencias.
-- [ ] **Paso 3: otra vez,** para ver que borra el borrador anterior y crea uno nuevo.
-- [ ] **Paso 4: el fallo provocado.** En una rama aparte, quitar «Contratación directa» de `mapa_modalidades.csv` y correrlo. Debe detenerse en el build; `publicar` no corre; no queda ni borrador; `latest` no cambia y el resumen dice qué hacer. **(Tú)** confirmas si llegó el correo. Para revisarlo: [Settings → Notifications → Actions](https://github.com/settings/notifications).
-- [ ] **Paso 5:** ajustar los topes si lo medido lo pide, borrar los borradores y la rama del ensayo, y anotar los tiempos.
+- [ ] **Paso 2: que no se vio nada.** Sin sesión, el borrador da 404 y `latest` sigue siendo la v0.3.0. Bajar el registro completo y buscar en él, en el Mac, los nombres y documentos de la foto: cero coincidencias.
+- [ ] **Paso 3: Linux da lo mismo que el Mac.** Bajar la foto completa en el Mac el mismo día y comparar los ocho archivos: ni una fila distinta.
+- [ ] **Paso 4: otra vez,** para ver que borra el borrador anterior y crea uno nuevo.
+- [ ] **Paso 5: el fallo provocado.** En una rama aparte, quitar «Contratación directa» de `mapa_modalidades.csv` y correrlo. Debe detenerse en el build; `publicar` no corre; no queda ni borrador; `latest` no cambia y el resumen dice qué hacer. Esta corrida es a mano y prueba la puerta de calidad; el aviso de una programada lo prueba el canario.
+- [ ] **Paso 6:** ajustar los topes si lo medido lo pide, borrar los borradores y la rama del ensayo, y anotar los tiempos.
 
 ### Task 9: Documentos
 
-- [ ] **Paso 1: crear** `docs/decisiones/ADR-006-publicacion-semanal.md` (dónde corre, etiquetas, topes, todo o nada, 60 días) y `docs/operacion.md`: qué pasa cada lunes, cómo saber si salió bien, cómo pausar, repetir o devolver, qué hacer con cada fallo y qué fecha viene (festivos de 2028, antes de octubre de 2027).
-- [ ] **Paso 2: actualizar** README (insignia y cómo se actualiza), `diseno_tecnico.md` (§6, §7, §10 y §12), `plan_de_trabajo.md`, ADR-005, `data/README.md`, `powerbi/README.md` (`latest` y las etiquetas `datos-*`) y el borrador de la bitácora. Versión 0.4.0 en `pyproject.toml` y `uv.lock`.
+- [ ] **Paso 1: crear** `docs/decisiones/ADR-006-publicacion-semanal.md` (dónde corre, etiquetas, topes, todo o nada, 60 días) y `docs/operacion.md`:
+  - qué pasa cada lunes y **qué mirar el lunes por la tarde:** si la fecha de los datos no es de hoy, si hay una corrida programada en *Actions* y si el flujo sigue activo. Es la única forma de notar una corrida que nunca empezó;
+  - cómo pausar, repetir o devolver, y qué hacer con cada fallo;
+  - qué viene: los festivos de 2028, antes de octubre de 2027, y comprobar que el flujo siga activo 60 días después del último commit.
+- [ ] **Paso 2: actualizar** README (cómo se actualiza y dos insignias: el estado de la última corrida, de GitHub, y el nombre del último release, que trae la fecha y dibuja shields.io, un servicio externo que solo lee lo público), `diseno_tecnico.md` (§6, §7, §10 y §12), `plan_de_trabajo.md`, ADR-005, `data/README.md`, `powerbi/README.md` (`latest` y las etiquetas `datos-*`) y el borrador de la bitácora. Versión 0.4.0 en `pyproject.toml` y `uv.lock`.
 - [ ] **Paso 3: verificar.** `make check`. **Commit** `docs(f6): actualización semanal y cómo se opera`.
 
 ### Task 10: Revisiones, tu explicación y fusión
