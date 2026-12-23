@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: ind_proceso
+    description: >-
+      Grano: una fila por proceso competitivo que terminó en contrato, aunque haya dado varios. Trae
+      cuántos se presentaron (I04) y cuántos días hubo para ofertar (I09). Los procesos desiertos no
+      están: la fuente se baja a partir de los contratos. Dos modalidades no se comparan entre sí,
+      porque cada una tiene sus plazos.
+    columns:
+      - name: id_del_proceso
+        description: Proceso, en SECOP II.
+        data_tests: [unique, not_null]
+      - name: url_proceso
+        description: Enlace al proceso en SECOP II.
+      - name: entidad_key
+        description: Quién contrata, en dim_entidad.
+        data_tests:
+          - not_null
+          - relationships:
+              name: ind_proceso_con_entidad
+              arguments: {to: ref('dim_entidad'), field: entidad_key}
+      - name: modalidad_key
+        description: Cómo se contrata, en dim_modalidad. Es la del proceso.
+        data_tests:
+          - not_null
+          - relationships:
+              name: ind_proceso_con_modalidad
+              arguments: {to: ref('dim_modalidad'), field: modalidad_key}
+      - name: fecha_publicacion_key
+        description: Día en que se publicó, en dim_fecha.
+        data_tests:
+          - not_null
+          - relationships:
+              name: ind_proceso_con_fecha
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: fecha_publicacion
+        description: Día en que se publicó.
+      - name: fecha_cierre_ofertas
+        description: Último día para presentar ofertas.
+      - name: ventana_dias
+        description: >-
+          Días de calendario entre la publicación y el cierre. Cero si fueron el mismo día. Nulo si la
+          fuente no trae el cierre, o si dice que cerró antes de publicarse (N20).
+        data_tests:
+          - entre:
+              arguments: {desde: 0}
+      - name: n_oferentes
+        description: >-
+          Cuántos proveedores se presentaron. Nulo si la fuente dice cero: el proceso terminó en
+          contrato, así que alguno hubo (N19).
+        data_tests:
+          - entre:
+              arguments: {desde: 1}

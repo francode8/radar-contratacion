@@ -12,11 +12,13 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from muestra_sintetica import DIA, SIN_FIRMA, contrato, escribir_raw
+from muestra_sintetica import AVISO, DIA, SIN_FIRMA, contrato, escribir_raw, proceso
 
 UN_MILLON = "1000000"
+MINIMA, DIRECTA = "Mínima cuantía", "Contratación directa"
 # Más de tres billones de pesos. Van dos iguales, para que ninguno pase el percentil de Q05.
 ENORME = "3141592653589.79"
+MODELOS = ("+ind_proceso", "+dim_entidad", "+dim_modalidad", "+dim_fecha")
 
 
 def _firmado(dia: str, valor: str = UN_MILLON) -> dict[str, str]:
@@ -32,6 +34,45 @@ PRECIOS = [
     contrato(6, **SIN_FIRMA),
     # Antes de 2015 no hay calendario ni índice.
     contrato(7, **_firmado("2014-12-31")),
+]
+
+
+def _abierto(numero: int, **cambios: str) -> dict[str, str]:
+    """Un proceso competitivo con tres oferentes, abierto del 20 al 25 de febrero."""
+    en_competencia = {
+        "modalidad_de_contratacion": MINIMA,
+        "fecha_de_publicacion_del": "2025-02-20T17:00:00.000",
+        "fecha_de_recepcion_de": "2025-02-25T09:00:00.000",
+        "respuestas_al_procedimiento": "3",
+        "proveedores_unicos_con": "3",
+    }
+    return proceso(numero, **en_competencia | cambios)
+
+
+# Cada proceso es el del contrato con su mismo número. El 101 tiene además el contrato 102, y del
+# 104 hay otra fase, la 904, en el mismo portafolio.
+PROCESOS = [
+    _abierto(101),
+    proceso(103),
+    _abierto(104),
+    _abierto(904, id_del_portafolio="CO1.BDOS.2000104"),
+    _abierto(106, fecha_de_recepcion_de="2025-02-20T18:00:00.000"),
+    {**_abierto(107), "fecha_de_recepcion_de": None},
+    _abierto(108, fecha_de_recepcion_de="2025-02-19T18:00:00.000"),
+    _abierto(109, respuestas_al_procedimiento="0", proveedores_unicos_con="0"),
+    _abierto(110),
+]
+CON_PROCESO = [
+    *(contrato(n, modalidad_de_contratacion=MINIMA) for n in (101, 104, 106, 107, 108, 109)),
+    contrato(
+        102,
+        modalidad_de_contratacion=MINIMA,
+        proceso_de_compra="CO1.BDOS.2000101",
+        urlproceso=f"{AVISO}CO1.NTC.101",
+    ),
+    contrato(103),
+    # El contrato dice que es directo, y su proceso, que hubo competencia.
+    contrato(110, modalidad_de_contratacion=DIRECTA),
 ]
 
 
@@ -66,7 +107,7 @@ def _construir(correr_dbt, carpeta: Path, dia: str = DIA, **filas) -> Path:
     escribir_raw(raw, filas, dia)
     assert correr_dbt(raw, warehouse, "seed").success
     _ejecutar(warehouse, "DELETE FROM main.ipc WHERE mes > DATE '2026-11-01'")
-    modelos = ("--select", "+fct_contratos", "--indirect-selection", "cautious")
+    modelos = ("--select", *MODELOS, "--indirect-selection", "cautious")
     resultado = correr_dbt(raw, warehouse, "build", *modelos, "--exclude-resource-type", "seed")
     malos = {n: e for n, e in _estados(resultado).items() if e in {"fail", "error"}}
     assert resultado.success, malos
@@ -76,7 +117,12 @@ def _construir(correr_dbt, carpeta: Path, dia: str = DIA, **filas) -> Path:
 @pytest.fixture(scope="module")
 def base(correr_dbt, tmp_path_factory) -> Path:
     """Todos los casos en una base. No se modifica: quien la dañe, usa una ``_copia``."""
-    return _construir(correr_dbt, tmp_path_factory.mktemp("indicadores"), contratos=PRECIOS)
+    return _construir(
+        correr_dbt,
+        tmp_path_factory.mktemp("indicadores"),
+        contratos=[*PRECIOS, *CON_PROCESO],
+        procesos=PROCESOS,
+    )
 
 
 # --- Pesos constantes y valores extremos ---------------------------------------------------------
@@ -147,3 +193,82 @@ def test_un_hueco_en_el_ipc_detiene_el_build(base, correr_dbt, tmp_path, mes):
     resultado = correr_dbt(base.parent / "raw", warehouse, "build", *modelo)
     assert not resultado.success
     assert _estados(resultado)["fct_contratos_con_valor_constante"] == "fail"
+
+
+# --- I04 e I09: los procesos ---------------------------------------------------------------------
+
+
+def _procesos(warehouse: Path, columna: str) -> dict[int, object]:
+    """Número de cada proceso → esa columna."""
+    filas = _consultar(warehouse, f"SELECT id_del_proceso, {columna} FROM main.ind_proceso")
+    assert len(dict(filas)) == len(filas), "hay procesos repetidos"
+    return {int(id_.removeprefix("CO1.REQ.")) - 3_000_000: valor for id_, valor in filas}
+
+
+def test_ind_proceso_tiene_sus_columnas_y_tipos(base):
+    columnas = _consultar(base, "DESCRIBE main.ind_proceso")
+    assert [(nombre, tipo) for nombre, tipo, *_ in columnas] == [
+        ("id_del_proceso", "VARCHAR"),
+        ("url_proceso", "VARCHAR"),
+        ("entidad_key", "VARCHAR"),
+        ("modalidad_key", "VARCHAR"),
+        ("fecha_publicacion_key", "INTEGER"),
+        ("fecha_publicacion", "DATE"),
+        ("fecha_cierre_ofertas", "DATE"),
+        ("ventana_dias", "INTEGER"),
+        ("n_oferentes", "INTEGER"),
+    ]
+
+
+def test_un_proceso_con_varios_contratos_cuenta_una_vez(base):
+    del_proceso = "FROM main.int_contratos__proceso WHERE id_del_proceso = 'CO1.REQ.3000101'"
+    assert _consultar(base, f"SELECT count(*) {del_proceso}") == [(2,)]
+    assert 101 in _procesos(base, "n_oferentes")  # y no está repetido
+
+
+def test_solo_entran_procesos_competitivos_con_contrato(base):
+    """Ni el 103, que es directo, ni el 904, otra fase del 104 que no terminó en contrato."""
+    assert sorted(_procesos(base, "n_oferentes")) == [101, 104, 106, 107, 108, 109, 110]
+
+
+def test_manda_la_modalidad_del_proceso(base):
+    modalidades = _procesos(
+        base,
+        "(SELECT modalidad FROM main.dim_modalidad AS d "
+        "WHERE d.modalidad_key = ind_proceso.modalidad_key)",
+    )
+    assert modalidades[110] == MINIMA
+
+
+@pytest.mark.parametrize(
+    ("numero", "dias"),
+    [(101, 5), (106, 0), (107, None), (108, None)],
+    ids=["cinco días", "el mismo día", "sin cierre", "cierra antes de publicarse"],
+)
+def test_ventana_de_ofertas(base, numero, dias):
+    """Del 20 de febrero a las 17:00 al 25 a las 9:00 van cinco días de calendario."""
+    assert _procesos(base, "ventana_dias")[numero] == dias
+
+
+def test_cero_oferentes_es_un_dato_que_falta(base):
+    """Terminó en contrato: alguien ofertó, aunque la fuente diga cero."""
+    oferentes = _procesos(base, "n_oferentes")
+    assert (oferentes[101], oferentes[109]) == (3, None)
+
+
+@pytest.mark.parametrize(
+    ("dano", "falla"),
+    [
+        ("DELETE FROM main.ind_proceso WHERE ventana_dias = 0", "ind_proceso_esta_completo"),
+        ("UPDATE main.ind_proceso SET ventana_dias = -1", "entre_ind_proceso_ventana_dias__0"),
+        ("UPDATE main.ind_proceso SET n_oferentes = 0", "entre_ind_proceso_n_oferentes__1"),
+        ("UPDATE main.ind_proceso SET entidad_key = 'huérfana'", "ind_proceso_con_entidad"),
+        ("UPDATE main.ind_proceso SET modalidad_key = 'huérfana'", "ind_proceso_con_modalidad"),
+        ("UPDATE main.ind_proceso SET fecha_publicacion_key = 1", "ind_proceso_con_fecha"),
+    ],
+    ids=["falta un proceso", "ventana negativa", "cero oferentes", "entidad", "modalidad", "fecha"],
+)
+def test_las_pruebas_de_ind_proceso_detectan_el_dano(base, correr_dbt, tmp_path, dano, falla):
+    warehouse = _copia(base, tmp_path, dano)
+    resultado = correr_dbt(base.parent / "raw", warehouse, "test", "--select", "ind_proceso")
+    assert _estados(resultado)[falla] == "fail"

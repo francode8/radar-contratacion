@@ -30,6 +30,8 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 | N16 | contratos | No se puede estimar cuánto valía al firmarse | Queda nulo | 25.229 | 193.681 | 13,03 | 30 % |
 | N17 | contratos | No se puede estimar cuánto duraba al firmarse | Queda nulo | 7.667 | 193.681 | 3,96 | 10 % |
 | N18 | contratos | El precio de su proceso no es creíble: está a diez veces o más de lo que valía | Se marca | 72 | 193.681 | 0,04 | 1 % |
+| N19 | procesos | Competitivo y con contrato, pero dice que nadie ofertó | Queda nulo | 230 | 9.563 | 2,41 | 5 % |
+| N20 | procesos | Competitivo y con contrato, pero sin una ventana de ofertas que se pueda medir | Queda nulo | 3 | 9.563 | 0,03 | 1 % |
 | Q01 | contratos | Termina antes de empezar | Se marca | 23 | 193.681 | 0,01 | 1 % |
 | Q02 | contratos | Valor cero o negativo | Se marca | 654 | 193.681 | 0,34 | 2 % |
 | Q03 | contratos | Sin fecha de firma en un estado que debería tenerla | Se marca | 0 | 193.681 | 0,00 | 1 % |
@@ -42,7 +44,7 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 - **Se marca:** el registro queda, con una columna que dice que tiene el problema. Cada indicador decide si lo usa.
 - **Se cuenta:** el registro queda igual y solo se lleva la cuenta.
 - **Se normaliza:** queda con el valor corregido.
-- **Queda nulo:** no hay dato. La fuente escribe «No Definido» o algo parecido, o no se puede estimar.
+- **Queda nulo:** no hay dato. La fuente escribe «No Definido» o algo parecido, dice algo que no puede ser, o no se puede estimar.
 - **Se excluye:** no pasa al paso siguiente. Son solo tres casos, y van abajo.
 
 **Tope.** Si una regla pasa su tope, `make build` se detiene. Un problema conocido no estorba, pero si de pronto afecta a muchos más registros, algo cambió en la fuente y no se debe publicar. Con menos de 1.000 registros el tope no se revisa. Una regla sin tope (—) es un problema que la fuente trae casi siempre.
@@ -82,6 +84,8 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 ### Procesos
 
 - **N04 · Directo y con contrato, pero dice que no se adjudicó.** La contratación directa no pasa por una adjudicación, y casi toda dice que no. Por eso `adjudicado` solo sirve en los procesos competitivos.
+- **N19 · Nadie ofertó, según la fuente.** Se mide en `ind_proceso`, que solo trae procesos competitivos que terminaron en contrato: alguien tuvo que ofertar. 223 de los 230 dicen además que se adjudicaron, y 196 se publicaron en 2022. Quedan sin número de oferentes y no entran en I04.
+- **N20 · Sin una ventana de ofertas que se pueda medir.** También en `ind_proceso`. Dos cierran antes de publicarse y uno no dice cuándo cierra. No entran en I09.
 
 ### Adiciones y modificaciones
 
@@ -116,6 +120,9 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un dato de una entidad que no trae ninguno de sus contratos | `dim_entidad_vuelve_a_la_fuente` |
 | Un proveedor que se conoce, pero quedó sin su clave | `proveedores_con_su_clave` |
 | Un mart mensual distinto del que se calcula con la estrella. También pasa si un contrato llega sin su entidad: la estrella no sabría en qué departamento va | `mart_contratos_mensual_sale_de_la_estrella` |
+| Un contrato firmado sin su valor en pesos constantes: falta un mes en medio del seed `ipc` | `fct_contratos_con_valor_constante` |
+| Un proceso competitivo que falta en `ind_proceso`, sobra, o no lleva a su entidad, su modalidad o su fecha | `ind_proceso_esta_completo`, `ind_proceso_con_entidad`, `ind_proceso_con_modalidad`, `ind_proceso_con_fecha` |
+| Un indicador fuera de su rango | `entre` |
 | Un calendario al que le falta un día entre el 1 de enero de 2015 y el 31 de diciembre de 2027, o con un año sin festivos | `dim_fecha_sin_huecos` |
 | Un mart que no suma lo mismo que el staging en cada mes, departamento y modalidad, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |
 
@@ -126,6 +133,7 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Una entidad que cambia de NIT, nombre, departamento, ciudad, orden, sector o rama. Si cambia el departamento, además se detiene: el mart mensual y la estrella ya no darían lo mismo | `entidades_sin_cambios` |
 | Un contrato sin su proveedor en el registro o sin su proceso | `contratos_proveedor_registrado`, `contratos_con_proceso` |
 | Un valor cero o negativo, o una fecha fuera de rango (antes de 2015, o más de diez años después de la foto) | `contratos_valor_positivo`, `contratos_fechas_en_rango` |
+| Un mes que el DANE ya publicó y que falta en el seed `ipc` | `ipc_al_dia` |
 | Una tabla con más de diez días sin datos nuevos | `make frescura` |
 
 Hoy `make build` da cinco avisos: 2.943 contratos sin su proveedor en el registro (N02), 654 con valor cero (Q02), 41 sin proceso (N07), 10 con una fecha fuera de rango y 6 con una clase UNSPSC sin nombre.
