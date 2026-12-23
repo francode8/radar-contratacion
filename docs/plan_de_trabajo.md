@@ -258,7 +258,7 @@ Dos decisiones de orden que vale la pena entender:
 
 **Objetivo:** el sistema se actualiza solo y avisa si algo falla.
 
-- [ ] Workflow `actualizacion_semanal.yml`: lunes a las 06:17 de Bogotá, con un respaldo a las 12:17, y ejecución manual.
+- [ ] Workflow `actualizacion_semanal.yml`: lunes a las 06:17 de Bogotá, con dos respaldos (lunes a las 12:17 y martes a las 06:17), y ejecución manual.
 - [ ] *Secrets* en GitHub: el token y la sal, la misma del `.env`.
 - [ ] Puerta de calidad: si falla una prueba que detiene, no se publica nada.
 - [ ] Comprobar que la sal no cambió: los contratos que ya estaban en el release anterior deben conservar la clave de su proveedor. Se acepta hasta el 1 %, porque una cesión también la cambia ([ADR-006](decisiones/ADR-006-publicacion-semanal.md)).
@@ -376,7 +376,7 @@ Con menos horas por semana, el orden se mantiene y las semanas se estiran. Nunca
 | Exposición de datos personales | Media | Alto | Lista blanca de columnas, seudónimos con sal, ítem en el checklist del PR |
 | Crecimiento del alcance | Alta | Medio | No-metas explícitas; las ideas nuevas van al backlog de v2 |
 | Workflows programados desactivados a los 60 días | Baja | Medio | El release semanal cuenta como actividad; comprobarlo al cumplir 60 días sin commits ([ADR-006](decisiones/ADR-006-publicacion-semanal.md)) |
-| GitHub atrasa o pierde la corrida del lunes | Media | Bajo | Respaldo el mismo día, fecha de los datos en el README y qué mirar en la [guía de operación](operacion.md) |
+| GitHub atrasa o pierde la corrida del lunes | Alta | Bajo | Dos respaldos, ejecución manual, fecha de los datos en el README y qué mirar en la [guía de operación](operacion.md) |
 | Abandono a mitad de camino | Media | Alto | Un hito mostrable cada 1–2 semanas; la v0.1 ya se puede enseñar |
 
 ---

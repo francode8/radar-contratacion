@@ -41,7 +41,9 @@ Los hechos que condicionan la decisión:
 
 ## Decisión
 
-**GitHub Actions, cada lunes a las 06:17 de Bogotá, con un respaldo a las 12:17** que solo trabaja si esa semana todavía no tiene datos. El respaldo hace de reintento: cubre un horario perdido, la fuente caída o una fuente que cambió a mitad de la foto.
+**GitHub Actions, cada lunes a las 06:17 de Bogotá, con dos respaldos: el lunes a las 12:17 y el martes a las 06:17.** Los respaldos solo trabajan si esa semana todavía no tiene datos. Hacen de reintento: cubren un horario perdido, la fuente caída o una fuente que cambió a mitad de la foto.
+
+**El del martes está porque GitHub no promete la hora.** En diciembre de 2026 hay reportes de atrasos de 8 a 17 horas y de corridas perdidas ([215049](https://github.com/orgs/community/discussions/215049), [214219](https://github.com/orgs/community/discussions/214219)), sin confirmación de GitHub. Con 14 horas de atraso, el de las 12:17 caería cuando la fuente se está actualizando.
 
 **Tres jobs, cada uno con lo justo:**
 
@@ -86,6 +88,6 @@ La lógica está en Python, con pruebas ([`radar.publicacion`](../../src/radar/p
 
 ## Cuándo se reconsideraría
 
-- Si GitHub pierde lunes seguido: se puede lanzar la misma corrida desde otro lado, sin cambiar lo demás.
+- Si GitHub pierde lunes seguido: se puede lanzar la misma corrida desde otro lado, sin cambiar lo demás. A mano empieza en segundos.
 - Si el tope del 1 % detiene corridas buenas.
 - Si con el Caribe completo (F10) la foto se acerca a las seis horas que puede durar un job.

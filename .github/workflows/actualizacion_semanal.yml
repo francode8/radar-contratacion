@@ -9,9 +9,12 @@ name: Actualización semanal
 on:
   schedule:
     # GitHub lee la hora en UTC. Bogotá va cinco horas atrás todo el año, porque Colombia no cambia
-    # de hora. Es el minuto 17 porque a las horas en punto GitHub atrasa o pierde más corridas.
+    # de hora. Es el minuto 17 porque a las horas en punto GitHub atrasa o pierde más corridas. Aun
+    # así puede tardar horas o perder una: por eso son tres, y las que siguen solo trabajan si la
+    # semana todavía no tiene datos.
     - cron: "17 11 * * 1" # lunes, 06:17 en Bogotá
-    - cron: "17 17 * * 1" # lunes, 12:17: solo trabaja si esta semana todavía no tiene datos
+    - cron: "17 17 * * 1" # lunes, 12:17
+    - cron: "17 11 * * 2" # martes, 06:17
   workflow_dispatch:
     inputs:
       hasta:
@@ -25,7 +28,7 @@ permissions: {}
 
 # Una corrida a la vez, y ninguna corta a otra: cancelarla a mitad de camino dejaría un borrador. Las
 # demás esperan en fila. Sin queue: max solo espera una, y otra que llegue la cancela: así, lanzar una
-# a mano podría quitar de la fila el respaldo del lunes.
+# a mano podría quitar de la fila un respaldo.
 concurrency:
   group: actualizacion-semanal
   cancel-in-progress: false

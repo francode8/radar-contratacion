@@ -548,7 +548,7 @@ Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, 
 | Workflow | Cuándo corre | Qué hace |
 |---|---|---|
 | `ci.yml` | En cada PR | `ruff`, `pytest`, lint de SQL y `dbt build` sobre datos de muestra sin datos personales |
-| `actualizacion_semanal.yml` | Lunes 11:17 UTC (06:17 en Bogotá), otra vez a las 17:17 UTC si esa semana no tiene datos, y a mano | Extrae → `dbt build` → si alguna prueba que detiene falla, **no publica** → exporta Parquet → compara con la semana anterior → publica un release fechado como *latest*. Escribe un resumen en la página de la corrida, también si algo falla |
+| `actualizacion_semanal.yml` | Lunes a las 11:17 y 17:17 UTC, y martes a las 11:17 UTC (06:17 y 12:17 en Bogotá). La primera que lo logra publica, y las demás terminan ahí. También a mano | Extrae → `dbt build` → si alguna prueba que detiene falla, **no publica** → exporta Parquet → compara con la semana anterior → publica un release fechado como *latest*. Escribe un resumen en la página de la corrida, también si algo falla |
 | `docs.yml` | Al fusionar a `main` | Publica la [documentación de dbt](https://francode8.github.io/radar-contratacion/) en GitHub Pages, hecha con la muestra inventada |
 
 Por qué así: [ADR-006](decisiones/ADR-006-publicacion-semanal.md). Qué mirar cada lunes y qué hacer si falla: [guía de operación](operacion.md).

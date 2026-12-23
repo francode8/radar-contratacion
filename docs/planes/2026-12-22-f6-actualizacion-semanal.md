@@ -355,4 +355,7 @@ El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
 - **Un estado de contrato que no conocemos detiene la exportación.** Es texto libre de la fuente, y saldría tal cual en las novedades.
 - **Ningún job usa caché,** y no solo el que publica: guardaría código que después corre con los secretos.
 - **La página de dbt tiene su propia portada,** en español. La de fábrica no decía que los datos son inventados.
+- **Hay un tercer horario, el martes a las 06:17.** El plan lo dejaba para cuando el archivo de prueba mostrara atrasos, y los mostró.
+- **El motivo de un fallo sale en la página de la corrida,** también si no fue dbt. Antes, si fallaba «Exportar», el resumen decía que el build había terminado bien, y el motivo quedaba dentro del registro.
 - **La revisión de Codex encontró 31 problemas** en toda la rama. Se corrigieron 26, y los otros 5 están en el PR con su motivo. Los que tocaban datos personales no se cumplían en la foto real: los ocho archivos traen las mismas filas que antes.
+- **La segunda revisión, de otra sesión de Claude, dañó el código 105 veces** y encontró tres daños que ninguna prueba notaba. El peor habría borrado los releases ya publicados. Los tres ya tienen prueba.

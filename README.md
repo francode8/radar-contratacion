@@ -12,7 +12,7 @@ Cuando esté completo, el radar extraerá con Python los contratos de la API de 
 
 Al final exporta ocho tablas a Parquet, y Power BI las lee desde un GitHub Release ([ADR-004](docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). El CI ejecuta los hooks, las pruebas y `dbt build` sobre una muestra inventada.
 
-**Cada lunes a las 06:17 de Bogotá,** GitHub Actions corre la cadena completa, compara el resultado con el de la semana anterior y publica un [release con los datos](https://github.com/francode8/radar-contratacion/releases/latest) y las novedades de la semana. Si algo no cuadra, no publica nada y los datos anteriores siguen en su lugar ([ADR-006](docs/decisiones/ADR-006-publicacion-semanal.md)). Qué mirar y qué hacer si falla está en la [guía de operación](docs/operacion.md).
+**Cada lunes,** GitHub Actions corre la cadena completa, compara el resultado con el de la semana anterior y publica un [release con los datos](https://github.com/francode8/radar-contratacion/releases/latest) y las novedades de la semana. Si algo no cuadra, no publica nada y los datos anteriores siguen en su lugar ([ADR-006](docs/decisiones/ADR-006-publicacion-semanal.md)). Qué mirar y qué hacer si falla está en la [guía de operación](docs/operacion.md).
 
 ## Uso responsable
 

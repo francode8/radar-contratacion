@@ -120,11 +120,13 @@ def test_el_flujo_con_secretos_no_corre_en_pr(ruta):
 # --- La actualización semanal ---
 
 
-def test_corre_los_lunes_en_la_manana_y_al_mediodia():
-    """En UTC: las 06:17 y las 12:17 de Bogotá. Con otro número pasaría a otro día, sin avisar."""
+def test_corre_el_lunes_dos_veces_y_el_martes_una():
+    """En UTC: 06:17 y 12:17 del lunes, y 06:17 del martes en Bogotá. Con otro número pasaría a otro
+    día, sin avisar. Son tres porque GitHub atrasa o pierde algunas."""
     assert _flujo(SEMANAL)["on"]["schedule"] == [
         {"cron": "17 11 * * 1"},
         {"cron": "17 17 * * 1"},
+        {"cron": "17 11 * * 2"},
     ]
 
 
