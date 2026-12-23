@@ -339,8 +339,10 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
     """Aunque no sea de nadie que se conozca."""
     carpeta = _carpeta(tmp_path)
     base = _cambiar(_base(carpeta), f"UPDATE main.{tabla} SET {columna} = 'Una Persona'")
-    with pytest.raises(ErrorDeExportacion, match=rf"{tabla}\.{columna} no tiene la forma"):
+    with pytest.raises(ErrorDeExportacion, match=rf"{tabla}\.{columna} no tiene la forma") as error:
         exportar(base, carpeta / "export")
+    # No es una fuga: la fuente cambió cómo escribe sus códigos. El mensaje dice dónde se ajusta.
+    assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
 
 
 def test_un_nombre_que_se_muestra_y_lleva_alguien_protegido_es_una_fuga(tmp_path):
@@ -583,6 +585,25 @@ def test_sin_variables_usa_las_carpetas_de_data(monkeypatch, tmp_path, valor):
     _base(tmp_path / "data")
     assert parquet.main([]) == 0
     assert (tmp_path / "data" / "export" / "mart_contratos_mensual.parquet").is_file()
+
+
+def test_un_error_de_duckdb_no_muestra_el_dato(tmp_path, capsys):
+    """El registro de la corrida es público, y DuckDB escribe el valor que no pudo convertir."""
+    carpeta = _carpeta(tmp_path)
+    columnas = ", ".join(
+        f"CAST('Persona Ficticia Uno' AS {tipo}) AS {nombre}" for nombre, tipo in COLUMNAS.items()
+    )
+    base = _cambiar(
+        _base(carpeta),
+        "DROP TABLE main.mart_contratos_mensual; "
+        f"CREATE VIEW main.mart_contratos_mensual AS SELECT {columnas}",
+    )
+    with pytest.raises(duckdb.ConversionException, match="Persona Ficticia Uno"):
+        exportar(base, carpeta / "export")
+    assert parquet.main(["--base", str(base), "--salida", str(carpeta / "export")]) == 1
+    salida = capsys.readouterr()
+    assert salida.err.startswith("Error: ") and "ConversionException" in salida.err
+    assert "Persona" not in salida.out + salida.err
 
 
 def test_main_con_un_mart_que_no_cumple_sale_con_1(tmp_path, capsys):

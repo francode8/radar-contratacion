@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad export novedades docs pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad resumen export novedades docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -86,6 +86,9 @@ build-sintetico: ## Corre dbt sobre la muestra inventada de las pruebas, como en
 
 calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
 	@$(CARPETAS) uv run --locked python -m radar.calidad
+
+resumen: ## Dice qué pruebas pasaron en el último build y qué hacer con la que lo detuvo
+	@$(CARPETAS) uv run --locked python -m radar.resumen
 
 export: ## Exporta los marts publicables a data/export/ (Parquet)
 	$(EXIGE_BUILD)

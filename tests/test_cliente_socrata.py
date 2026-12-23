@@ -368,6 +368,7 @@ def test_token_rechazado_manda_a_revisarlo(estado):
     cliente, _ = _cliente(lambda r: httpx.Response(estado), token=TOKEN)
     with pytest.raises(ErrorDeSocrata, match="SOCRATA_APP_TOKEN") as error:
         cliente.csv("jbjy-vk9h", {"$select": "a"})
+    assert ".env" in str(error.value) and "secrets de GitHub" in str(error.value)
     assert TOKEN not in str(error.value)
 
 

@@ -189,9 +189,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     with ClienteSocrata.desde_entorno() as cliente:
         if not cliente.con_token:
+            # En GitHub Actions, ::warning:: lo muestra en la página de la corrida.
+            en_github = os.environ.get("GITHUB_ACTIONS") == "true"
             print(
-                "Aviso: sin SOCRATA_APP_TOKEN la API aplica una cuota menor. "
-                "Si aparece un error 429, agrega el token a .env y vuelve a correr.",
+                f"{'::warning::' if en_github else 'Aviso: '}Sin SOCRATA_APP_TOKEN la API aplica "
+                "una cuota menor. Si aparece un error 429, agrega el token a .env o a los secrets "
+                "de GitHub y vuelve a correr.",
                 file=sys.stderr,
             )
         try:

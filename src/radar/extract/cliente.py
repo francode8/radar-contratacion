@@ -244,13 +244,13 @@ class ClienteSocrata:
     def _pista(self, estado: int) -> str:
         """Qué hacer ante un estado HTTP de error."""
         if estado in (401, 403) and self.con_token:
-            return "Rechazó el token: revisa SOCRATA_APP_TOKEN en .env."
+            return "Rechazó el token: revisa SOCRATA_APP_TOKEN en .env o en los secrets de GitHub."
         if estado == 414:
             return "La URL es demasiado larga: usa lotes más pequeños (--tam-lote)."
         if estado == 429:
             return (
                 "Limitó las peticiones. Sin token la cuota es menor: agrega SOCRATA_APP_TOKEN a "
-                ".env, o espera unos minutos si ya lo usas."
+                ".env o a los secrets de GitHub, o espera unos minutos si ya lo usas."
             )
         if estado in ESTADOS_PASAJEROS:
             return "Inténtalo más tarde."

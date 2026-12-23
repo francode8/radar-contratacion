@@ -227,16 +227,18 @@ def con_uv_de_mentira(tmp_path) -> tuple[Callable, Path]:
 
 
 @necesita_make
-def test_make_novedades_solo_imprime_las_novedades(con_uv_de_mentira):
-    """Lo que sale va directo a la página de la corrida: make no puede agregar el comando."""
+@pytest.mark.parametrize(
+    ("objetivo", "modulo"),
+    [("novedades", "radar.publicacion revisar"), ("resumen", "radar.resumen")],
+)
+def test_lo_que_va_a_la_pagina_de_la_corrida_sale_solo(con_uv_de_mentira, objetivo, modulo):
+    """make no puede agregar el comando a lo que imprime, ni callar que falló."""
     correr, llamadas = con_uv_de_mentira
-    resultado = correr("novedades")
+    resultado = correr(objetivo)
     assert (resultado.returncode, resultado.stdout) == (0, "")
     (llamada,) = llamadas.read_text(encoding="utf-8").splitlines()
-    assert llamada == "|".join(_carpetas("data").values()) + (
-        "|run --locked python -m radar.publicacion revisar"
-    )
-    assert correr("novedades", codigo=1).returncode != 0
+    assert llamada == f"{'|'.join(_carpetas('data').values())}|run --locked python -m {modulo}"
+    assert correr(objetivo, codigo=1).returncode != 0
 
 
 @necesita_make

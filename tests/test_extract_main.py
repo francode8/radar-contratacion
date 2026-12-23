@@ -65,10 +65,20 @@ def test_un_lote_sin_ids_sale_con_2(tmp_path, capsys, tam_lote):
     assert "--tam-lote" in capsys.readouterr().err
 
 
-def test_sin_token_avisa_y_sigue(usar_api, tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("en_github", "comienzo"), [("true", "::warning::"), ("false", "Aviso: "), (None, "Aviso: ")]
+)
+def test_en_github_el_aviso_sale_en_la_pagina_de_la_corrida(
+    usar_api, monkeypatch, tmp_path, capsys, en_github, comienzo
+):
+    """Un secret vacío no detiene nada, y nadie abre el registro de una corrida que salió bien."""
+    if en_github is None:
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_ACTIONS", en_github)
     usar_api()
     assert foto.main(["--raw", str(tmp_path / "raw")]) == 0
-    assert "sin SOCRATA_APP_TOKEN" in capsys.readouterr().err
+    assert f"{comienzo}Sin SOCRATA_APP_TOKEN" in capsys.readouterr().err.splitlines()[0]
 
 
 def test_un_error_de_la_api_sale_con_1_y_sin_traza(alcance, usar_api, tmp_path, capsys):
@@ -206,7 +216,7 @@ def test_el_token_no_aparece_en_ninguna_parte(usar_api, tmp_path, capsys, caplog
     assert foto.main(["--raw", str(tmp_path / "raw")]) == 0
     assert all(peticion.headers["X-App-Token"] == TOKEN for peticion in api.peticiones)
     salida = capsys.readouterr()
-    assert "sin SOCRATA_APP_TOKEN" not in salida.err
+    assert "Sin SOCRATA_APP_TOKEN" not in salida.err
     assert TOKEN not in salida.out + salida.err + caplog.text
     archivos = [ruta for ruta in (tmp_path / "raw").rglob("*") if ruta.is_file()]
     assert len(archivos) == 10

@@ -329,6 +329,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ErrorDeExportacion as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+    except duckdb.Error as error:
+        # El texto de DuckDB puede traer el valor que no pudo leer, y el registro es público.
+        print(f"Error: no se pudo exportar ({type(error).__name__})", file=sys.stderr)
+        return 1
     for tabla in resumen:
         filas = f"{tabla.filas:,}".replace(",", ".")
         print(f"{tabla.tabla}: {filas} filas en {tabla.archivo}")
@@ -455,15 +459,21 @@ def _buscar_protegidos(
             if columna in FORMAS or _es_personal(texto, simple, protegidos)
         )
         if celdas:
-            problema = (
-                "no tiene la forma que debe tener"
-                if columna in FORMAS
-                else "trae un correo, un número largo, o el nombre o el documento de un proveedor "
-                "protegido"
-            )
+            if columna in FORMAS:
+                problema = "no tiene la forma que debe tener"
+                que_hacer = (
+                    "si la fuente cambió cómo lo escribe (míralo en SECOP II), ajusta FORMAS en "
+                    "src/radar/export/parquet.py; si no, revisa el modelo (ADR-005)"
+                )
+            else:
+                problema = (
+                    "trae un correo, un número largo, o el nombre o el documento de un proveedor "
+                    "protegido"
+                )
+                que_hacer = "revisa el modelo (ADR-005)"
             raise ErrorDeExportacion(
                 f"{exportable.tabla}.{columna} {problema} (celdas: {celdas}). No se exporta nada; "
-                "revisa el modelo (ADR-005)."
+                f"{que_hacer}."
             )
 
 
