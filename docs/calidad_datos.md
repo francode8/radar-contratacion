@@ -85,7 +85,7 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 
 - **N04 · Directo y con contrato, pero dice que no se adjudicó.** La contratación directa no pasa por una adjudicación, y casi toda dice que no. Por eso `adjudicado` solo sirve en los procesos competitivos.
 - **N19 · Nadie ofertó, según la fuente.** Se mide en `ind_proceso`, que solo trae procesos competitivos que terminaron en contrato: alguien tuvo que ofertar. 223 de los 230 dicen además que se adjudicaron, y 196 se publicaron en 2022. Quedan sin número de oferentes y no entran en I04.
-- **N20 · Sin una ventana de ofertas que se pueda medir.** También en `ind_proceso`. Dos cierran antes de publicarse y uno no dice cuándo cierra. No entran en I09.
+- **N20 · Sin una ventana de ofertas que se pueda medir.** También en `ind_proceso`. Dos cierran antes de publicarse y uno no dice cuándo cierra. También contaría uno publicado fuera del calendario, y hoy no hay. No entran en I09.
 
 ### Adiciones y modificaciones
 
@@ -121,10 +121,10 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un proveedor que se conoce, pero quedó sin su clave | `proveedores_con_su_clave` |
 | Un mart mensual distinto del que se calcula con la estrella. También pasa si un contrato llega sin su entidad: la estrella no sabría en qué departamento va | `mart_contratos_mensual_sale_de_la_estrella` |
 | Un contrato firmado sin su valor en pesos constantes: falta un mes en medio del seed `ipc` | `fct_contratos_con_valor_constante` |
-| Un proceso competitivo que falta en `ind_proceso`, sobra, o no lleva a su entidad, su modalidad o su fecha | `ind_proceso_esta_completo`, `ind_proceso_con_entidad`, `ind_proceso_con_modalidad`, `ind_proceso_con_fecha` |
+| Un proceso competitivo que falta en `ind_proceso`, sobra, o no lleva a su entidad, su modalidad o su fecha. También uno con un contrato firmado y una modalidad sin clasificar: podría ser competitivo | `ind_proceso_esta_completo`, `ind_proceso_con_entidad`, `ind_proceso_con_modalidad`, `ind_proceso_con_fecha` |
 | Proveedores cuyas partes del valor de una entidad no suman uno | `participaciones_suman_uno` |
-| Un indicador repetido, que no suma los mismos contratos que la estrella o que no lleva a su entidad o a su año | `ind_entidad_anual_grano_unico`, `ind_entidad_anual_cuadra`, `ind_entidad_anual_con_entidad`, `ind_entidad_anual_con_fecha` |
-| Un indicador sin valor y sin una nota que diga por qué, o con un valor que no sale de su numerador y su denominador | `ind_entidad_anual_se_explica` |
+| Un indicador que falta o se repite, que no suma los mismos contratos que la estrella o que no lleva a su entidad o a su año | `ind_entidad_anual_grano_unico`, `ind_entidad_anual_cuadra`, `ind_entidad_anual_con_entidad`, `ind_entidad_anual_con_fecha` |
+| Un indicador sin valor y sin una nota que diga por qué, con un valor que no sale de su numerador y su denominador, o sin totales cuando sí se puede juntar | `ind_entidad_anual_se_explica` |
 | Un indicador fuera de su rango: una participación de 0 a 1, una razón desde 0, el HHI de 0 a 10.000 | `participaciones_entre_0_y_1`, `razones_desde_0`, `hhi_entre_0_y_10000`, `entre` |
 | Un calendario al que le falta un día entre el 1 de enero de 2015 y el 31 de diciembre de 2027, o con un año sin festivos | `dim_fecha_sin_huecos` |
 | Un mart que no suma lo mismo que el staging en cada mes, departamento y modalidad, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |
@@ -155,7 +155,7 @@ Un *seed* es un CSV pequeño que se versiona con el código (`transform/seeds/`)
 | `ipc` | Índice de precios por mes, desde enero de 2015 | DANE, serie de empalme (base diciembre de 2018 = 100) | Con cada boletín mensual ([cómo](operacion.md#qué-viene)) |
 | `festivos` | Festivos de 2015 a 2027 | Ley 51 de 1983 y Ley 2578 de 2026 | Si cambia la ley o hacen falta más años |
 | `ley_garantias` | Periodos en que se restringe la contratación por elecciones | Ley 996 de 2005 y las fechas de cada elección | Al fijarse una elección |
-| `mapa_modalidades` | El grupo de cada modalidad | Propia | Si `make build` avisa de una modalidad nueva |
+| `mapa_modalidades` | El grupo de cada modalidad | Propia | Si `make build` avisa de una modalidad nueva, o se detiene por ella |
 | `mapa_fases` | La fase de cada proceso, en español | Propia | Si `make build` avisa de una fase nueva |
 | `mapa_tipos_empresa` | Los tipos de empresa del registro, y cuáles muestran su nombre ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)) | Propia | Si `make build` avisa de un tipo nuevo |
 | `reglas_calidad` | Estas reglas, con su tratamiento y su tope | Propia | Al cambiar una regla |

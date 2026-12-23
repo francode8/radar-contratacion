@@ -21,11 +21,12 @@ Formato fijo:
 - `ind_proceso` (9.563 filas) dice cuántos proveedores se presentaron a cada proceso competitivo y cuántos días hubo para ofertar.
 - Cada contrato trae ahora su valor en pesos de diciembre de 2025 y si es un valor extremo.
 - Las [fichas](indicadores.md) dicen qué mide cada indicador, cómo se lee y qué límites tiene. El ejemplo se repite con cuatro consultas sobre los archivos crudos, sin usar el SQL del proyecto: las 22 cifras dan igual, salvo un centavo de redondeo.
-- También rehíce desde el crudo la cuenta de las 562 casillas (una entidad en un año). Los contratos, el valor, la directa, el régimen especial, diciembre y la víspera dan igual en todas.
+- También rehíce desde el crudo la cuenta de las 562 casillas (una entidad en un año). Los contratos, el valor, la directa y el régimen especial dan igual en todas. Diciembre y la víspera, en los años en que la tabla los trae.
 - Escribí [tres hallazgos preliminares](hallazgos_preliminares.md), cada uno con una explicación legítima y lo que no dice.
 - La ejecución financiera (I11) no se publica: el 23 % de los contratos no tiene nada facturado. Por entidad, diría quién registra sus pagos, no quién paga.
 - Dos reglas de calidad nuevas. Ya son 27.
 - Las pruebas corren en cuatro procesos a la vez. En mi Mac tardan menos de dos minutos y medio. Una tras otra, en GitHub tardaban más de nueve, y el CI tiene quince.
+- Codex revisó toda la rama: 1 hallazgo crítico, 19 importantes y 12 menores, con 4 repetidos. De los 28 distintos se corrigieron 18, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Los otros 10 quedan como están, con el motivo en el PR. En la tabla real solo cambiaron 12 filas que no muestran valor: su total pasó de vacío a cero.
 
 **Qué aprendí:**
 - Un total puede ser una sola entidad. Las 25 que contratan todos los años firmaban 65 % más, y ya tenía escrito que todas contrataban más. Al mirarlas una por una, el aumento era de una. Las otras 24 firman lo mismo.
@@ -35,6 +36,8 @@ Formato fijo:
 - Un cero puede ser un dato que falta. En 230 procesos la fuente dice que nadie ofertó, pero terminaron en contrato.
 - Un vacío sin explicación confunde. Puede ser que haya pocos contratos, que el año no haya terminado o que ese año no hubiera restricción. Son cosas distintas, y ahora cada fila lo dice.
 - Los cortes del HHI que cita todo el mundo, 1.500 y 2.500, son de una guía de fusiones de empresas de Estados Unidos. Allá ya los cambiaron. No sirven para decir si una entidad está «muy concentrada».
+- Una mediana no dice qué pasa en cada caso. Había escrito que la directa bajaba «entidad por entidad» al separar los servicios, porque la mediana bajaba. Al contar, baja en 74 casillas de 132, y en 24 sube.
+- Una guarda puede fallar por su propia excepción. La de datos personales dejaba pasar todo lo que tuviera forma de etiqueta, y «Persona natural · » con las diez cifras de una cédula la tiene. Ahora esas diez tienen que salir de la clave del proveedor. En la foto real no había pasado.
 - El mismo NIT puede venir escrito de dos maneras. Al comparar por NIT cruzaban 511 de las 562 casillas; por el código de la entidad, todas.
 - Un número muy grande no siempre cabe. Multiplicar un valor por el índice de precios se desborda en `DECIMAL(18,2)`, y DuckDB detiene el build. Hay que convertirlo antes.
 

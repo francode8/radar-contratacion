@@ -414,7 +414,7 @@ No hace falta revisar uno por uno. En cada corrida, estas pruebas detienen el bu
 - `fct_contratos_vuelve_a_la_fuente` y `fct_modificaciones_vuelve_a_la_fuente`: no falta, sobra ni se repite ninguna fila, y cada columna que viene de la fuente dice lo mismo que el staging. El proveedor, las estimaciones y el orden de las versiones los calcula un modelo intermedio, y se comparan con él: eso prueba que llegan bien, no que la estimación acierte.
 - `dim_entidad_vuelve_a_la_fuente`: cada dato de una entidad lo trae alguno de sus contratos.
 - `mart_contratos_mensual_concilia_con_staging` y `mart_contratos_mensual_sale_de_la_estrella`: el mart mensual da lo mismo por los dos caminos, grupo por grupo.
-- `ind_entidad_anual_cuadra`: los indicadores suman los mismos contratos y el mismo valor que la estrella, y los mismos procesos y oferentes que `ind_proceso`.
+- `ind_entidad_anual_cuadra`: en cada entidad, año y ámbito, los indicadores suman los mismos contratos y el mismo valor que la estrella, y los mismos procesos y oferentes que `ind_proceso`. Ninguna medida falta.
 - `exclusiones_contadas`: el staging tiene las filas de la fuente, menos las que cuenta una regla.
 
 Un paso antes, `make extract` compara cada consulta con el conteo de la API.
@@ -546,7 +546,7 @@ Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Gar
 | Indicadores | Hay una fila por entidad, año, ámbito y medida, y suma lo mismo que la estrella | Detiene | pruebas singulares `ind_entidad_anual_grano_unico` y `_cuadra` |
 | Indicadores | Un valor se muestra con 30 contratos o más y sale de su numerador y su denominador; uno vacío trae su nota | Detiene | prueba singular `ind_entidad_anual_se_explica` |
 | Indicadores | Las participaciones van de 0 a 1 y las de los proveedores suman 1; el HHI va de 0 a 10.000 | Detiene | prueba genérica `entre` y singular `participaciones_suman_uno` |
-| Indicadores | Los procesos competitivos con contrato están todos, una vez cada uno | Detiene | prueba singular `ind_proceso_esta_completo` y dbt `unique` |
+| Indicadores | Los procesos competitivos con contrato están todos, una vez cada uno, y ninguno con un contrato firmado trae una modalidad nueva | Detiene | prueba singular `ind_proceso_esta_completo` y dbt `unique` |
 | Indicadores | El seed `ipc` trae cada mes que el DANE ya debió publicar | Avisa | prueba singular `ipc_al_dia` |
 | Exportación | Cada Parquet trae solo sus columnas, con su tipo, y es idéntico a su tabla | Detiene: no se publica ninguno | Python (`make export`) |
 | Exportación | Ninguna celda de texto es el nombre o el documento de una persona protegida | Detiene: no se publica ninguno | Python (`make export`) |
@@ -664,7 +664,7 @@ Ranking proveedor =
 RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contratos] )
 ```
 
-`HHI entidad` sirve para cualquier filtro, pero no exige un mínimo de contratos. Para una entidad y un año, el que se muestra es el de `ind_entidad_anual`. Cómo se lee esa tabla: [`powerbi/README.md`](../powerbi/README.md), §6.
+`HHI entidad` sirve para filtrar una entidad por año, modalidad o categoría. No sirve con un filtro de proveedor: el total seguiría siendo el de todos, y solo sumaría los escogidos. Tampoco exige un mínimo de contratos ni aparta los que no dicen su proveedor. Para una entidad y un año, el que se muestra es el de `ind_entidad_anual`. Cómo se lee esa tabla: [`powerbi/README.md`](../powerbi/README.md), §6.
 
 ### Buenas prácticas del modelo semántico
 

@@ -80,9 +80,27 @@ PROCESOS = [
     _abierto(108, fecha_de_recepcion_de="2025-02-19T18:00:00.000"),
     _abierto(109, respuestas_al_procedimiento="0", proveedores_unicos_con="0"),
     _abierto(110),
+    # Antes de 2015 no hay calendario.
+    _abierto(
+        111,
+        fecha_de_publicacion_del="2014-08-01T09:00:00.000",
+        fecha_de_recepcion_de="2014-08-04T09:00:00.000",
+    ),
+    # El único de 2023, y dice que no ofertó nadie.
+    _abierto(
+        112,
+        fecha_de_publicacion_del="2023-02-20T09:00:00.000",
+        fecha_de_recepcion_de="2023-02-25T09:00:00.000",
+        respuestas_al_procedimiento="0",
+        proveedores_unicos_con="0",
+    ),
+    _abierto(113, fecha_de_recepcion_de="2025-02-20T09:00:00.000"),
 ]
 CON_PROCESO = [
-    *(contrato(n, modalidad_de_contratacion=MINIMA) for n in (101, 104, 106, 107, 108, 109)),
+    *(
+        contrato(n, modalidad_de_contratacion=MINIMA)
+        for n in (101, 104, 106, 107, 108, 109, 111, 112, 113)
+    ),
     contrato(
         102,
         modalidad_de_contratacion=MINIMA,
@@ -110,17 +128,15 @@ def _varios(
     cuantos: int, entidad: int, proveedor: int = 1, valor: str = UN_MILLON, **cambios: str
 ) -> list[dict[str, str]]:
     """Contratos iguales de un proveedor con una entidad."""
-    partes = _partes(entidad, proveedor)
-    return [
-        contrato(next(_numeros), valor_del_contrato=valor, **partes, **cambios)
-        for _ in range(cuantos)
-    ]
+    partes = _partes(entidad, proveedor) | cambios
+    return [contrato(next(_numeros), valor_del_contrato=valor, **partes) for _ in range(cuantos)]
 
 
 # Cada caso tiene una entidad propia, para que ninguno cambie la cuenta de otro. La 1 es la que trae
 # contrato() si no se dice otra.
 LA_DE_SIEMPRE, A_MANO, NEGATIVO, CON_29, CON_30, CAMBIOS = range(1, 7)
 VISPERA, EN_CERO, SIETE_PROVEEDORES, CON_PROCESOS, PRIMERA_SEMANA, EN_NOVIEMBRE = range(7, 13)
+SIN_PROVEEDOR = 13
 
 # La cuenta a mano: 30 contratos de 2025 por 100 millones, de cuatro proveedores.
 CIEN_MILLONES = [
@@ -130,9 +146,10 @@ CIEN_MILLONES = [
     *_varios(5, A_MANO, proveedor=4, valor="2000000", modalidad_de_contratacion=ESPECIAL),
 ]
 
-# Un contrato que sube un millón y dura 30 días más; uno que baja un millón y termina diez días
+# Un contrato que sube un millón y dura 30 días más; uno que baja dos millones y termina diez días
 # antes; uno del que no se sabe cuánto valía al firmarse; uno sin inicio, del que no se sabe cuánto
-# duraba, y 27 que no cambian. Los plazos conocidos son todos de 183 días.
+# duraba, y 27 que no cambian. Los plazos conocidos son todos de 183 días. En 2024 hay uno solo, y
+# tampoco se sabe cuánto valía.
 CON_CAMBIOS = {
     "contratos": [
         contrato(
@@ -154,13 +171,14 @@ CON_CAMBIOS = {
             valor_del_contrato="1000000",
             fecha_de_inicio_del_contrato=None,
         ),
+        contrato(605, **_partes(CAMBIOS), **_firmado("2024-03-04")),
         *_varios(27, CAMBIOS),
     ],
     "procesos": [
         proceso(601, valor_total_adjudicacion="1000000"),
-        proceso(602, valor_total_adjudicacion="2000000"),
+        proceso(602, valor_total_adjudicacion="3000000"),
     ],
-    "adiciones": [adicion(numero, numero) for numero in (601, 602, 603)],
+    "adiciones": [adicion(numero, numero) for numero in (601, 602, 603, 605)],
     "modificaciones": [
         modificacion(
             601,
@@ -169,9 +187,29 @@ CON_CAMBIOS = {
             fecha_fin_contrato="2025-10-04T05:00:00.000",
             dias_extendidos="30",
         ),
-        *(modificacion(numero, numero, valor_modificacion="1000000") for numero in (602, 603)),
+        *(modificacion(numero, numero, valor_modificacion="1000000") for numero in (602, 603, 605)),
     ],
 }
+
+# Uno de un millón; uno mal escrito en la fuente, y otro que valía un millón cuando se suspendió y
+# hoy está mal escrito.
+CON_NEGATIVOS = {
+    "contratos": [
+        *_varios(1, NEGATIVO),
+        *_varios(1, NEGATIVO, valor="-500000"),
+        contrato(801, **_partes(NEGATIVO), valor_del_contrato="-5000000"),
+    ],
+    "adiciones": [adicion(801, 801, tipo="Suspensión")],
+    "modificaciones": [modificacion(801, 801, valor_modificacion="1000000")],
+}
+
+# De 60 contratos, 30 servicios de dos proveedores por mitades y 30 obras que no dicen de quién son.
+NADIE = {"documento_proveedor": "No Definido", "codigo_proveedor": "No Definido"}
+CON_Y_SIN_PROVEEDOR = [
+    *_varios(15, SIN_PROVEEDOR, proveedor=1),
+    *_varios(15, SIN_PROVEEDOR, proveedor=2),
+    *_varios(30, SIN_PROVEEDOR, tipo_de_contrato="Obra", **NADIE),
+]
 
 # En 2022, la contratación directa se restringió desde el 29 de enero.
 EN_2022 = [
@@ -277,8 +315,7 @@ def base(correr_dbt, tmp_path_factory) -> Path:
             *PRECIOS,
             *CON_PROCESO,
             *CIEN_MILLONES,
-            *_varios(1, NEGATIVO),
-            *_varios(1, NEGATIVO, valor="-500000"),
+            *CON_NEGATIVOS["contratos"],
             *_varios(29, CON_29),
             *_varios(30, CON_30),
             *CON_CAMBIOS["contratos"],
@@ -287,10 +324,11 @@ def base(correr_dbt, tmp_path_factory) -> Path:
             *SEIS_Y_UNO,
             *CON_OFERENTES["contratos"],
             *_varios(1, EN_NOVIEMBRE, fecha_de_firma="2026-11-30T23:59:59.900"),
+            *CON_Y_SIN_PROVEEDOR,
         ],
         procesos=[*PROCESOS, *CON_CAMBIOS["procesos"], *CON_OFERENTES["procesos"]],
-        adiciones=CON_CAMBIOS["adiciones"],
-        modificaciones=CON_CAMBIOS["modificaciones"],
+        adiciones=[*CON_CAMBIOS["adiciones"], *CON_NEGATIVOS["adiciones"]],
+        modificaciones=[*CON_CAMBIOS["modificaciones"], *CON_NEGATIVOS["modificaciones"]],
     )
 
 
@@ -411,7 +449,7 @@ def test_cada_proceso_trae_su_enlace_y_sus_fechas(base):
 def test_solo_entran_procesos_competitivos_con_contrato(base):
     """Ni el 103, que es directo, ni el 904, otra fase del 104 que no terminó en contrato."""
     de_estos_casos = [n for n in sorted(_procesos(base, "n_oferentes")) if n < 700]
-    assert de_estos_casos == [101, 104, 106, 107, 108, 109, 110]
+    assert de_estos_casos == [101, 104, 106, 107, 108, 109, 110, 111, 112, 113]
 
 
 def test_manda_la_modalidad_del_proceso(base):
@@ -425,11 +463,19 @@ def test_manda_la_modalidad_del_proceso(base):
 
 @pytest.mark.parametrize(
     ("numero", "dias"),
-    [(101, 5), (106, 0), (107, None), (108, None)],
-    ids=["cinco días", "el mismo día", "sin cierre", "cierra antes de publicarse"],
+    [(101, 5), (106, 0), (107, None), (108, None), (113, None), (111, None)],
+    ids=[
+        "cinco días",
+        "el mismo día",
+        "sin cierre",
+        "cierra antes de publicarse",
+        "cierra unas horas antes",
+        "se publicó antes del calendario",
+    ],
 )
 def test_ventana_de_ofertas(base, numero, dias):
-    """Del 20 de febrero a las 17:00 al 25 a las 9:00 van cinco días de calendario."""
+    """Del 20 de febrero a las 17:00 al 25 a las 9:00 van cinco días de calendario. Los que quedan
+    sin ventana los cuenta la regla N20, y el de antes del calendario tampoco tiene año en I04."""
     assert _procesos(base, "ventana_dias")[numero] == dias
 
 
@@ -448,6 +494,12 @@ def test_cero_oferentes_es_un_dato_que_falta(base):
             "WHERE id_del_proceso = 'CO1.REQ.3000106'",
             "ind_proceso_esta_completo",
         ),
+        # La fuente cambia cómo la escribe: ya no está en el mapa, y sus procesos no entran.
+        (
+            f"DELETE FROM main.mapa_modalidades WHERE modalidad = '{MINIMA}'; "
+            "DELETE FROM main.ind_proceso",
+            "ind_proceso_esta_completo",
+        ),
         ("UPDATE main.ind_proceso SET ventana_dias = -1", "entre_ind_proceso_ventana_dias__0"),
         ("UPDATE main.ind_proceso SET n_oferentes = 0", "entre_ind_proceso_n_oferentes__1"),
         ("UPDATE main.ind_proceso SET entidad_key = 'huérfana'", "ind_proceso_con_entidad"),
@@ -457,6 +509,7 @@ def test_cero_oferentes_es_un_dato_que_falta(base):
     ids=[
         "falta un proceso",
         "sobra un proceso",
+        "una modalidad que no se conoce",
         "ventana negativa",
         "cero oferentes",
         "entidad",
@@ -493,14 +546,19 @@ def test_a_que_ambitos_pertenece_un_contrato(base, numero, esperados):
 
 
 def test_un_valor_negativo_cuenta_como_contrato_y_no_resta(base):
-    """La fuente lo escribió mal (Q02), y una suma con él daría participaciones de más de uno."""
+    """La fuente lo escribió mal (Q02). Con él, una suma daría participaciones de más de uno y una
+    razón negativa, que detiene el build."""
     contratos, valor, el_constante = _consultar(
         base,
         "SELECT count(*), sum(valor), min(valor_constante) FROM main.int_contratos__ambito "
         "JOIN main.dim_entidad USING (entidad_key) "
         f"WHERE ambito = '{TODOS}' AND codigo_entidad = '{70_000_000 + NEGATIVO}'",
     )[0]
-    assert (contratos, valor, el_constante) == (2, 1_000_000, 0)
+    assert (contratos, valor, el_constante) == (3, 1_000_000, 0)
+    # Valían dos millones al firmarse, y uno bajó a cero: no puede bajar más de lo que valía.
+    pocos = "Menos de 30 contratos"
+    assert _fila(base, NEGATIVO, "razon_adiciones") == (None, 0, 2_000_000, 3, 3, pocos)
+    assert _fila(base, NEGATIVO, "razon_reducciones") == (None, 1_000_000, 2_000_000, 3, 3, pocos)
 
 
 def test_las_participaciones_suman_uno(base):
@@ -681,6 +739,14 @@ def test_oferentes(base):
     assert promedio == (2.2, 66, 30, 30, 31, None)
 
 
+def test_sin_un_solo_dato_el_numerador_es_cero_y_no_nulo(base):
+    """Nulo quiere decir otra cosa: que esa fila no se puede juntar."""
+    ninguno = _fila(base, LA_DE_SIEMPRE, "pct_un_oferente", anio=2023)
+    assert ninguno == (None, 0, 0, 0, 1, "Menos de 30 procesos")
+    ninguno = _fila(base, CAMBIOS, "pct_contratos_con_adicion", anio=2024)
+    assert ninguno == (None, 0, 0, 0, 1, "Menos de 30 contratos")
+
+
 def test_los_oferentes_van_en_el_anio_en_que_se_publico_el_proceso(base):
     filas = _consultar(
         base,
@@ -701,6 +767,16 @@ def test_un_solo_proveedor_da_diez_mil(base):
     assert _valores(base, CON_30, "hhi", "pct_mayor_proveedor") == [10_000, 1]
 
 
+def test_los_que_no_dicen_su_proveedor_no_son_uno_solo(base):
+    """Juntos parecerían el mayor proveedor. Quedan fuera del reparto, y la base lo dice."""
+    repartidos = (30_000_000, 30, 60, None)
+    assert _fila(base, SIN_PROVEEDOR, "hhi") == (5000, None, *repartidos)
+    assert _fila(base, SIN_PROVEEDOR, "pct_mayor_proveedor") == (0.5, None, *repartidos)
+    # Entre las obras no hay ni uno conocido.
+    obras = _fila(base, SIN_PROVEEDOR, "hhi", ambito=SIN_SERVICIOS)
+    assert obras == (None, None, 0, 0, 30, "Menos de 30 contratos")
+
+
 def test_cada_ambito_usa_la_misma_formula(base):
     """Con todos, el séptimo proveedor tiene la mitad: 50² + 6 × 8,33². Sin la prestación de
     servicios quedan los otros seis, iguales: 6 × 16,67²."""
@@ -717,7 +793,7 @@ def test_el_hhi_es_el_de_la_medida_dax(base):
         """
         WITH sumas AS (
             SELECT entidad_key, year(fecha_firma) AS anio, proveedor_key, sum(valor_contrato) AS v
-            FROM main.fct_contratos WHERE fecha_firma_key > 0 GROUP BY ALL
+            FROM main.fct_contratos WHERE fecha_firma_key > 0 AND proveedor_key <> '-1' GROUP BY ALL
         ), partes AS (
             SELECT entidad_key, anio, v / sum(v) OVER (PARTITION BY entidad_key, anio) * 100 AS p
             FROM sumas
@@ -735,10 +811,11 @@ def test_el_hhi_es_el_de_la_medida_dax(base):
 
 
 def test_lo_que_sube_no_se_compensa_con_lo_que_baja(base):
-    """Los 30 valían 31 millones al firmarse. Uno subió un millón y otro bajó un millón."""
+    """Los 30 valían 32 millones al firmarse. Uno subió un millón y otro bajó dos."""
     adiciones = _fila(base, CAMBIOS, "razon_adiciones")
-    assert adiciones == (0.032258, 1_000_000, 31_000_000, 30, 31, None)
-    assert _fila(base, CAMBIOS, "razon_reducciones") == adiciones
+    assert adiciones == (0.03125, 1_000_000, 32_000_000, 30, 31, None)
+    reducciones = _fila(base, CAMBIOS, "razon_reducciones")
+    assert reducciones == (0.0625, 2_000_000, 32_000_000, 30, 31, None)
 
 
 def test_el_contrato_sin_valor_inicial_baja_la_cobertura(base):
@@ -790,11 +867,12 @@ def test_con_29_no_se_muestra_y_se_explica(base):
     # Un conteo se muestra siempre.
     assert _fila(base, CON_29, "contratos") == (29, 29, None, 29, 29, None)
     procesos = _fila(base, LA_DE_SIEMPRE, "pct_un_oferente")
-    assert procesos == (None, 0, 6, 6, 7, "Menos de 30 procesos")
+    assert procesos == (None, 0, 7, 7, 8, "Menos de 30 procesos")
 
 
 def test_si_el_valor_suma_cero_no_hay_participacion(base):
-    for medida in ("pct_valor_directa", "pct_mayor_proveedor", "hhi", "razon_adiciones"):
+    del_reparto = ("pct_mayor_proveedor", "pct_cinco_mayores", "hhi")
+    for medida in ("pct_valor_directa", *del_reparto, "razon_adiciones"):
         assert _fila(base, EN_CERO, medida)[::5] == (None, "El denominador es cero"), medida
     assert _fila(base, EN_CERO, "pct_contratos_directa").valor == 1
     assert _fila(base, EN_CERO, "valor") == (0, 0, None, 30, 30, None)
@@ -861,6 +939,22 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
             "DELETE FROM main.ind_entidad_anual WHERE indicador = 'I04' AND anio = 2024",
             "ind_entidad_anual_cuadra",
         ),
+        # Los 30 millones de una entidad pasan a la otra, que tenía cero.
+        (
+            "UPDATE main.ind_entidad_anual SET numerador = 30000000 - numerador "
+            "WHERE medida = 'valor' AND entidad_key IN (SELECT entidad_key FROM main.dim_entidad "
+            f"WHERE codigo_entidad IN ('{70_000_000 + CON_30}', '{70_000_000 + EN_CERO}'))",
+            "ind_entidad_anual_cuadra",
+        ),
+        (
+            "DELETE FROM main.ind_entidad_anual "
+            "WHERE medida = 'pct_valor_directa' AND ambito = 'Sin extremos'",
+            "ind_entidad_anual_cuadra",
+        ),
+        (
+            "UPDATE main.ind_entidad_anual SET nota = NULL WHERE nota = 'IPC provisional'",
+            "ind_entidad_anual_cuadra",
+        ),
         (
             "UPDATE main.ind_entidad_anual SET valor = 1.2 WHERE medida = 'pct_mayor_proveedor' "
             "AND valor = 0.4",
@@ -890,6 +984,15 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
             "ind_entidad_anual_se_explica",
         ),
         (
+            "UPDATE main.ind_entidad_anual SET valor = 0, nota = NULL "
+            "WHERE medida = 'pct_cinco_mayores' AND nota = 'El denominador es cero'",
+            "ind_entidad_anual_se_explica",
+        ),
+        (
+            "UPDATE main.ind_entidad_anual SET numerador = NULL WHERE medida = 'pct_un_oferente'",
+            "ind_entidad_anual_se_explica",
+        ),
+        (
             "UPDATE main.ind_entidad_anual SET valor = valor + 0.01 "
             "WHERE medida = 'pct_valor_directa' AND valor = 0.4",
             "ind_entidad_anual_se_explica",
@@ -905,12 +1008,17 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
         "un contrato de menos",
         "un centavo de menos",
         "unos procesos de menos",
+        "el valor de otra entidad",
+        "una medida que falta",
+        "un IPC provisional sin nota",
         "una participación de 1,2",
         "una razón negativa",
         "un HHI de 10.001",
         "un nulo sin nota",
         "un valor con 29 contratos",
         "una base mayor que el total",
+        "un reparto de cero sin nota",
+        "un numerador que falta",
         "un valor que no es su cociente",
         "entidad",
         "fecha",

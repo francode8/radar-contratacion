@@ -93,9 +93,10 @@ casillas as (
         count_if(es_vispera) as n_vispera,
         sum(if(es_vispera, valor, 0)) as valor_vispera,
         -- Lo que sube y lo que baja van aparte: juntos, uno taparía al otro.
-        count(valor_inicial_estimado) as n_inicial,
-        coalesce(sum(valor_inicial_estimado), 0) as valor_inicial,
-        count_if(valor_adicionado > 0) as n_suben,
+        count(valor_inicial) as n_inicial,
+        coalesce(sum(valor_inicial), 0) as valor_inicial,
+        -- count_if da nulo si no hay un solo dato, y ahí van cero.
+        count(*) filter (valor_adicionado > 0) as n_suben,
         sum(if(valor_adicionado > 0, valor_adicionado, 0)) as lo_que_sube,
         sum(if(valor_adicionado < 0, -valor_adicionado, 0)) as lo_que_baja,
         count_if(con_plazo) as n_plazo,
@@ -111,6 +112,8 @@ reparto as (
         entidad_key,
         anio,
         ambito,
+        sum(contratos) as n,
+        sum(valor) as valor,
         max(participacion) as parte_del_mayor,
         sum(participacion) filter (where puesto <= 5) as parte_de_los_cinco,
         sum(power(participacion * 100, 2)) as hhi
@@ -125,7 +128,7 @@ procesos as (
         count(*) as n,
         count(n_oferentes) as n_con_dato,
         coalesce(sum(n_oferentes), 0) as oferentes,
-        count_if(n_oferentes = 1) as n_con_uno
+        count(*) filter (n_oferentes = 1) as n_con_uno
     from {{ ref('ind_proceso') }}
     where fecha_publicacion_key > 0
     group by entidad_key, year(fecha_publicacion)
@@ -157,12 +160,12 @@ medidas as (
             '{{ medida }}' as medida,
             '{{ unidad }}' as unidad,
             null as numerador,
-            cast(casillas.valor as decimal(18, 2)) as denominador,
+            cast(coalesce(reparto.valor, 0) as decimal(18, 2)) as denominador,
             {{ del_reparto }} as del_reparto,
-            casillas.n as n_base,
+            coalesce(reparto.n, 0) as n_base,
             casillas.n as n_total
         from casillas
-        inner join reparto
+        left join reparto
             on
                 casillas.entidad_key = reparto.entidad_key
                 and casillas.anio = reparto.anio

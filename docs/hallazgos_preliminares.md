@@ -43,7 +43,7 @@ Son patrones del conjunto y no nombran entidades. Las tres tablas se calcularon 
 
 **Cómo se comprobó.**
 
-- **Pasa entidad por entidad.** En 132 casillas (una entidad en un año) hay datos para comparar. En la del medio, la directa baja del 62,3 % al 19,3 %.
+- **No pasa en todas.** En 132 casillas (una entidad en un año) hay datos para comparar. En 74 la parte directa baja, y la mitad de esas baja 54 puntos o más. En 34 queda igual: casi todas son de régimen especial y no tienen contratos directos. En las otras 24, de 6 entidades, sube.
 - **No es la entidad más grande.** Sin la que más firma, baja del 79,5 % al 15,5 %.
 - **En valor es otra historia.** Los 3.834 directos que no son de prestación de servicios suman el 57,5 % del valor directo. El 75 % de esa suma está en 73 contratos extremos. Sin los extremos, son el 25,3 %.
 
@@ -69,6 +69,6 @@ En pesos constantes y sin extremos, el valor sube 18 %. Los contratos, 92 %.
 **Una explicación legítima.**
 
 - **Las que llegaron.** Entrar a SECOP II no es empezar a contratar, y no ha sido obligatorio para todas al mismo tiempo: en 2025 todavía había entidades [sin fecha fija](https://relatoria.colombiacompra.gov.co/conceptos/c-480-de-2025/). El 86 % del aumento de ese grupo es de las que firmaron allí su primer contrato en 2021 o después. El salto más claro fue en el segundo semestre de 2022: llegaron 43, y 31 son de régimen especial. La [Ley 2195](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=175606) de ese año (art. 53) les dio seis meses para publicar en SECOP.
-- **La que más firma.** Una parte se explica porque sus contratos duran menos: la mediana pasó de 254 a 148 días, y cada proveedor firma más veces al año. Pero también contrata a más proveedores: de 3.951 a 8.947. El porqué no está en los datos.
+- **La que más firma.** Sus contratos duran menos: la mediana pasó de 254 a 148 días. Sus proveedores firman más veces: en 2021, el 13 % firmó dos contratos o más en el año; en 2026, el 60 %. Y son más proveedores: de 3.951 a 8.947. Con contratos más cortos hay que firmar más veces para cubrir el año, pero los datos no prueban que esa sea la causa.
 
 **Qué no dice.** No dice que el departamento contrate más, ni que contrate menos. Lo que las nuevas firmaban antes de llegar no está aquí, porque el proyecto solo lee SECOP II.

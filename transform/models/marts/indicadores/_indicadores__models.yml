@@ -66,7 +66,9 @@ models:
               arguments: {desde: 0, hasta: 10000}
               config: {where: "medida = 'hhi'"}
       - name: n_base
-        description: Cuántos contratos, o procesos, traen el dato que la medida necesita.
+        description: >-
+          Cuántos contratos, o procesos, traen el dato que la medida necesita. En I05 e I06, los que
+          dicen quién es su proveedor.
         data_tests: [not_null]
       - name: n_total
         description: Cuántos contratos, o procesos, hay. Con n_base muestra la cobertura.
@@ -116,7 +118,8 @@ models:
       - name: ventana_dias
         description: >-
           Días de calendario entre la publicación y el cierre. Cero si fueron el mismo día. Nulo si la
-          fuente no trae el cierre, o si dice que cerró antes de publicarse (N20).
+          fuente no trae el cierre, si dice que cerró antes de publicarse, aunque sea por unas horas,
+          o si se publicó fuera del calendario (N20).
         data_tests:
           - entre:
               arguments: {desde: 0}
@@ -162,10 +165,12 @@ models:
           contrato y no resta.
       - name: valor_constante
         description: Lo mismo, en pesos de diciembre de 2025.
-      - name: valor_inicial_estimado
-        description: Cuánto valía al firmarse. Nulo si no se sabe (N16).
+      - name: valor_inicial
+        description: >-
+          Cuánto valía al firmarse, estimado. Nulo si no se sabe (N16), y cero si la fuente trae uno
+          negativo.
       - name: valor_adicionado
-        description: Cuánto cambió su valor. Negativo si bajó.
+        description: Lo que va de ese valor al actual. Negativo si bajó, y nulo si no se sabe.
       - name: plazo_inicial_dias
         description: Cuántos días duraba al firmarse. Nulo si no se sabe (N17).
       - name: dias_adicionados
@@ -174,7 +179,8 @@ models:
   - name: int_proveedores__participacion
     description: >-
       Grano: una fila por proveedor de una entidad, en cada año y ámbito. Dice qué parte del valor le
-      tocó. De aquí salen el mayor proveedor, los cinco mayores (I05) y el HHI (I06).
+      tocó. De aquí salen el mayor proveedor, los cinco mayores (I05) y el HHI (I06). Los contratos
+      que no dicen quién es su proveedor no están: juntos parecerían uno solo.
     columns:
       - name: entidad_key
         description: Quién contrata, en dim_entidad.
@@ -184,6 +190,8 @@ models:
         description: Qué contratos cuentan.
       - name: proveedor_key
         description: A quién se contrata, en dim_proveedor.
+      - name: contratos
+        description: Cuántos contratos firmó.
       - name: valor
         description: Suma de sus contratos, en pesos corrientes.
       - name: participacion

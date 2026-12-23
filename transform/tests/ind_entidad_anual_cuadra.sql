@@ -1,6 +1,7 @@
--- Cada año y ámbito suma los mismos contratos y el mismo valor que fct_contratos, e I04, los mismos
--- procesos y oferentes que ind_proceso. Los ámbitos salen aquí de las marcas del hecho, sin pasar
--- por int_contratos__ambito. Devuelve lo que no cuadra.
+-- Cada medida de una casilla (una entidad, en un año y un ámbito) cuenta los mismos contratos que
+-- fct_contratos, y suma el mismo valor. En I04 son los procesos y los oferentes de ind_proceso. Los
+-- ámbitos salen aquí de las marcas del hecho, sin pasar por int_contratos__ambito. Devuelve lo que
+-- no cuadra, y las medidas que falten o sobren.
 {% set ambitos = {
     'Todos': 'true',
     'Sin prestación de servicios': 'not es_prestacion_servicios',
@@ -8,50 +9,81 @@
     'Sin prestación de servicios ni extremos': 'not (es_prestacion_servicios or valor_extremo)',
 } %}
 
-with esperados as (
+with casillas as (
     {% for ambito, condicion in ambitos.items() %}
         select
-            '{{ ambito }}' as ambito,
+            entidad_key,
             year(fecha_firma) as anio,
+            '{{ ambito }}' as ambito,
+            'contratos' as cuenta,
             count(*) as cuantos,
-            sum(greatest(valor_contrato, 0)) as suma
+            sum(greatest(valor_contrato, 0)) as suma,
+            max(fecha_firma) as ultima_firma
         from {{ ref('fct_contratos') }}
         where fecha_firma_key > 0 and {{ condicion }}
-        group by year(fecha_firma)
+        group by entidad_key, year(fecha_firma)
         union all
     {% endfor %}
     select
-        'Procesos' as ambito,
+        entidad_key,
         year(fecha_publicacion) as anio,
+        'Todos' as ambito,
+        'procesos' as cuenta,
         count(*) as cuantos,
-        coalesce(sum(n_oferentes), 0) as suma
+        coalesce(sum(n_oferentes), 0) as suma,
+        null as ultima_firma
     from {{ ref('ind_proceso') }}
     where fecha_publicacion_key > 0
-    group by year(fecha_publicacion)
+    group by entidad_key, year(fecha_publicacion)
 ),
 
-publicados as (
-    select
-        if(indicador = 'I04', 'Procesos', ambito) as ambito,
-        anio,
-        sum(
-            case medida when 'contratos' then numerador when 'pct_un_oferente' then n_total end
-        ) as cuantos,
-        sum(if(medida in ('valor', 'oferentes_promedio'), numerador, null)) as suma
+precios as (
+    select last_day(max(mes)) as ultimo_dia
+    from {{ ref('ipc') }}
+),
+
+medidas as (
+    select distinct
+        medida,
+        if(indicador = 'I04', 'procesos', 'contratos') as cuenta
     from {{ ref('ind_entidad_anual') }}
-    group by if(indicador = 'I04', 'Procesos', ambito), anio
+),
+
+esperadas as (
+    select
+        casillas.*,
+        medidas.medida,
+        casillas.ultima_firma > precios.ultimo_dia as es_provisional
+    from casillas
+    inner join medidas
+        on casillas.cuenta = medidas.cuenta
+    cross join precios
 )
 
 select
-    coalesce(esperados.ambito, publicados.ambito) as ambito,
-    coalesce(esperados.anio, publicados.anio) as anio,
-    esperados.cuantos,
-    publicados.cuantos as cuantos_publicados,
-    esperados.suma,
-    publicados.suma as suma_publicada
-from esperados
-full join publicados
-    on esperados.ambito = publicados.ambito and esperados.anio = publicados.anio
+    coalesce(esperadas.entidad_key, publicadas.entidad_key) as entidad_key,
+    coalesce(esperadas.anio, publicadas.anio) as anio,
+    coalesce(esperadas.ambito, publicadas.ambito) as ambito,
+    coalesce(esperadas.medida, publicadas.medida) as medida,
+    esperadas.cuantos,
+    esperadas.suma,
+    publicadas.n_total,
+    publicadas.numerador,
+    publicadas.nota
+from esperadas
+full join {{ ref('ind_entidad_anual') }} as publicadas
+    on
+        esperadas.entidad_key = publicadas.entidad_key
+        and esperadas.anio = publicadas.anio
+        and esperadas.ambito = publicadas.ambito
+        and esperadas.medida = publicadas.medida
 where
-    esperados.cuantos is distinct from publicados.cuantos
-    or esperados.suma is distinct from publicados.suma
+    esperadas.cuantos is distinct from publicadas.n_total
+    or case publicadas.medida
+        when 'contratos' then publicadas.numerador is distinct from esperadas.cuantos
+        when 'valor' then publicadas.numerador is distinct from esperadas.suma
+        when 'oferentes_promedio' then publicadas.numerador is distinct from esperadas.suma
+        when 'valor_constante'
+            then coalesce(publicadas.nota = 'IPC provisional', false) <> esperadas.es_provisional
+        else false
+    end

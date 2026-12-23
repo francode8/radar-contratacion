@@ -9,7 +9,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from muestra_sintetica import contrato, escribir_raw
+from muestra_sintetica import contrato, escribir_raw, proceso
 from radar import resumen as modulo
 from radar.alcance import cargar_alcance
 from radar.resumen import AYUDAS, resumen
@@ -59,6 +59,29 @@ def test_dice_que_prueba_detuvo_el_build_y_que_hacer(correr_dbt, tmp_path):
     assert filas == "1"
     assert "mapa_modalidades.csv" in que_hacer
     assert "`contratos_modalidad_conocida`" in _filas(texto, "Prueba")  # la que solo avisa
+    assert "Trueque" not in texto
+
+
+def test_una_modalidad_nueva_solo_en_un_proceso_tambien_detiene_y_dice_que_hacer(
+    correr_dbt, tmp_path
+):
+    """El contrato trae una que se conoce, y el mart mensual no lo nota. Sin detenerse, el proceso
+    desaparecería de los indicadores con un aviso."""
+    escribir_raw(
+        tmp_path / "raw",
+        {
+            "contratos": [contrato(1, modalidad_de_contratacion="Mínima cuantía")],
+            "procesos": [proceso(1, modalidad_de_contratacion="Trueque ficticio")],
+        },
+    )
+    assert not correr_dbt(tmp_path / "raw", tmp_path / "radar.duckdb").success
+    texto = resumen(correr_dbt.artefactos / "target", tmp_path / "radar.duckdb")
+    detuvo = _filas(texto, "Qué lo detuvo")
+    assert list(detuvo) == ["`ind_proceso_esta_completo`"]
+    filas, que_hacer = detuvo["`ind_proceso_esta_completo`"]
+    assert filas == "1"
+    assert "mapa_modalidades.csv" in que_hacer
+    assert "`procesos_modalidad_conocida`" in _filas(texto, "Prueba")
     assert "Trueque" not in texto
 
 

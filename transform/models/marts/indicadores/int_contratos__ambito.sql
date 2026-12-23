@@ -1,6 +1,7 @@
 -- Cada contrato firmado, una vez por ámbito al que pertenece. Los cuatro ámbitos salen de dos
 -- preguntas: si cuentan los de prestación de servicios y si cuentan los de valor extremo. Los
--- indicadores se calculan después una sola vez, con la misma fórmula para todos.
+-- indicadores se calculan después una sola vez, con la misma fórmula para todos. Un valor negativo
+-- es un error de la fuente (Q02): cuenta como contrato y suma cero.
 with ambitos (ambito, con_servicios, con_extremos) as (
     values
         ('Todos', true, true),
@@ -20,8 +21,8 @@ select
     modalidades.grupo_modalidad,
     if(hechos.valor_contrato < 0, 0, hechos.valor_contrato) as valor,
     if(hechos.valor_contrato_constante < 0, 0, hechos.valor_contrato_constante) as valor_constante,
-    hechos.valor_inicial_estimado,
-    hechos.valor_adicionado,
+    if(hechos.valor_inicial_estimado < 0, 0, hechos.valor_inicial_estimado) as valor_inicial,
+    valor - valor_inicial as valor_adicionado,
     hechos.plazo_inicial_dias,
     hechos.dias_adicionados
 from {{ ref('fct_contratos') }} as hechos

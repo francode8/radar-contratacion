@@ -5,11 +5,18 @@ with esperados as (
     from {{ ref('int_contratos__proceso') }} as cruces
     inner join {{ ref('stg_secop__procesos') }} as procesos
         on cruces.id_del_proceso = procesos.id_del_proceso
+    inner join {{ ref('fct_contratos') }} as hechos
+        on cruces.id_contrato = hechos.id_contrato
+    left join {{ ref('mapa_modalidades') }} as modalidades
+        on procesos.modalidad_de_contratacion = modalidades.modalidad
     where
-        procesos.modalidad_de_contratacion in (
-            select modalidades.modalidad
-            from {{ ref('mapa_modalidades') }} as modalidades
-            where modalidades.grupo_modalidad = 'Competitiva'
+        modalidades.grupo_modalidad = 'Competitiva'
+        -- Una modalidad nueva podría ser competitiva, y sus procesos no entraron. Con un contrato
+        -- firmado se dan por faltantes: el build se detiene hasta que se clasifique.
+        or (
+            modalidades.modalidad is null
+            and procesos.modalidad_de_contratacion is not null
+            and hechos.fecha_firma is not null
         )
 )
 

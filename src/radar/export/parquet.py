@@ -266,8 +266,8 @@ SIN_DATO = ("Sin información", "Sin nombre", "Sin clasificar", "No Definido")
 
 TIPOS_DE_PROVEEDOR = "Persona jurídica|Persona natural|Consorcio o unión temporal|Sin clasificar"
 
-# La forma exacta de las columnas que no traen texto libre. Donde solo cabe un código, uno igual al
-# documento de alguien no es una fuga.
+# La forma exacta de las columnas que no traen texto libre: ahí no cabe nada más, ni un relleno.
+# Donde solo cabe un código, uno igual al documento de alguien no es una fuga.
 _CLAVE = "-1|[0-9a-f]{32}"
 _ESTIMACION = "sin cambios|primera versión|adjudicado|precio base"
 _PARAMETRO = (
@@ -285,11 +285,12 @@ FORMAS: dict[str, str] = {
         "https://community[.]secop[.]gov[.]co/Public/Tendering"
         rf"/(OpportunityDetail|ContractNoticeManagement)/Index\?({_PARAMETRO})(&({_PARAMETRO}))*"
     ),
-    "clase": "[0-9]{6}",
-    "familia": "[0-9]{4}",
-    "nit_entidad": "[0-9]{1,15}",
-    "codigo_entidad": "[0-9]+",
-    "tipo_proveedor": TIPOS_DE_PROVEEDOR,
+    # Las dimensiones tienen una fila para cuando no se sabe.
+    "clase": "[0-9]{6}|Sin información",
+    "familia": "[0-9]{4}|Sin información",
+    "nit_entidad": "[0-9]{1,15}|Sin información",
+    "codigo_entidad": "[0-9]+|Sin información",
+    "tipo_proveedor": f"{TIPOS_DE_PROVEEDOR}|Sin información",
     # Los que hay en todo el país (22-dic-2026). Las novedades de la semana los escriben tal cual.
     "estado_contrato": (
         "En ejecución|Cerrado|Modificado|Terminado|Aprobado|Enviado Proveedor|Cedido|En aprobación"
@@ -512,16 +513,20 @@ def _buscar_protegidos(
     for columna, tipo in exportable.columnas:
         if tipo != "VARCHAR":
             continue
-        # La etiqueta de un protegido trae parte de su clave, que puede tener seis dígitos seguidos.
-        filtros = [
-            f"{columna} NOT IN ({', '.join(map(_literal, SIN_DATO))})",
-            f"NOT regexp_full_match({columna}, '({TIPOS_DE_PROVEEDOR}) · [0-9A-F]{{10}}')",
-        ]
+        if columna in FORMAS:
+            filtros = [f"NOT regexp_full_match({columna}, {_literal(FORMAS[columna])}, 'i')"]
+        else:
+            filtros = [f"{columna} NOT IN ({', '.join(map(_literal, SIN_DATO))})"]
         if columna in PUBLICOS:
             origen, texto = PUBLICOS[columna]
             filtros.append(f"{columna} NOT IN (SELECT {texto} FROM main.{origen})")
-        if columna in FORMAS:
-            filtros.append(f"NOT regexp_full_match({columna}, {_literal(FORMAS[columna])}, 'i')")
+        if columna == "proveedor_nombre_publico":
+            # La etiqueta de un protegido trae parte de su clave, que puede tener seis dígitos
+            # seguidos. Si no es la suya, se mira como cualquier texto: podría ser un documento.
+            filtros.append(
+                f"NOT coalesce(regexp_full_match({columna}, '({TIPOS_DE_PROVEEDOR}) · .{{10}}') "
+                f"AND right({columna}, 10) = upper(left(proveedor_key, 10)), false)"
+            )
         textos = con.execute(
             f"SELECT {columna}, {_simple(columna)}, count(*) FROM read_parquet(?) "
             f"WHERE {' AND '.join(filtros)} GROUP BY ALL",

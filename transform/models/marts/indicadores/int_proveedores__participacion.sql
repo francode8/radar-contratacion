@@ -5,8 +5,11 @@ with sumas as (
         anio,
         ambito,
         proveedor_key,
+        count(*) as contratos,
         sum(valor) as valor
     from {{ ref('int_contratos__ambito') }}
+    -- Los que no dicen quién es su proveedor comparten la clave -1, y juntos parecerían uno solo.
+    where proveedor_key <> '-1'
     group by entidad_key, anio, ambito, proveedor_key
 )
 

@@ -32,7 +32,7 @@ FILAS = [
     (date(2025, 6, 1), "Atlántico", "Mínima cuantía", 1, Decimal("0.00"), DIA),
     (date(2025, 3, 1), "Atlántico", "Contratación directa", 2, Decimal("16000000.50"), DIA),
 ]
-# Las demás tablas traen una fila con esto en cada columna.
+# Las demás tablas traen una fila con esto en cada columna, y nada donde solo cabe un código.
 EJEMPLO = {
     "VARCHAR": "Sin información",
     "DATE": DIA,
@@ -70,7 +70,7 @@ def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") 
     tablas = {
         exportable.tabla: (
             dict(exportable.columnas),
-            [[EJEMPLO[t] for _, t in exportable.columnas]],
+            [[None if c in parquet.FORMAS else EJEMPLO[t] for c, t in exportable.columnas]],
         )
         for exportable in EXPORTABLES
         if exportable.tabla != "mart_contratos_mensual"
@@ -272,6 +272,8 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         ("dim_proveedor", "proveedor_nombre_publico", "Ferretería Persona Ficticia Uno S.A.S."),
         ("dim_proveedor", "proveedor_nombre_publico", "FICTICIO."),
         ("dim_proveedor", "proveedor_nombre_publico", "Persona natural · Persona Ficticia Uno"),
+        # Diez cifras también tienen la forma de una etiqueta, pero no salen de su clave.
+        ("dim_proveedor", "proveedor_nombre_publico", "Persona natural · 1000000001"),
         ("dim_proveedor", "proveedor_nombre_publico", "Ficticia 100 - 000 - 0001"),
         # Sin el espacio que lo separa de la palabra de al lado.
         ("dim_proveedor", "proveedor_nombre_publico", "Persona Ficticia UnoSAS"),
@@ -303,6 +305,7 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         "nombre dentro de otro",
         "nombre de una palabra",
         "nombre en la etiqueta",
+        "documento en la etiqueta",
         "documento en grupos",
         "nombre pegado a lo que sigue",
         "nombre pegado a lo anterior",
@@ -379,6 +382,26 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
     assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
 
 
+@pytest.mark.parametrize("texto", ["Sin nombre", "Persona natural · 1000000001"])
+@pytest.mark.parametrize(
+    ("tabla", "columna"),
+    [
+        ("fct_contratos", "id_contrato"),
+        ("fct_contratos", "estado_contrato"),
+        ("ind_proceso", "id_del_proceso"),
+        ("ind_entidad_anual", "ambito"),
+    ],
+)
+def test_donde_cabe_un_codigo_tampoco_sale_lo_que_escribe_otra_columna(
+    tmp_path, tabla, columna, texto
+):
+    """Un relleno o la etiqueta de un protegido solo caben en las columnas que los escriben."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), f"UPDATE main.{tabla} SET {columna} = '{texto}'")
+    with pytest.raises(ErrorDeExportacion, match=rf"{tabla}\.{columna} no tiene la forma"):
+        exportar(base, carpeta / "export")
+
+
 def test_la_exportacion_conoce_los_estados_que_conoce_dbt():
     """El staging avisa de un estado que nunca se ha visto aquí. La exportación admite además los
     que hay en el resto del país: si llega uno, no hace falta detener la semana."""
@@ -427,7 +450,7 @@ def test_un_texto_publico_solo_lo_es_en_su_columna(tmp_path, texto):
 def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
     """Las formas que trae la fuente: los dos enlaces de SECOP II y la etiqueta de un protegido."""
     carpeta = _carpeta(tmp_path)
-    clave = "0a1b" * 8
+    clave = "0123456789abcdef" * 2
     aviso = "noticeUID=CO1.NTC.1&isFromPublicArea=True&isModal=true&asPopupView=true"
     base = _cambiar(
         _base(carpeta),

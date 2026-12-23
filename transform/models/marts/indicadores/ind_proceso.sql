@@ -33,9 +33,11 @@ select
     {{ fecha_key('procesos.publicacion') }} as fecha_publicacion_key,
     procesos.publicacion as fecha_publicacion,
     procesos.cierre as fecha_cierre_ofertas,
+    -- Sin ventana si se publicó fuera del calendario, o si cerró antes de publicarse.
     cast(
         if(
-            procesos.cierre >= procesos.publicacion,
+            fecha_publicacion_key > 0
+            and procesos.fecha_de_recepcion_de_respuestas >= procesos.fecha_de_publicacion,
             date_diff('day', procesos.publicacion, procesos.cierre),
             null
         ) as integer

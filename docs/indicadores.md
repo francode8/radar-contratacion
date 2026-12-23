@@ -20,7 +20,7 @@ Salen en dos archivos, que se publican cada semana con los demás:
 
 La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segunda no muestra un valor, y la nota dice por qué.
 
-- **`valor` no se suma ni se promedia.** Para juntar entidades o años se suman los numeradores, se suman los denominadores y se divide. Una fila sin numerador no se puede juntar: son las de I05 e I06, y las de I10 en un año sin restricción o que no ha terminado.
+- **`valor` no se suma ni se promedia.** Para juntar entidades o años se suman los numeradores, se suman los denominadores y se divide. Una fila sin numerador no se puede juntar: son las de I05 e I06, y las de I10 en un año sin restricción o que no ha terminado. El mínimo de 30 se mira otra vez, en la suma de `n_base` de las filas que entran.
 - **`n_base` y `n_total` dicen la cobertura:** cuántos contratos, o procesos, traen el dato y cuántos hay.
 - **`unidad`:** una «participación» va de 0 a 1. Una «razón» puede pasar de 1. El HHI va en puntos, de 0 a 10.000.
 
@@ -52,7 +52,7 @@ Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él
 - **Año.** El de la firma; en I04, el de la publicación del proceso. Los 2.133 contratos sin firma no tienen año y no entran (regla E01).
 - **`anio_completo`.** Es verdadero si el año terminó diez días antes de la foto, o más, porque las firmas tardan en llegar: en la foto del 22 de diciembre, la última es del 17.
 - **Mínimo 30.** Se cuenta en la base de cada medida. En «Todos» quedan a la vista 303 de 562 casillas (una entidad en un año), con el 99 % de los contratos. Sin prestación de servicios, 132 de 520, con el 85 %. I01 se muestra siempre, porque es un conteo.
-- **Valor.** Es el de hoy, con sus adiciones. Uno negativo contaría como contrato y sumaría cero; en esta foto no hay ninguno.
+- **Valor.** Es el de hoy, con sus adiciones. Uno negativo, hoy o al firmarse, contaría como contrato y sumaría cero; en esta foto no hay ninguno.
 - **Pesos constantes.** Son de diciembre de 2025, con el IPC del DANE: valor × índice de diciembre de 2025 ÷ índice del mes de la firma. $100 de diciembre de 2018 son $152 de diciembre de 2025.
 - **Extremo.** Lo marca la regla Q05: $100 mil millones o más, o sobre el percentil 99,9. Son 191 contratos, y los 187 firmados suman el 41,5 % del valor. Un extremo no es un error por sí mismo: en 183, el valor adjudicado o el precio base de su proceso es parecido (entre la mitad y el doble). Los otros 8 son los primeros por revisar en SECOP II.
 - **Una cifra puede cambiar de una semana a otra.** Una modificación cambia el valor o el plazo de un contrato viejo, el percentil de Q05 se corre un poco o llega el índice de un mes que estaba provisional.
@@ -177,6 +177,7 @@ Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él
 
 - Con pocos contratos la concentración es alta por construcción: con tres, alguno pesa al menos un tercio. Por eso el mínimo de 30.
 - Un consorcio cuenta como otro proveedor, aunque sus miembros también contraten por su cuenta. Son 879 contratos, con el 18,2 % del valor: la concentración real puede ser mayor.
+- Un contrato que no dice quién es su proveedor queda fuera del reparto, porque juntos parecerían uno solo. En esta foto no hay ninguno.
 - La prestación de servicios reparte el valor entre muchas personas y la baja. Para ver a los demás proveedores se usa «Sin prestación de servicios».
 
 **En el Atlántico.** En la casilla del medio (la mediana), el mayor proveedor tiene el 15,9 % del valor y los cinco mayores, el 43,5 %. Sin prestación de servicios, el 26,7 % y el 64,3 %.
@@ -204,7 +205,7 @@ Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él
 
 **Cuánto es alto.** No hay una norma para las compras de una entidad, y por eso la tabla no pone etiquetas. Los cortes que se suelen citar, 1.500 y 2.500, son de la guía de fusiones de empresas de Estados Unidos de 2010; la de 2023 volvió a [1.000 y 1.800](https://www.justice.gov/atr/herfindahl-hirschman-index). Es mejor comparar a una entidad con ella misma en otros años, o con la mediana del Atlántico: 581 en «Todos» y 1.245 sin prestación de servicios.
 
-**Límites.** Los de I05. En Power BI, la medida `HHI entidad` del [diseño técnico](diseno_tecnico.md#13-tablero-power-bi) hace la misma cuenta, pero no aplica el mínimo de 30.
+**Límites.** Los de I05. En Power BI, la medida `HHI entidad` del [diseño técnico](diseno_tecnico.md#13-tablero-power-bi) hace la misma cuenta para una entidad, pero no aplica el mínimo de 30.
 
 **Ejemplo.** 1.233 puntos: como repartir entre ocho proveedores iguales.
 
@@ -239,7 +240,7 @@ Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él
 | `pct_contratos_con_dias` | Contratos que terminan después de lo pactado al firmar ÷ contratos con plazo conocido |
 | `razon_dias` | Σ días adicionados ÷ Σ plazo inicial |
 
-**Cómo se lee.** Una `razon_dias` de 0,08 dice que los contratos duran un 8 % más de lo que se pactó. Un contrato largo pesa más que uno corto.
+**Cómo se lee.** Una `razon_dias` de 0,08 dice que los días adicionados suman el 8 % de los pactados. Un contrato largo pesa más que uno corto.
 
 **Límites.**
 
@@ -255,17 +256,17 @@ Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él
 
 **Qué mide.** Cuántos días de calendario hubo entre la publicación de un proceso y el cierre para presentar ofertas. Es la columna `ventana_dias` de `ind_proceso`, una por proceso: no se resume por entidad.
 
-**Cómo se lee.** Solo dentro de la misma modalidad, porque cada una tiene sus plazos. El percentil 10 dice cuántos días tuvo, como mucho, el 10 % de los procesos con menos plazo.
+**Cómo se lee.** Solo dentro de la misma modalidad, porque cada una tiene sus plazos. El percentil 10 dice cuántos días tuvo, como mucho, el 10 % de los procesos con menos plazo. «Con dato» son los que dicen cuántos se presentaron: de ellos sale el porcentaje. Con menos de 30, la fila queda vacía.
 
-| Modalidad | Procesos | Un solo oferente | Días (mediana) | Días (percentil 10) |
-|---|---:|---:|---:|---:|
-| Mínima cuantía | 7.056 | 32,9 % | 5 | 2 |
-| Selección abreviada de menor cuantía | 1.486 | 40,5 % | 5 | 2 |
-| Selección abreviada por subasta inversa | 472 | 25,9 % | 9 | 6 |
-| Licitación pública | 215 | 41,5 % | 13 | 9 |
-| Concurso de méritos abierto | 172 | 31,0 % | 9 | 6 |
-| Licitación pública de obra | 149 | 16,3 % | 15 | 11 |
-| Selección abreviada de menor cuantía, sin manifestación de interés | 13 | 46,2 % | 10 | 7 |
+| Modalidad | Procesos | Con dato | Un solo oferente | Días (mediana) | Días (percentil 10) |
+|---|---:|---:|---:|---:|---:|
+| Mínima cuantía | 7.056 | 6.878 | 32,9 % | 5 | 2 |
+| Selección abreviada de menor cuantía | 1.486 | 1.455 | 40,5 % | 5 | 2 |
+| Selección abreviada por subasta inversa | 472 | 460 | 25,9 % | 9 | 6 |
+| Licitación pública | 215 | 212 | 41,5 % | 13 | 9 |
+| Concurso de méritos abierto | 172 | 168 | 31,0 % | 9 | 6 |
+| Licitación pública de obra | 149 | 147 | 16,3 % | 15 | 11 |
+| Selección abreviada de menor cuantía, sin manifestación de interés | 13 | 13 | — | — | — |
 
 **Límites.**
 
@@ -333,7 +334,7 @@ Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él
 
 Es la casilla de 2025 con menos contratos, entre las que muestran todo lo que se puede mostrar ese año: 62 contratos y 47 procesos. Se escogió por corta, no por su resultado. La entidad va por su código de SECOP II.
 
-Las cuatro consultas leen los archivos como llegaron de la API y no usan el SQL del proyecto. Para repetirlas, con esa foto en `data/raw/`, copia una en `data/consulta.sql` (Git no lo sigue) y corre:
+Las cuatro consultas leen los archivos como llegaron de la API y no usan el SQL del proyecto. Son para esta casilla: no traen las reglas del modelo para casos que aquí no aparecen, como un contrato en cero o un proceso que dice cero oferentes. Para repetirlas, con esa foto en `data/raw/`, copia una en `data/consulta.sql` (Git no lo sigue) y corre:
 
 ```bash
 uv run --locked python -c "import duckdb; duckdb.sql(open('data/consulta.sql').read()).show(max_width=250)"
@@ -520,4 +521,4 @@ La única diferencia es un centavo en los pesos constantes: la tabla redondea co
 - **La hora.** Las modificaciones traen la hora en UTC, y la madrugada del 1 de enero en UTC todavía es 31 de diciembre en Colombia. Sin restar cinco horas, el plazo inicial de los 62 contratos sumaba 36 días de más.
 - **Vender no es comprar.** Salían 48 procesos y no 47: uno era la venta de unos bienes de la entidad («Enajenación de bienes con subasta»).
 
-**En todas las casillas.** El 23-dic-2026 se rehízo la cuenta desde el crudo, con otro SQL, para todas las entidades y años. En las 562 casillas dan igual los contratos, el valor, la directa, el régimen especial, diciembre y la víspera; también los 9.563 procesos con sus oferentes, y los días de los 89.953 contratos con cambios que se pueden comparar. El HHI da igual en 299 de 303 casillas; en las otras cuatro difiere en 8 puntos o menos, porque un mismo documento está escrito de dos maneras o falta en un contrato y está en otro. Importa cómo se reconoce al proveedor: 215 contratos firmados no traen su documento, y contarlos como si fueran de uno solo cambiaría el HHI de una casilla en 1.464 puntos.
+**En todas las casillas.** El 23-dic-2026 se rehízo la cuenta desde el crudo, con otro SQL, para todas las entidades y años. En las 562 casillas dan igual los contratos, el valor, la directa y el régimen especial. Diciembre y la víspera dan igual en los años en que la tabla los trae. También dan igual los 9.563 procesos con sus oferentes, y los días de los 89.953 contratos con cambios que se pueden comparar. El HHI da igual en 299 de 303 casillas; en las otras cuatro difiere en 8 puntos o menos, porque un mismo documento está escrito de dos maneras o falta en un contrato y está en otro. Importa cómo se reconoce al proveedor: 215 contratos firmados no traen su documento, y contarlos como si fueran de uno solo cambiaría el HHI de una casilla en 1.464 puntos.

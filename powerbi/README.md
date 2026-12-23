@@ -164,13 +164,21 @@ Para juntar entidades o años se suman los totales, y después se divide:
 
 ```dax
 Indicador en conjunto =
-IF (
-    HASONEVALUE ( ind_entidad_anual[medida] ) && HASONEVALUE ( ind_entidad_anual[ambito] ),
-    DIVIDE ( SUM ( ind_entidad_anual[numerador] ), SUM ( ind_entidad_anual[denominador] ) )
-)
+VAR Base =
+    CALCULATE (
+        SUM ( ind_entidad_anual[n_base] ),
+        NOT ISBLANK ( ind_entidad_anual[numerador] )
+    )
+RETURN
+    IF (
+        HASONEVALUE ( ind_entidad_anual[medida] )
+            && HASONEVALUE ( ind_entidad_anual[ambito] )
+            && Base >= 30,
+        DIVIDE ( SUM ( ind_entidad_anual[numerador] ), SUM ( ind_entidad_anual[denominador] ) )
+    )
 ```
 
-Queda en blanco en I05 e I06, que no se pueden juntar, y en I01, que no es una división: para I01 basta con sumar `numerador`. En I10 no cuenta los años sin restricción ni el que no ha terminado: esas filas no traen totales.
+`Base` son los contratos, o procesos, de las filas que sí entran: con menos de 30 queda en blanco, como en la tabla. También queda en blanco en I05 e I06, que no se pueden juntar, y en I01, que no es una división: para I01 basta con sumar `numerador`. En I10 no cuenta los años sin restricción ni el que no ha terminado: esas filas no traen totales.
 
 ### Comprobar que quedó bien
 

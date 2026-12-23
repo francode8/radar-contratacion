@@ -14,6 +14,8 @@ Tarda entre 20 y 35 minutos, casi todo en bajar la foto.
 
 **GitHub no promete la hora.** Puede empezar muchas horas después, o perder alguna. Lanzarla a mano sí empieza en segundos.
 
+**Un cambio que agrega un archivo a los que se publican no se fusiona un lunes entre las 06:17 y las 12:17.** Al release de la mañana le faltaría ese archivo: la corrida de las 12:17 fallaría y propondría borrarlo. Si pasa, no lo borres. Los datos de la mañana están bien, y la del martes publica los archivos que faltan.
+
 **Si algo falla antes de publicar, no cambia nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo. Si GitHub deja de responder justo al publicar, el error dice qué mirar.
 
 ## Qué mirar el lunes por la tarde
@@ -46,6 +48,7 @@ La página de la corrida dice qué la detuvo:
 | Qué dice | Qué pasó | Qué hacer |
 |---|---|---|
 | `mart_modalidad_conocida` | La fuente trae una modalidad nueva | Agregarla, con su grupo, a [`mapa_modalidades.csv`](../transform/seeds/mapa_modalidades.csv) en un PR, y lanzar una corrida nueva |
+| `ind_proceso_esta_completo` | Falta o sobra un proceso en los indicadores. Casi siempre es una modalidad nueva en los procesos, y entonces también avisa `procesos_modalidad_conocida` | Lo mismo: agregarla a [`mapa_modalidades.csv`](../transform/seeds/mapa_modalidades.csv) |
 | `dq_resultados_bajo_su_tope` | Un problema de calidad toca más registros de lo esperado | Ver cuál en la tabla de calidad. Si es un error pasajero de la fuente, esperar. Si es permanente, subir su tope en [`reglas_calidad.csv`](../transform/seeds/reglas_calidad.csv) y explicar por qué |
 | `source_convierte_…` | La fuente cambió el formato de una columna | Ajustar su macro en [`limpieza.sql`](../transform/macros/limpieza.sql) |
 | Otra prueba | Algo que no se esperaba | Correr `make pipeline` en el computador y mirar la prueba: ahí sí se ven las filas |

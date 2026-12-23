@@ -31,6 +31,9 @@ TARGET = _RAIZ / "transform" / "target"
 AYUDAS = {
     "mart_modalidad_conocida": "La fuente trae una modalidad nueva: agrégala, con su grupo, a "
     "`transform/seeds/mapa_modalidades.csv`.",
+    "ind_proceso_esta_completo": "Falta o sobra un proceso en los indicadores. Casi siempre es una "
+    "modalidad nueva: si también avisa «procesos_modalidad_conocida», agrégala, con su grupo, a "
+    "`transform/seeds/mapa_modalidades.csv`.",
     "mart_departamento_de_la_region": "Salió un departamento que no es de la región: revisa "
     "`config/alcance.yml`.",
     "dq_resultados_bajo_su_tope": "Mira en la tabla de calidad qué regla pasó su tope. Si es un "
