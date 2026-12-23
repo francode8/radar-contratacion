@@ -47,6 +47,58 @@ Formato fijo:
 - El calendario llega hasta 2027, los años con festivos conocidos. Los 290 contratos con una fecha por fuera conservan su fecha y se cuentan aparte.
 - Un solo PR, y no uno para las dimensiones y otro para los hechos: la integridad se prueba con las dos partes juntas.
 
+**Con mis palabras:**
+
+*¿Qué es el grano de una tabla? ¿Cuál es el de fct_contratos y cuál el de fct_modificaciones?*
+
+El grano define qué representa exactamente cada fila de una tabla y, por tanto, su nivel de detalle. En fct_contratos, cada fila representa un contrato, mientras que en fct_modificaciones cada fila representa una modificación individual de un contrato.
+
+Es importante mantener esta diferencia porque un contrato puede tener varias modificaciones y, si mezclamos ambos niveles de detalle, podríamos duplicar los valores contractuales y obtener indicadores incorrectos.
+
+*¿Qué diferencia hay entre un hecho y una dimensión?*
+
+Un hecho representa un evento o elemento del negocio que queremos analizar y contiene medidas o información cuantificable, como el valor de un contrato. Una dimensión contiene los atributos descriptivos que permiten contextualizar, agrupar y filtrar esos hechos, como el proveedor, la entidad contratante o la fecha.
+
+En nuestro proyecto, los hechos nos permiten medir la contratación y las dimensiones nos permiten entender quién contrata, a quién, cuándo y bajo qué características.
+
+*¿Qué diferencia hay entre una clave natural y una sustituta? ¿Por qué el contrato no lleva sustituta?*
+
+Una clave natural es un identificador que proviene directamente del sistema de origen y tiene un significado dentro del negocio. Una clave sustituta es un identificador generado internamente para facilitar las relaciones entre tablas, independientemente de los identificadores originales.
+
+Entiendo que el contrato no necesita una clave sustituta porque SECOP ya proporciona un identificador que podemos utilizar como clave natural, siempre que hayamos comprobado que es único, estable y confiable. Generar otro identificador sería innecesario y dificultaría la trazabilidad con la fuente original.
+
+*¿Qué son las dimensiones tipo 1 y tipo 2 (SCD), y cuál usamos?*
+
+Las dimensiones lentamente cambiantes, o SCD, permiten gestionar los cambios en los atributos de las dimensiones a lo largo del tiempo.
+
+En el tipo 1, cuando un atributo cambia, se reemplaza el valor anterior por el nuevo, sin conservar su historial dentro de la dimensión. En el tipo 2, se crea una nueva versión del registro, conservando tanto la información anterior como la nueva y sus respectivos períodos de vigencia.
+
+Entiendo que para esta primera versión utilizamos el tipo 1, priorizando la simplicidad del modelo y la información vigente. El tipo 2 sería útil si posteriormente necesitáramos analizar cómo eran las características de una entidad o proveedor en el momento exacto de una contratación.
+
+*¿Qué es una fecha con rol?*
+
+Es una misma dimensión de fechas que cumple diferentes funciones dependiendo del campo con el que se relaciona.
+
+Por ejemplo, un contrato puede tener una fecha de firma, una fecha de inicio y una fecha de finalización. Todas pueden relacionarse con la misma dimensión de calendario, pero cada una cumple un rol diferente y permite responder preguntas distintas.
+
+Esto evita tener que construir una tabla de calendario independiente para cada tipo de fecha.
+
+*¿Para qué sirve la fila «Sin información», el miembro desconocido?*
+
+Sirve para mantener la integridad de las relaciones cuando un hecho no tiene información suficiente para asociarse con una dimensión.
+
+Por ejemplo, si un contrato no tiene un proveedor identificable, podemos relacionarlo con el miembro «Sin información», en lugar de eliminar el contrato o dejar una relación inconsistente.
+
+Esto permite conservar todos los contratos en los análisis, mantener los totales correctos y, al mismo tiempo, identificar y cuantificar los registros con información faltante.
+
+*De entrevista: ¿por qué un modelo en estrella y no una tabla plana?*
+
+Porque el modelo en estrella permite separar los hechos que queremos analizar de las dimensiones que los contextualizan. Esto reduce la repetición innecesaria de información, facilita el mantenimiento de los datos y permite construir relaciones y medidas más consistentes.
+
+En Radar de Contratación necesitamos analizar contratos, modificaciones, proveedores, entidades y fechas desde diferentes perspectivas. Una tabla plana podría generar duplicidades, especialmente cuando un contrato tiene varias modificaciones.
+
+El modelo en estrella nos permite mantener el nivel de detalle de cada tabla, reutilizar dimensiones, facilitar las consultas analíticas y construir indicadores confiables en herramientas como Power BI. Además, proporciona una estructura más organizada y escalable para incorporar nuevas fuentes e indicadores en el futuro.
+
 ---
 
 ## 2026-12-22 · F4 Staging y calidad de datos
