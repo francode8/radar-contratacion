@@ -14,7 +14,7 @@ Hechos medidos en la foto del 22-dic-2026, con 193.681 contratos:
 - **Un NIT tampoco basta.** Una persona puede tener el suyo: es su cédula.
 - **2.943 contratos no tienen a su proveedor en el registro.**
 - **Los consorcios y las uniones temporales suelen llevar nombres de personas,** y las empresas unipersonales, el de su dueño.
-- **Un mismo documento aparece con tipos distintos.** 65 documentos (283 contratos) salen, por ejemplo, como cédula y como NIT.
+- **Un mismo documento aparece con tipos distintos.** 64 documentos (277 contratos) salen, por ejemplo, como cédula y como NIT.
 
 ## Opciones consideradas
 

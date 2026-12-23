@@ -38,7 +38,7 @@ Formato fijo:
 - Un dato que falta no es lo mismo que uno que no cabe. Por eso el calendario tiene dos filas aparte: «Sin información» y «Fuera del calendario».
 - Los datos reales encuentran lo que una muestra inventada no. La guarda detuvo la primera exportación porque 52 proveedores se llaman, según la fuente, «Persona natural», igual que nuestra etiqueta.
 - Contar respuestas no es contar oferentes: un proveedor puede responder dos veces. Al contar proveedores distintos, el número cambió en 122 contratos, y 23 competitivos más quedaron con uno solo.
-- Que las pruebas pasen no quiere decir que lo miren todo. Dañé el código a propósito más de 200 veces, de a un daño, y ninguna prueba notó 40. A 37 les faltaba un caso, y ya lo tienen; los otros 3 eran código que sobraba.
+- Que las pruebas pasen no quiere decir que lo miren todo. Con la revisión final, dañé el código a propósito más de 260 veces, de a un daño, y ninguna prueba notó 43. A 40 les faltaba un caso, y ya lo tienen; los otros 3 eran código que sobraba.
 
 **Qué decidí y por qué:**
 - Ante la duda, proteger. Hay 1.150 proveedores con NIT de empresa que quedan sin nombre, y suman el 36 % del valor. Conservan su clave, así que la concentración se calcula igual. Mostrar un nombre después es fácil; retirarlo, imposible.

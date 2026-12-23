@@ -50,6 +50,21 @@ QUIEN_ES = {
     "documento nuevo": ("Otro", "Un documento nuevo", "10000015", "No", SIN_CLASIFICAR),
     "empresa con un NIT que dice ser cédula": (SAS, CEDULA, "900000016", "No", SIN_CLASIFICAR),
     "un NIT que no es de empresa": (SAS, "NIT", "710000017", "No", SIN_CLASIFICAR),
+    # Los demás documentos que solo tiene una persona.
+    **{
+        f"otro con {tipo}": ("Otro", tipo, f"100000{numero}", "No", NATURAL)
+        for numero, tipo in enumerate(
+            (
+                "Cédula de Extranjería",
+                "Tarjeta de Identidad",
+                "Registro Civil",
+                "Pasaporte",
+                "Permiso por Protección Temporal",
+                "Permiso especial de permanencia",
+            ),
+            18,
+        )
+    },
 }
 
 # nombre → tipo de proveedor esperado. Son empresas que cumplen todo lo demás: solo las que quedan
@@ -156,6 +171,8 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
         _de(322, 322, "NIT", "900000322", "Ficticio322"),
         _de(323, 322, "NIT", "900000323", "Ficticio322"),
         _de(324, 322, "No Definido", "No Definido", "Ficticio322"),
+        # Un documento con dos códigos: el registro solo dice de uno que es una persona.
+        *(_de(n, n, "NIT", "1000000325", "Ficticio325") for n in (325, 326)),
         # Una empresa que cambió de nombre. El contrato sin firma no tiene fecha, y al más
         # reciente le falta el nombre.
         _de(401, 401, "NIT", "900000401", "Nombre Viejo", fecha_de_firma="2024-01-02"),
@@ -177,7 +194,8 @@ def proveedores(correr_dbt, tmp_path_factory) -> Callable[..., dict[int, tuple]]
     ]
     empresas = (201, 303, 304, 305, 401, 405, *range(501, 501 + len(NOMBRES)), 601, 603)
     registro += [proveedor(numero, tipo_empresa=SAS) for numero in empresas]
-    registro += [proveedor(numero) for numero in (301, 302, 307, 309)]
+    registro += [proveedor(numero) for numero in (301, 302, 307, 309, 325)]
+    registro.append(proveedor(326, tipo_empresa="Otro"))
     registro += [proveedor(numero, tipo_empresa=SAS) for numero in (320, 322, 410, 411, 412)]
     registro += [
         proveedor(numero, tipo_empresa=tipo, fecha_creacion="2024-05-01T00:00:00.000")
@@ -228,6 +246,8 @@ def test_el_tipo_no_afirma_lo_que_no_se_sabe(proveedores):
     assert tipos == {caso: esperado for caso, (*_, esperado) in QUIEN_ES.items()}
     # Tampoco si un contrato dice que es una cédula y otro, que es un NIT.
     assert [tipo for _, _, tipo, _ in proveedores(310, 311).values()] == [SIN_CLASIFICAR] * 2
+    # Basta con que el registro llame persona a uno de sus códigos.
+    assert [tipo for _, _, tipo, _ in proveedores(325, 326).values()] == [NATURAL] * 2
 
 
 def test_una_duda_protege_todos_los_contratos_del_proveedor(proveedores):
@@ -307,6 +327,11 @@ def test_sin_documento_ni_codigo_no_hay_informacion(proveedores):
     assert _consultar(
         proveedores.warehouse, "SELECT count(*) FROM main.dim_proveedor WHERE proveedor_key = '-1'"
     ) == [(1,)]
+    # Su nombre también queda en la lista que revisa la exportación.
+    assert _consultar(
+        proveedores.warehouse,
+        "SELECT nombre, protegido FROM main.int_contratos__proveedor WHERE proveedor_key = '-1'",
+    ) == [("Comercial Huérfana", True)]
 
 
 def test_la_etiqueta_protegida_no_se_repite_ni_trae_datos(proveedores):
