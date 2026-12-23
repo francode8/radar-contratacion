@@ -448,6 +448,23 @@ def test_la_frescura_avisa_y_no_detiene(correr_dbt, tmp_path):
     }
 
 
+@necesita_make
+def test_la_pagina_publica_sale_de_la_misma_base_inventada():
+    """Primero el build: sin él, dbt armaría la página con una base vacía."""
+    *construir, armar, revisar = _plan_de_make("docs-sintetico")
+    assert construir == _plan_de_make("build-sintetico")
+    assert "dbt docs generate --static " in armar
+    assert revisar.endswith("python -m radar.documentacion --destino data/ci/docs/index.html")
+    for comando in (construir[-1], armar, revisar):
+        assert "--env-file" not in comando
+        assert _variables(comando) == {
+            "PYTHON_DOTENV_DISABLED": "1",
+            "RADAR_RAW": "data/ci/raw",
+            "RADAR_WAREHOUSE": "data/ci/warehouse/radar.duckdb",
+            "SAL_SEUDONIMOS": SAL_INVENTADA,
+        }
+
+
 def _trabajo(flujo: str, job: str) -> dict:
     ruta = RAIZ / ".github" / "workflows" / flujo
     return yaml.safe_load(ruta.read_text(encoding="utf-8"))["jobs"][job]

@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad resumen export novedades docs pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico docs-sintetico calidad resumen export novedades docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -78,11 +78,16 @@ build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
 
 # No lee .env, y dbt tampoco debe hacerlo por su cuenta: la muestra es inventada, y su sal también
 # (es la de tests/muestra_sintetica.py).
-build-sintetico: SAL_INVENTADA := sal inventada para las pruebas, nunca para los datos reales
+SAL_INVENTADA := sal inventada para las pruebas, nunca para los datos reales
+SINTETICO := PYTHON_DOTENV_DISABLED=1 RADAR_RAW=data/ci/raw RADAR_WAREHOUSE=data/ci/warehouse/radar.duckdb SAL_SEUDONIMOS="$(SAL_INVENTADA)"
 build-sintetico: ## Corre dbt sobre la muestra inventada de las pruebas, como en el CI (en data/ci/)
 	uv run --locked python tests/muestra_sintetica.py data/ci/raw
 	@mkdir -p data/ci/warehouse
-	PYTHON_DOTENV_DISABLED=1 RADAR_RAW=data/ci/raw RADAR_WAREHOUSE=data/ci/warehouse/radar.duckdb SAL_SEUDONIMOS="$(SAL_INVENTADA)" uv run --locked dbt build --project-dir transform --profiles-dir transform
+	$(SINTETICO) uv run --locked dbt build --project-dir transform --profiles-dir transform
+
+docs-sintetico: build-sintetico ## Arma la página de dbt con la muestra inventada, como la publica GitHub (en data/ci/docs/)
+	$(SINTETICO) uv run --locked dbt docs generate --static --project-dir transform --profiles-dir transform
+	$(SINTETICO) uv run --locked python -m radar.documentacion --destino data/ci/docs/index.html
 
 calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
 	@$(CARPETAS) uv run --locked python -m radar.calidad

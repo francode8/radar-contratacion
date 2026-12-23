@@ -28,7 +28,7 @@ def documentada(correr_dbt, tmp_path_factory) -> tuple[Path, Path]:
 
 
 def test_la_pagina_no_trae_la_sal_ni_rutas_ni_nombres(documentada, tmp_path):
-    """La F6 la publicará. Trae el SQL y las descripciones de cada modelo, y ningún dato."""
+    """Es pública. Trae el SQL y las descripciones de cada modelo, y ningún dato."""
     artefactos, warehouse = documentada
     destino = tmp_path / "docs" / "index.html"
     publicar(artefactos / "static_index.html", destino, ENTORNO)
@@ -44,6 +44,15 @@ def test_la_pagina_no_trae_la_sal_ni_rutas_ni_nombres(documentada, tmp_path):
     datos = {dato for fila in proveedores for dato in fila if dato}
     assert "Persona Ficticia Uno" in datos
     assert [dato for dato in datos if dato in pagina] == []
+
+
+def test_la_portada_dice_que_los_datos_no_son_los_reales(documentada):
+    """La página pública se arma con la muestra inventada, y eso no se nota al mirarla."""
+    artefactos, _ = documentada
+    manifiesto = json.loads((artefactos / "manifest.json").read_text(encoding="utf-8"))
+    portada = manifiesto["docs"]["doc.radar.__overview__"]["block_contents"]
+    assert "muestra inventada" in portada
+    assert "github.com/francode8/radar-contratacion/releases/latest" in portada
 
 
 @pytest.mark.parametrize(

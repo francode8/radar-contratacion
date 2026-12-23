@@ -1,0 +1,64 @@
+# Publica en GitHub Pages la documentación de dbt: cada modelo, sus columnas, sus pruebas y de dónde
+# sale. Se arma con la muestra inventada de las pruebas: sin secretos, sin .env y sin datos reales.
+name: Documentación de dbt
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Ningún permiso por defecto: cada job pide el suyo.
+permissions: {}
+
+# Una publicación a la vez. La que ya empezó termina, y después sale la más reciente.
+concurrency:
+  group: documentacion
+  cancel-in-progress: false
+
+jobs:
+  armar:
+    name: Armar la página
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # Las acciones van fijadas por su SHA completo, como en ci.yml. Dependabot las actualiza.
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: false
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      # Corre dbt sobre la muestra, arma la página y revisa que no traiga rutas del servidor.
+      - name: Armar y revisar la página
+        run: make docs-sintetico
+
+      - name: Entregar la página a GitHub Pages
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: data/ci/docs
+
+  publicar:
+    name: Publicar en GitHub Pages
+    needs: armar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publicar la página
+      id-token: write # demostrarle a Pages que quien publica es este flujo
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - name: Publicar la página
+        id: pagina
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

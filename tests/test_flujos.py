@@ -16,6 +16,7 @@ from muestra_sintetica import MUESTRA, SAL_INVENTADA, escribir_raw
 RAIZ = Path(__file__).resolve().parents[1]
 FLUJOS = sorted((RAIZ / ".github" / "workflows").glob("*.yml"))
 SEMANAL = RAIZ / ".github" / "workflows" / "actualizacion_semanal.yml"
+PAGINA = RAIZ / ".github" / "workflows" / "docs.yml"
 
 SAL = "${{ secrets.SAL_SEUDONIMOS }}"
 TOKEN_SOCRATA = "${{ secrets.SOCRATA_APP_TOKEN }}"
@@ -257,3 +258,28 @@ def test_un_build_que_falla_no_escribe_nada_en_el_registro(tmp_path):
         text=True,
     )
     assert (resultado.returncode, resultado.stdout + resultado.stderr) == (1, "")
+
+
+# --- La página de dbt ---
+
+
+def test_la_pagina_sale_de_la_muestra_inventada():
+    """Es pública: al servidor que la arma no llegan ni los secretos ni los datos reales."""
+    assert "secrets." not in PAGINA.read_text(encoding="utf-8")
+    comandos = [paso["run"] for _, paso in _pasos(PAGINA) if "run" in paso]
+    assert comandos == ["uv sync --locked", "make docs-sintetico"]
+
+
+def test_solo_se_publica_la_pagina():
+    """``transform/target/`` trae además el resultado de cada prueba y las rutas del servidor."""
+    (entrega,) = (paso for _, paso in _pasos(PAGINA) if "upload" in paso.get("uses", ""))
+    assert entrega["with"] == {"path": "data/ci/docs"}
+
+
+def test_quien_publica_la_pagina_no_puede_tocar_el_codigo():
+    flujo = _flujo(PAGINA)
+    assert {nombre: job["permissions"] for nombre, job in flujo["jobs"].items()} == {
+        "armar": {"contents": "read"},
+        "publicar": {"pages": "write", "id-token": "write"},
+    }
+    assert flujo["on"]["push"] == {"branches": ["main"]}

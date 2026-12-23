@@ -1,12 +1,13 @@
 """La documentación de dbt en una página, revisada antes de publicarse.
 
 ``dbt docs generate --static`` arma ``transform/target/static_index.html``, con las descripciones,
-el SQL y el linaje de cada modelo. La F6 la publicará, y dbt puede escribir ahí cosas de este
+el SQL y el linaje de cada modelo. Es para publicarse, y dbt puede escribir ahí cosas de este
 equipo: si se le da la ruta completa del proyecto, la anota en cada seed. Por eso se revisa que la
 página no traiga la sal de los seudónimos (ADR-005), el token de datos.gov.co ni rutas locales, y
 solo entonces queda en ``data/docs/index.html``.
 
-Uso: ``make docs``, después de ``make build``.
+Uso: ``make docs``, después de ``make build``. La de GitHub Pages la arma ``make docs-sintetico``,
+con la muestra inventada (``.github/workflows/docs.yml``).
 """
 
 from __future__ import annotations
