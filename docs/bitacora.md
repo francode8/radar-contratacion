@@ -56,7 +56,7 @@ Formato fijo:
 
 El HHI, o índice de Herfindahl-Hirschman, mide el nivel de concentración de un mercado o de la contratación entre diferentes proveedores. Permite identificar si los recursos se distribuyen entre muchos proveedores o si están concentrados en unos pocos.
 
-Se eleva al cuadrado la participación de cada proveedor para dar mayor peso a aquellos que tienen una participación más alta. De esta manera, el indicador es más sensible a situaciones de concentración. Un HHI elevado no significa necesariamente que exista corrupción, pero sí puede indicar un patrón que merece ser analizado.
+Se eleva al cuadrado la participación de cada proveedor para dar mayor peso a aquellos que tienen una participación más alta. De esta manera, el indicador es más sensible a situaciones de concentración. Un HHI elevado no prueba ninguna irregularidad, pero sí puede indicar un patrón que merece ser analizado.
 
 *¿Por qué hay que mirar la contratación directa con y sin prestación de servicios?*
 
