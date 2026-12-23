@@ -42,9 +42,12 @@ EJEMPLO = {
 # Nombre, documento y si está protegido, como en int_contratos__proveedor.
 PROVEEDORES = [
     ("Persona Ficticia Uno", "1000000001", True),
+    ("Persona Ficticia Dos", "AB12345", True),
+    ("Ficticio", "1000000009", True),
     ("Proveedor Ficticio S.A.S.", "900000001", False),
 ]
 ARCHIVOS = sorted(f"{exportable.tabla}.parquet" for exportable in EXPORTABLES)
+SECOP = "https://community.secop.gov.co/Public/Tendering"
 SEEDS = Path(__file__).resolve().parents[1] / "transform" / "seeds"
 
 
@@ -224,15 +227,77 @@ def test_si_una_tabla_falla_no_cambia_ningun_archivo(tmp_path, monkeypatch):
     assert _contenido(salida) == previos
 
 
+@pytest.mark.parametrize("cuantos", [0, 1, 6])
+def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monkeypatch, cuantos):
+    """Puede faltar alguno, pero nunca quedan unos de una corrida y otros de la anterior."""
+    carpeta = _carpeta(tmp_path)
+    salida = carpeta / "export"
+    exportar(_base(carpeta), salida)
+    previos = _contenido(salida)
+    hechos = []
+    reemplazar = Path.replace
+
+    def _sin_permiso(origen: Path, destino: Path) -> Path:
+        if len(hechos) == cuantos:
+            raise PermissionError("no se puede escribir")
+        hechos.append(destino)
+        return reemplazar(origen, destino)
+
+    monkeypatch.setattr(Path, "replace", _sin_permiso)
+    # Otra foto: cambia la fecha que va en los metadatos de todos.
+    otra = _cambiar(
+        _base(carpeta, nombre="otra.duckdb"),
+        "UPDATE main.fct_contratos SET fecha_extraccion = DATE '2026-12-28'",
+    )
+    with pytest.raises(PermissionError):
+        exportar(otra, salida)
+    quedan = _contenido(salida)
+    assert len(quedan) == cuantos
+    assert not [nombre for nombre, bytes_ in quedan.items() if bytes_ == previos[nombre]]
+
+
 @pytest.mark.parametrize(
     ("tabla", "columna", "dato"),
     [
         ("dim_proveedor", "proveedor_nombre_publico", "  persona   FICTICIA  úno "),
         ("dim_proveedor", "proveedor_nombre_publico", "Persona-Ficticia, Uno."),
+        ("dim_proveedor", "proveedor_nombre_publico", "Ferretería Persona Ficticia Uno S.A.S."),
+        ("dim_proveedor", "proveedor_nombre_publico", "FICTICIO."),
+        ("dim_proveedor", "proveedor_nombre_publico", "Persona natural · Persona Ficticia Uno"),
+        ("dim_proveedor", "proveedor_nombre_publico", "Ficticia 100 - 000 - 0001"),
+        ("dim_entidad", "sector", "Persona Ficticia Uno"),
         ("fct_contratos", "estado_contrato", "1000000001"),
         ("fct_contratos", "estado_contrato", "1.000.000.001"),
+        ("fct_contratos", "tipo_de_contrato", "Obra de 1000000001"),
+        # No es de nadie que se conozca, pero parece un correo o un documento.
+        ("fct_contratos", "tipo_de_contrato", "Obra de nadie@ficticia.example"),
+        ("fct_modificaciones", "tipo", "Cesión a 20.000.002"),
+        ("fct_modificaciones", "tipo", "Cesión a AB12345"),
+        # Pegado a un identificador o a un enlace.
+        ("fct_contratos", "id_contrato", "CO1.PCCNTR.1 Una Persona"),
+        (
+            "fct_contratos",
+            "url_proceso",
+            f"{SECOP}/OpportunityDetail/Index?noticeUID=CO1.NTC.1&de=Una+Persona",
+        ),
     ],
-    ids=["nombre", "nombre con signos", "documento", "documento con puntos"],
+    ids=[
+        "nombre",
+        "nombre con signos",
+        "nombre dentro de otro",
+        "nombre de una palabra",
+        "nombre en la etiqueta",
+        "documento en grupos",
+        "sector de una entidad",
+        "documento",
+        "documento con puntos",
+        "documento dentro de un texto",
+        "un correo",
+        "un número largo",
+        "un pasaporte",
+        "identificador",
+        "enlace",
+    ],
 )
 def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
     """El dato aparece en una columna que sí se exporta, por ejemplo por unir mal dos tablas."""
@@ -248,9 +313,34 @@ def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
     mensaje = str(fallo.value)
     assert f"{tabla}.{columna}" in mensaje
     # El mensaje puede quedar en el registro del CI, que es público.
-    for privado in (dato.strip(), "Persona Ficticia Uno", "1000000001"):
+    for privado in (dato.strip(), "Persona Ficticia Uno", "Una Persona", "1000000001"):
         assert privado.lower() not in mensaje.lower()
     assert _contenido(salida) == previos
+
+
+@pytest.mark.parametrize(
+    ("tabla", "columna"),
+    [
+        ("dim_entidad", "entidad_key"),
+        ("dim_proveedor", "proveedor_key"),
+        ("dim_proveedor", "tipo_proveedor"),
+        ("dim_modalidad", "modalidad_key"),
+        ("dim_categoria", "categoria_key"),
+        ("dim_categoria", "clase"),
+        ("dim_categoria", "familia"),
+        ("fct_contratos", "id_contrato"),
+        ("fct_contratos", "url_proceso"),
+        ("fct_contratos", "metodo_valor_inicial"),
+        ("fct_contratos", "metodo_plazo_inicial"),
+        ("fct_modificaciones", "identificador_modificacion"),
+    ],
+)
+def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
+    """Aunque no sea de nadie que se conozca."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), f"UPDATE main.{tabla} SET {columna} = 'Una Persona'")
+    with pytest.raises(ErrorDeExportacion, match=rf"{tabla}\.{columna} no tiene la forma"):
+        exportar(base, carpeta / "export")
 
 
 def test_un_nombre_que_se_muestra_y_lleva_alguien_protegido_es_una_fuga(tmp_path):
@@ -267,9 +357,59 @@ def test_un_nombre_que_se_muestra_y_lleva_alguien_protegido_es_una_fuga(tmp_path
         exportar(base, carpeta / "export")
 
 
+@pytest.mark.parametrize("texto", ["Persona Ficticia Uno", "Animales de granja"])
+def test_un_texto_publico_solo_lo_es_en_su_columna(tmp_path, texto):
+    """Una ciudad o una clase se pueden llamar como alguien protegido; un tipo de contrato, no."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        f"""
+        INSERT INTO main.int_contratos__proveedor VALUES ('Animales de granja', NULL, true);
+        UPDATE main.dim_entidad SET ciudad = 'Persona Ficticia Uno';
+        UPDATE main.dim_categoria SET nombre_clase = 'Animales de granja';
+        UPDATE main.fct_contratos SET tipo_de_contrato = '{texto}';
+        """,
+    )
+    with pytest.raises(ErrorDeExportacion, match=r"fct_contratos\.tipo_de_contrato"):
+        exportar(base, carpeta / "export")
+
+
+def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
+    """Las formas que trae la fuente: los dos enlaces de SECOP II y la etiqueta de un protegido."""
+    carpeta = _carpeta(tmp_path)
+    clave = "0a1b" * 8
+    aviso = "noticeUID=CO1.NTC.1&isFromPublicArea=True&isModal=true&asPopupView=true"
+    base = _cambiar(
+        _base(carpeta),
+        f"""
+        UPDATE main.fct_contratos SET
+            id_contrato = 'CO1.PCCNTR.1',
+            url_proceso = '{SECOP}/OpportunityDetail/Index?{aviso}',
+            proveedor_key = '{clave}',
+            entidad_key = '-1',
+            tipo_de_contrato = 'Prestación de servicios',
+            metodo_valor_inicial = 'primera versión',
+            metodo_plazo_inicial = NULL;
+        INSERT INTO main.fct_contratos BY NAME
+            SELECT * REPLACE (
+                'CO1.PCCNTR.2' AS id_contrato,
+                '{SECOP}/ContractNoticeManagement/Index?currentLanguage=es-CO&Page=login'
+                || '&Country=CO&SkinName=CCE' AS url_proceso
+            ) FROM main.fct_contratos;
+        UPDATE main.fct_modificaciones SET
+            id_contrato = 'CO1.PCCNTR.1', identificador_modificacion = 'CO1.CTRMOD.1';
+        UPDATE main.dim_proveedor SET
+            proveedor_key = '{clave}',
+            proveedor_nombre_publico = 'Persona natural · 0123456789',
+            tipo_proveedor = 'Persona natural';
+        """,
+    )
+    assert len(exportar(base, carpeta / "export")) == len(EXPORTABLES)
+
+
 def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
     """Hay entidades que también son proveedoras, y en la fuente hay 52 personas con el nombre
-    «Persona natural»."""
+    «Persona natural». Un documento de seis dígitos puede ser igual al código de una clase."""
     carpeta = _carpeta(tmp_path)
     base = _cambiar(
         _base(carpeta),
@@ -277,11 +417,14 @@ def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
         INSERT INTO main.int_contratos__proveedor VALUES
             ('Alcaldía Ficticia', '890000001', true),
             ('PERSONA NATURAL', '1000000002', true),
-            ('Sin Información', '1000000003', true);
+            ('Sin Información', '1000000003', true),
+            ('Animales de granja', '101015', true),
+            ('De la', '1000000004', true);
+        UPDATE main.dim_categoria SET clase = '101015', nombre_clase = 'Animales de granja';
         UPDATE main.dim_entidad
         SET nombre_entidad = 'ALCALDIA FICTICIA', nit_entidad = '890000001';
         UPDATE main.dim_proveedor
-        SET proveedor_nombre_publico = 'Proveedor Ficticio S.A.S.',
+        SET proveedor_nombre_publico = 'Proveedor de la Loma S.A.S.',
             tipo_proveedor = 'Persona natural';
         """,
     )

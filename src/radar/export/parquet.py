@@ -9,23 +9,31 @@ sin escribir nada. Un mart vacío tampoco se publica.
 
 **Ningún dato de una persona protegida sale de aquí** (ADR-005). El contrato no deja pasar una
 columna con nombres, pero no ve lo que hay dentro de las permitidas. Por eso, antes de publicar se
-mira cada celda de texto: si es igual al nombre o al documento de un proveedor protegido, aunque
-cambien los signos, los espacios o las tildes, no se exporta nada. No busca un nombre dentro de un
-texto más largo: ninguna columna trae texto libre.
+mira cada celda de texto, según su columna:
+
+- Las claves, los identificadores, los enlaces y las listas cerradas solo admiten su forma exacta
+  (``FORMAS``).
+- En las demás no puede haber un correo, un número de seis dígitos o más, ni el nombre completo o el
+  documento de un proveedor protegido, tampoco dentro de un texto más largo y aunque cambien los
+  signos, los espacios o las tildes. Un texto que sale de un seed es público (``PUBLICOS``).
+- Lo que identifica a una entidad es público (``DE_LA_ENTIDAD``).
 
 Las tablas se cruzan por sus claves, así que salen todas o ninguna. Cada una se escribe a un
-``.parcial`` y se relee para comprobar que es idéntica a la tabla; cuando todas están bien,
-reemplazan a las anteriores. Cada Parquet lleva en sus metadatos la fuente, la licencia
-(CC BY-SA 4.0), la atribución, la versión que lo generó y la fecha de extracción.
+``.parcial`` y se relee para comprobar que es idéntica a la tabla; cuando todas están bien, se
+borran las anteriores y las nuevas toman su lugar. Cada Parquet lleva en sus metadatos la fuente, la
+licencia (CC BY-SA 4.0), la atribución, la versión que lo generó y la fecha de extracción.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
+from typing import NamedTuple
 
 import duckdb
 
@@ -211,16 +219,55 @@ EXPORTABLES: tuple[Exportable, ...] = (
 )
 
 
-# Dónde hay textos que son públicos sin importar quién contrata. Si un proveedor protegido se llama
-# igual, no es una fuga: en la fuente hay personas con el nombre «Persona natural». dim_entidad trae
-# además «Sin información», lo que dicen las dimensiones donde falta un dato.
-PUBLICOS: dict[str, tuple[str, ...]] = {
-    "dim_entidad": ("nombre_entidad", "nit_entidad", "ciudad", "departamento"),
-    "mapa_tipos_empresa": ("tipo_empresa", "tipo_proveedor"),
-    "mapa_modalidades": ("modalidad", "grupo_modalidad"),
-    "unspsc": ("nombre_clase", "nombre_familia", "nombre_grupo"),
-    "festivos": ("nombre",),
+# Lo que dicen los modelos donde falta un dato. Alguien protegido se puede llamar así en la fuente.
+SIN_DATO = ("Sin información", "Sin nombre", "Sin clasificar", "No Definido")
+
+TIPOS_DE_PROVEEDOR = "Persona jurídica|Persona natural|Consorcio o unión temporal|Sin clasificar"
+
+# La forma exacta de las columnas que no traen texto libre. Donde solo cabe un código, uno igual al
+# documento de alguien no es una fuga.
+_CLAVE = "-1|[0-9a-f]{32}"
+_ESTIMACION = "sin cambios|primera versión|adjudicado|precio base"
+_PARAMETRO = (
+    "noticeUID=CO1[.]NTC[.][0-9]+|isFromPublicArea=True|isModal=(true|false)|asPopupView=true"
+    "|currentLanguage=es-CO|Page=login|Country=CO|SkinName=CCE"
+)
+FORMAS: dict[str, str] = {
+    "entidad_key": _CLAVE,
+    "proveedor_key": _CLAVE,
+    "modalidad_key": _CLAVE,
+    "categoria_key": _CLAVE,
+    "id_contrato": "CO1[.]PCCNTR[.][0-9]+",
+    "identificador_modificacion": "CO1[.]CTRMOD[.][0-9]+",
+    "url_proceso": (
+        "https://community[.]secop[.]gov[.]co/Public/Tendering"
+        rf"/(OpportunityDetail|ContractNoticeManagement)/Index\?({_PARAMETRO})(&({_PARAMETRO}))*"
+    ),
+    "clase": "[0-9]{6}",
+    "familia": "[0-9]{4}",
+    "tipo_proveedor": TIPOS_DE_PROVEEDOR,
+    "metodo_valor_inicial": _ESTIMACION,
+    "metodo_plazo_inicial": _ESTIMACION,
 }
+
+# De dónde salen los textos que son públicos sin importar quién contrata: columna exportada → tabla
+# y columna. Si un proveedor protegido se llama igual, no es una fuga.
+PUBLICOS: dict[str, tuple[str, str]] = {
+    "modalidad": ("mapa_modalidades", "modalidad"),
+    "modalidad_de_contratacion": ("mapa_modalidades", "modalidad"),
+    "grupo_modalidad": ("mapa_modalidades", "grupo_modalidad"),
+    "nombre_clase": ("unspsc", "nombre_clase"),
+    "nombre_familia": ("unspsc", "nombre_familia"),
+    "grupo": ("unspsc", "grupo"),
+    "nombre_grupo": ("unspsc", "nombre_grupo"),
+    "nombre_festivo": ("festivos", "nombre"),
+}
+
+# Lo que identifica a una entidad es público, y hay entidades que también son proveedoras. Que salga
+# de la entidad, y no de un proveedor, lo comprueba dbt (dim_entidad_vuelve_a_la_fuente).
+DE_LA_ENTIDAD = frozenset(
+    {"nit_entidad", "codigo_entidad", "nombre_entidad", "departamento", "ciudad"}
+)
 
 
 @dataclass(frozen=True)
@@ -231,17 +278,26 @@ class ResumenExportacion:
 
 
 def exportar(base: Path, salida: Path) -> list[ResumenExportacion]:
-    """Exporta cada mart de ``EXPORTABLES`` a ``<salida>/<tabla>.parquet``: todos o ninguno."""
+    """Exporta cada mart de ``EXPORTABLES`` a ``<salida>/<tabla>.parquet``: todos o ninguno.
+
+    Si falla antes de reemplazarlos, quedan los de antes. Si falla en medio, puede faltar alguno,
+    pero no se mezclan los de dos corridas: sus claves no cruzarían.
+    """
     if not base.is_file():
         raise ErrorDeExportacion(f"no existe {base}; corre make build")
     with duckdb.connect(str(base), read_only=True) as con:
         for exportable in EXPORTABLES:
             _validar_contrato(con, exportable)
         (fecha,) = con.execute("SELECT max(fecha_extraccion) FROM main.fct_contratos").fetchone()
-        _cargar_protegidos(con)
+        protegidos = _cargar_protegidos(con)
         salida.mkdir(parents=True, exist_ok=True)
         try:
-            resumen = [_escribir(con, tabla, salida, fecha.isoformat()) for tabla in EXPORTABLES]
+            resumen = [
+                _escribir(con, tabla, salida, fecha.isoformat(), protegidos)
+                for tabla in EXPORTABLES
+            ]
+            for tabla in resumen:
+                tabla.archivo.unlink(missing_ok=True)
             for tabla in resumen:
                 _parcial(tabla.archivo).replace(tabla.archivo)
         finally:
@@ -288,7 +344,11 @@ def _parcial(archivo: Path) -> Path:
 
 
 def _escribir(
-    con: duckdb.DuckDBPyConnection, exportable: Exportable, salida: Path, fecha: str
+    con: duckdb.DuckDBPyConnection,
+    exportable: Exportable,
+    salida: Path,
+    fecha: str,
+    protegidos: Protegidos,
 ) -> ResumenExportacion:
     """Escribe el ``.parcial`` de una tabla y lo comprueba. No toca el archivo publicado."""
     metadatos = {
@@ -308,63 +368,102 @@ def _escribir(
         [str(_parcial(archivo))],
     )
     _verificar(con, consulta, columnas, _parcial(archivo))
-    _buscar_protegidos(con, exportable, _parcial(archivo))
+    _buscar_protegidos(con, exportable, _parcial(archivo), protegidos)
     (filas,) = con.execute(f"SELECT count(*) FROM main.{tabla}").fetchone()
     return ResumenExportacion(tabla, archivo, filas)
 
 
-def _normalizado(texto: str) -> str:
-    """El SQL que deja solo las letras y los números, sin tildes ni minúsculas.
+class Protegidos(NamedTuple):
+    """Lo que no puede salir, sin tildes, minúsculas, signos ni espacios."""
 
-    Es lo que no cambia entre dos formas de escribir lo mismo. Si no queda nada, es nulo.
+    # Nombres: ninguna celda puede ser igual.
+    nombres: frozenset[str]
+    # Documentos y nombres completos: tampoco pueden estar dentro de otro texto.
+    completos: frozenset[str]
+
+
+def _simple(texto: str) -> str:
+    """El SQL que deja solo palabras y números, sin tildes, minúsculas ni signos.
+
+    Es lo que no cambia entre dos formas de escribir lo mismo, y lo que compara el modelo.
     """
-    return f"nullif(regexp_replace(strip_accents(upper({texto})), '[^A-Z0-9]+', '', 'g'), '')"
+    return f"trim(regexp_replace(strip_accents(upper({texto})), '[^A-Z0-9]+', ' ', 'g'))"
 
 
-def _valores(origen: str, columnas: Sequence[str]) -> str:
-    return " UNION ".join(f"SELECT {_normalizado(c)} AS valor FROM {origen}" for c in columnas)
+def _junto(simple: str) -> str:
+    """Sin espacios: «S.A.S.» y «SAS» son lo mismo."""
+    return simple.replace(" ", "")
 
 
-def _cargar_protegidos(con: duckdb.DuckDBPyConnection) -> None:
-    """Deja en una tabla temporal los nombres y documentos que no pueden salir.
-
-    No cuentan los textos de ``PUBLICOS``. El nombre de una empresa que sí se muestra cuenta: si
-    alguien protegido también lo lleva, el modelo tenía que protegerlo.
-    """
+def _cargar_protegidos(con: duckdb.DuckDBPyConnection) -> Protegidos:
+    """Los nombres y documentos de los proveedores que el modelo protege."""
     proveedores = "main.int_contratos__proveedor"
-    publicos = [(f"main.{tabla}", columnas) for tabla, columnas in PUBLICOS.items()]
     try:
-        con.execute(f"""
-            CREATE TEMP TABLE protegidos AS
-            ({_valores(f"{proveedores} WHERE protegido", ("nombre", "documento"))})
-            EXCEPT ({" UNION ".join(_valores(*publico) for publico in publicos)})
-        """)
+        filas = con.execute(
+            f"SELECT DISTINCT {_simple('nombre')}, {_simple('documento')} "
+            f"FROM {proveedores} WHERE protegido"
+        ).fetchall()
     except duckdb.CatalogException:
         raise ErrorDeExportacion(
             f"La base no tiene {proveedores}, que dice qué proveedores se protegen; "
             "corre make build."
         ) from None
+    nombres = {nombre for nombre, _ in filas if nombre}
+    documentos = {_junto(documento) for _, documento in filas if documento}
+    # Con una sola palabra larga, como «De Colombia», no es el nombre de una persona.
+    completos = {_junto(n) for n in nombres if re.search("[A-Z]{3}.* .*[A-Z]{3}", n)}
+    return Protegidos(frozenset(map(_junto, nombres)), frozenset(documentos | completos))
+
+
+def _es_personal(texto: str, simple: str, protegidos: Protegidos) -> bool:
+    """Si el texto trae un correo, un número largo o el dato de un proveedor protegido."""
+    if "@" in texto or re.search("([0-9] ?){6}", simple) or _junto(simple) in protegidos.nombres:
+        return True
+    palabras = simple.split()
+    tramos = combinations(range(len(palabras) + 1), 2)
+    return any("".join(palabras[desde:hasta]) in protegidos.completos for desde, hasta in tramos)
 
 
 def _buscar_protegidos(
-    con: duckdb.DuckDBPyConnection, exportable: Exportable, parcial: Path
+    con: duckdb.DuckDBPyConnection, exportable: Exportable, parcial: Path, protegidos: Protegidos
 ) -> None:
-    """Falla si una celda de texto es el nombre o el documento de un proveedor protegido.
+    """Falla si una celda de texto no tiene su forma o trae un dato personal.
 
     El mensaje dice dónde está, nunca qué dice: puede quedar en un registro público.
     """
     for columna, tipo in exportable.columnas:
-        if tipo != "VARCHAR":
+        if tipo != "VARCHAR" or columna in DE_LA_ENTIDAD:
             continue
-        (celdas,) = con.execute(
-            f"SELECT count(*) FROM read_parquet(?) "
-            f"WHERE {_normalizado(columna)} IN (SELECT valor FROM protegidos)",
+        # La etiqueta de un protegido trae parte de su clave, que puede tener seis dígitos seguidos.
+        filtros = [
+            f"{columna} NOT IN ({', '.join(map(_literal, SIN_DATO))})",
+            f"NOT regexp_full_match({columna}, '({TIPOS_DE_PROVEEDOR}) · [0-9A-F]{{10}}')",
+        ]
+        if columna in PUBLICOS:
+            origen, texto = PUBLICOS[columna]
+            filtros.append(f"{columna} NOT IN (SELECT {texto} FROM main.{origen})")
+        if columna in FORMAS:
+            filtros.append(f"NOT regexp_full_match({columna}, {_literal(FORMAS[columna])}, 'i')")
+        textos = con.execute(
+            f"SELECT {columna}, {_simple(columna)}, count(*) FROM read_parquet(?) "
+            f"WHERE {' AND '.join(filtros)} GROUP BY ALL",
             [str(parcial)],
-        ).fetchone()
+        ).fetchall()
+        celdas = sum(
+            cuantas
+            for texto, simple, cuantas in textos
+            if columna in FORMAS or _es_personal(texto, simple, protegidos)
+        )
         if celdas:
+            problema = (
+                "no tiene la forma que debe tener"
+                if columna in FORMAS
+                else "trae un correo, un número largo, o el nombre o el documento de un proveedor "
+                "protegido"
+            )
             raise ErrorDeExportacion(
-                f"{exportable.tabla}.{columna} trae el nombre o el documento de un proveedor "
-                f"protegido (celdas: {celdas}). No se exporta nada; revisa el modelo (ADR-005)."
+                f"{exportable.tabla}.{columna} {problema} (celdas: {celdas}). No se exporta nada; "
+                "revisa el modelo (ADR-005)."
             )
 
 
