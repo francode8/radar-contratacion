@@ -41,7 +41,7 @@ Hechos medidos en la foto del 22-dic-2026, con 193.681 contratos:
    - no dice que es un consorcio o una unión temporal, aunque la fuente diga otra cosa;
    - no trae un correo ni un número de seis dígitos o más, aunque tenga signos o espacios en medio;
    - no parece el de una persona. Lo parece si dos o más de sus palabras las llevan personas de la foto y ninguna es de empresa: una que usan más de tres empresas por cada persona, como «S.A.S.»;
-   - no es igual al de alguien protegido, ni lleva dentro su nombre completo, como «Ferretería Nombre Apellido».
+   - no es igual al de alguien protegido, ni lleva dentro su nombre completo, como «Ferretería Nombre Apellido», aunque le falte el espacio que los separa.
 
 La cuarta protege a 51 proveedores que cumplen las otras tres (211 contratos).
 
@@ -57,9 +57,9 @@ Lo muestran 4.059 proveedores, con el 10 % de los contratos y el 47 % del valor.
 
 **Una última revisión antes de publicar.** `make export` mira cada celda de texto de los Parquet, y no exporta nada si alguna:
 
-- es igual al nombre de alguien protegido, o lleva dentro su documento o su nombre completo, aunque cambien los signos, los espacios o las tildes;
+- es igual al nombre de alguien protegido, o lleva dentro su documento o su nombre completo, aunque cambien los signos, los espacios o las tildes, o esté pegado a otra palabra;
 - trae un correo o un número de seis dígitos o más;
-- no tiene la forma de su columna, donde solo cabe una clave, un identificador, un código o un enlace de SECOP II.
+- no tiene la forma de su columna, donde solo cabe una clave, un identificador, un código, un estado conocido o un enlace de SECOP II.
 
 Lo que es público, como el nombre de una clase UNSPSC o el de una entidad, solo se acepta en su propia columna.
 

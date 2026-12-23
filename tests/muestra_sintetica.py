@@ -206,11 +206,12 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
             modalidad_de_contratacion="Una modalidad nueva",
         ),
         contrato(20, **SIN_FIRMA, estado_contrato="Modificado"),
-        # Una fecha imposible, y tres valores que las listas no conocen.
+        # Una fecha imposible, y tres valores que las listas no conocen. El estado existe en otros
+        # departamentos: dbt avisa y la exportación lo deja pasar.
         contrato(21, fecha_de_fin_del_contrato="2206-01-31T00:00:00.000"),
         contrato(
             22,
-            estado_contrato="Un estado nuevo",
+            estado_contrato="Prorrogado",
             tipodocproveedor="Un documento nuevo",
             codigo_de_categoria_principal="V1.99999900",
         ),

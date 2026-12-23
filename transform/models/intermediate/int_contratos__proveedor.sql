@@ -148,36 +148,9 @@ con_nombre_de_persona as (
         and bool_and(3 * frecuencias.personas >= frecuencias.empresas - 1)
 ),
 
--- Las partes de cada nombre que se mostraría: el nombre entero, y cada tramo de palabras seguidas.
--- Van sin espacios, para que «S.A.S.» y «SAS» sean lo mismo.
-palabras_en_orden as (
-    select distinct
-        identidad,
-        string_split(nombre_simple, ' ') as palabras,
-        unnest(range(1, len(string_split(nombre_simple, ' ')) + 1)) as desde
-    from nombres
-    where muestra_nombre
-),
-
-tramos as (
-    select
-        identidad,
-        desde,
-        palabras,
-        unnest(range(desde, len(palabras) + 1)) as hasta
-    from palabras_en_orden
-),
-
-partes as (
-    select distinct
-        identidad,
-        array_to_string(palabras[desde:hasta], '') as parte,
-        desde = 1 and hasta = len(palabras) as es_el_nombre_entero
-    from tramos
-),
-
 -- Los nombres que no se pueden mostrar: los de quien da una duda y, hasta que no quede ninguno, los
 -- de toda empresa que se llame igual que alguien protegido o que lleve dentro su nombre completo.
+-- Se comparan sin espacios, porque a veces falta el que separa el nombre de la palabra de al lado.
 protegidos as (
     select
         identidad,
@@ -193,12 +166,18 @@ protegidos as (
         nombres.nombre_junto,
         nombres.es_completo
     from protegidos
-    inner join partes
+    inner join nombres as parecidos
         on
-            protegidos.nombre_junto = partes.parte
-            and (partes.es_el_nombre_entero or protegidos.es_completo)
+            parecidos.muestra_nombre
+            and (
+                protegidos.nombre_junto = parecidos.nombre_junto
+                or (
+                    protegidos.es_completo
+                    and contains(parecidos.nombre_junto, protegidos.nombre_junto)
+                )
+            )
     inner join nombres
-        on partes.identidad = nombres.identidad
+        on parecidos.identidad = nombres.identidad
 ),
 
 decididos as (

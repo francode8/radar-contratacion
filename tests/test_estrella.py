@@ -97,6 +97,8 @@ NOMBRES = {
     "Comercial Huérfana": SIN_CLASIFICAR,
     # Lleva dentro el nombre completo de una persona protegida. El de otra, «De la», no dice nada.
     "Ferretería Persona Ficticia S.A.S.": SIN_CLASIFICAR,
+    # También si lo pegaron a la palabra de al lado.
+    **dict.fromkeys(("Óptica Persona FicticiaSAS", "OficinaPersona Ficticia Ltda"), SIN_CLASIFICAR),
     **dict.fromkeys(("Taller de la Loma", "DE LA LOMA", "Loma de la"), JURIDICA),
     # Ninguna de estas da una duda: «ut» dentro de una palabra, un nombre de persona con la sigla de
     # la sociedad o con una marca, y una sola palabra.

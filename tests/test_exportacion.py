@@ -6,6 +6,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
 from radar import __version__
 from radar.export import parquet
@@ -49,6 +50,7 @@ PROVEEDORES = [
 ARCHIVOS = sorted(f"{exportable.tabla}.parquet" for exportable in EXPORTABLES)
 SECOP = "https://community.secop.gov.co/Public/Tendering"
 SEEDS = Path(__file__).resolve().parents[1] / "transform" / "seeds"
+STAGING = SEEDS.parent / "models" / "staging" / "secop"
 
 
 @pytest.fixture(autouse=True)
@@ -265,7 +267,15 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         ("dim_proveedor", "proveedor_nombre_publico", "FICTICIO."),
         ("dim_proveedor", "proveedor_nombre_publico", "Persona natural · Persona Ficticia Uno"),
         ("dim_proveedor", "proveedor_nombre_publico", "Ficticia 100 - 000 - 0001"),
+        # Sin el espacio que lo separa de la palabra de al lado.
+        ("dim_proveedor", "proveedor_nombre_publico", "Persona Ficticia UnoSAS"),
+        ("dim_proveedor", "proveedor_nombre_publico", "OficinaPersona Ficticia Uno"),
+        ("dim_proveedor", "proveedor_nombre_publico", "FirmaAB12345 SAS"),
         ("dim_entidad", "sector", "Persona Ficticia Uno"),
+        # Lo de una entidad es público, pero un correo no es ninguno de esos datos.
+        ("dim_entidad", "nombre_entidad", "Alcaldía de nadie@ficticia.example"),
+        ("dim_entidad", "ciudad", "nadie@ficticia.example"),
+        ("dim_entidad", "departamento", "nadie@ficticia.example"),
         ("fct_contratos", "estado_contrato", "1000000001"),
         ("fct_contratos", "estado_contrato", "1.000.000.001"),
         ("fct_contratos", "tipo_de_contrato", "Obra de 1000000001"),
@@ -288,7 +298,13 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         "nombre de una palabra",
         "nombre en la etiqueta",
         "documento en grupos",
+        "nombre pegado a lo que sigue",
+        "nombre pegado a lo anterior",
+        "pasaporte pegado",
         "sector de una entidad",
+        "correo en el nombre de una entidad",
+        "correo en la ciudad",
+        "correo en el departamento",
         "documento",
         "documento con puntos",
         "documento dentro de un texto",
@@ -322,6 +338,8 @@ def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
     ("tabla", "columna"),
     [
         ("dim_entidad", "entidad_key"),
+        ("dim_entidad", "nit_entidad"),
+        ("dim_entidad", "codigo_entidad"),
         ("dim_proveedor", "proveedor_key"),
         ("dim_proveedor", "tipo_proveedor"),
         ("dim_modalidad", "modalidad_key"),
@@ -330,6 +348,8 @@ def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
         ("dim_categoria", "familia"),
         ("fct_contratos", "id_contrato"),
         ("fct_contratos", "url_proceso"),
+        # Sale tal cual en las novedades de la semana.
+        ("fct_contratos", "estado_contrato"),
         ("fct_contratos", "metodo_valor_inicial"),
         ("fct_contratos", "metodo_plazo_inicial"),
         ("fct_modificaciones", "identificador_modificacion"),
@@ -343,6 +363,20 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
         exportar(base, carpeta / "export")
     # No es una fuga: la fuente cambió cómo escribe sus códigos. El mensaje dice dónde se ajusta.
     assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
+
+
+def test_la_exportacion_conoce_los_estados_que_conoce_dbt():
+    """El staging avisa de un estado que nunca se ha visto aquí. La exportación admite además los
+    que hay en el resto del país: si llega uno, no hace falta detener la semana."""
+    modelos = yaml.safe_load((STAGING / "_secop__models.yml").read_text(encoding="utf-8"))
+    (contratos,) = (m for m in modelos["models"] if m["name"] == "stg_secop__contratos")
+    (estado,) = (c for c in contratos["columns"] if c["name"] == "estado_contrato")
+    (prueba,) = (p["accepted_values"] for p in estado["data_tests"])
+    conocidos = set(prueba["arguments"]["values"])
+    admitidos = set(parquet.FORMAS["estado_contrato"].split("|"))
+    assert len(conocidos) == 9
+    assert admitidos - conocidos == {"Prorrogado", "Cancelado", "Borrador"}
+    assert conocidos <= admitidos
 
 
 def test_un_nombre_que_se_muestra_y_lleva_alguien_protegido_es_una_fuga(tmp_path):
