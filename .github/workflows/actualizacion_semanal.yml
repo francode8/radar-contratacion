@@ -1,20 +1,81 @@
-# Versión provisional: comprueba que datos.gov.co responde desde GitHub y que los secretos sirven.
-# No publica nada ni deja artefactos. La reemplaza la versión de verdad antes de llegar a main.
+# Cada lunes baja la foto completa de SECOP II, la construye y la compara con la publicada. Si todo
+# está bien, publica un release con los datos. Si algo falla, no se publica nada, `latest` sigue como
+# estaba y GitHub avisa por correo. Qué hacer en cada caso: docs/operacion.md.
+#
+# En un repositorio público, cualquiera con cuenta de GitHub ve los registros, los resúmenes y los
+# artefactos. Por eso aquí solo salen conteos, y entre jobs solo pasan los Parquet que se publican.
 name: Actualización semanal
+
 on:
+  schedule:
+    # GitHub lee la hora en UTC. Bogotá va cinco horas atrás todo el año, porque Colombia no cambia
+    # de hora. Es el minuto 17 porque a las horas en punto GitHub atrasa o pierde más corridas.
+    - cron: "17 11 * * 1" # lunes, 06:17 en Bogotá
+    - cron: "17 17 * * 1" # lunes, 12:17: solo trabaja si esta semana todavía no tiene datos
   workflow_dispatch:
-permissions:
-  contents: read
+    inputs:
+      hasta:
+        description: "comparar no publica nada; borrador solo lo ves tú; publicar exige main"
+        type: choice
+        options: [comparar, borrador, publicar]
+        default: comparar
+
+# Ningún permiso por defecto: cada job pide el suyo.
+permissions: {}
+
+# Una corrida a la vez, y ninguna corta a otra: cancelarla a mitad de camino dejaría un borrador.
+concurrency:
+  group: actualizacion-semanal
+  cancel-in-progress: false
+
+# Con bash escrito, un comando con | se detiene si falla cualquiera de sus partes (pipefail).
 defaults:
   run:
     shell: bash
+
 jobs:
-  probar:
-    name: datos.gov.co y los secretos, desde GitHub
+  decidir:
+    name: ¿Hace falta?
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      hace_falta: ${{ steps.mirar.outputs.hace_falta }}
+    steps:
+      # Las acciones van fijadas por su SHA completo, como en ci.yml. Dependabot las actualiza.
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Sin caché en todo el flujo: guarda código que después correría con los secretos o con
+      # permiso de escribir, y con una corrida por semana casi siempre estaría vencida.
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: false
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Mirar si esta semana ya tiene datos
+        id: mirar
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m radar.publicacion hace-falta >> "$GITHUB_OUTPUT"
+
+  construir:
+    name: Bajar, construir y comparar
+    needs: decidir
+    if: needs.decidir.outputs.hace_falta == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
     env:
-      ANIO: "2025"
+      # Un error de dbt puede traer el dato que no pudo convertir. Qué falló lo dice make resumen.
       DBT_LOG_LEVEL: none
     steps:
       - name: Descargar el código
@@ -26,47 +87,92 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
+          enable-cache: false
 
       - name: Instalar dependencias
         run: uv sync --locked
 
+      # Desde aquí, los pasos de make pipeline. Cada secreto llega solo a los que lo usan.
       - name: Comprobar la sal
         env:
           SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
         run: make sal
 
-      - name: Bajar los contratos de un año
+      - name: Bajar la foto completa
         env:
           SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
         run: make extract
 
-      # La salida se queda en el servidor: al registro solo llega si pasó o falló.
-      - name: Construir
+      - name: Mirar la frescura de la fuente
         env:
           SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
-        run: make build > "$RUNNER_TEMP/build.txt" 2>&1 || { echo "El build falló"; exit 1; }
+        run: make frescura
+
+      - name: Construir y probar
+        env:
+          SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
+        run: make build
 
       - name: Exportar
-        run: make export > "$RUNNER_TEMP/export.txt" 2>&1 || { echo "La exportación falló"; exit 1; }
+        run: make export
 
-      # Solo conteos: cuántos contratos de la v0.3.0 tienen aquí otra clave de proveedor.
-      - name: Comparar las claves con las de la v0.3.0
-        run: |
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/anterior.parquet" \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.3.0/fct_contratos.parquet"
-          uv run --locked python - "$RUNNER_TEMP/anterior.parquet" data/prueba/export/fct_contratos.parquet <<'PY'
-          import sys
+      - name: Comparar con los datos publicados
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make novedades | tee -a "$GITHUB_STEP_SUMMARY"
 
-          import duckdb
+      # También si algo falló: dice qué prueba detuvo la corrida y qué hacer.
+      - name: Resumir la corrida
+        if: ${{ !cancelled() }}
+        run: make resumen | tee -a "$GITHUB_STEP_SUMMARY"
 
-          comunes, otra_clave = duckdb.execute(
-              """
-              select count(*), count(*) filter (nueva.proveedor_key <> anterior.proveedor_key)
-              from read_parquet(?) as anterior
-              inner join read_parquet(?) as nueva using (id_contrato)
-              """,
-              sys.argv[1:3],
-          ).fetchone()
-          print(f"Contratos en las dos fotos: {comunes}. Con otra clave de proveedor: {otra_clave}.")
-          sys.exit(0 if comunes and otra_clave * 100 <= comunes else 1)
-          PY
+      - name: Pasar los Parquet al job que publica
+        if: github.event_name == 'schedule' || inputs.hasta != 'comparar'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: datos
+          path: data/export/*.parquet
+          if-no-files-found: error
+          retention-days: 1
+
+  publicar:
+    name: Publicar el release
+    needs: construir
+    if: github.event_name == 'schedule' || inputs.hasta != 'comparar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # el único que puede escribir; GitHub no tiene un permiso solo para releases
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: false
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Recibir los Parquet
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: datos
+          path: data/export
+
+      # Compara otra vez, sube todo a un borrador y lo hace visible en un solo cambio.
+      - name: Publicar el release completo
+        if: inputs.hasta != 'borrador'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m radar.publicacion publicar | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Dejar el release en un borrador
+        if: inputs.hasta == 'borrador'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m radar.publicacion publicar --borrador | tee -a "$GITHUB_STEP_SUMMARY"

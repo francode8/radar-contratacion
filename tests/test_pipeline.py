@@ -2,6 +2,7 @@
 
 import itertools
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -419,18 +420,38 @@ def test_la_frescura_avisa_y_no_detiene(correr_dbt, tmp_path):
     }
 
 
+def _trabajo(flujo: str, job: str) -> dict:
+    ruta = RAIZ / ".github" / "workflows" / flujo
+    return yaml.safe_load(ruta.read_text(encoding="utf-8"))["jobs"][job]
+
+
 def _trabajo_del_ci() -> dict:
-    flujo = yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
-    return flujo["jobs"]["calidad"]
+    return _trabajo("ci.yml", "calidad")
+
+
+def _objetivos_de_make(trabajo: dict) -> list[str]:
+    pasos = [paso.get("run", "") for paso in trabajo["steps"]]
+    return [paso.split()[1] for paso in pasos if paso.startswith("make ")]
 
 
 @necesita_make
 def test_make_check_corre_lo_mismo_que_el_ci():
-    pasos = [paso.get("run", "") for paso in _trabajo_del_ci()["steps"]]
-    objetivos = [paso.removeprefix("make ") for paso in pasos if paso.startswith("make ")]
     assert _plan_de_make("check") == [
-        linea for objetivo in objetivos for linea in _plan_de_make(objetivo)
+        linea
+        for objetivo in _objetivos_de_make(_trabajo_del_ci())
+        for linea in _plan_de_make(objetivo)
     ]
+
+
+@necesita_make
+def test_la_actualizacion_semanal_corre_los_pasos_de_make_pipeline():
+    """Van sueltos para que cada secreto llegue solo al que lo usa. El orden es el mismo."""
+    objetivos = _objetivos_de_make(_trabajo("actualizacion_semanal.yml", "construir"))
+    assert objetivos[-2:] == ["novedades", "resumen"]
+    # make pipeline llama a make por cada paso, y esas llamadas también salen en el plan.
+    llamada = re.compile(r"\S*make( \w+|\[\d+\]: .*)")
+    todo = [linea for linea in _plan_de_make("pipeline") if not llamada.fullmatch(linea)]
+    assert todo == [linea for objetivo in objetivos[:-2] for linea in _plan_de_make(objetivo)]
 
 
 def test_ningun_paso_del_ci_se_salta_ni_falla_en_silencio():
