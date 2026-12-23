@@ -8,7 +8,7 @@ Cada lunes a las 06:17 de Bogotá, GitHub corre el flujo [Actualización semanal
 2. **Bajar, construir y comparar.** Corre los mismos pasos de `make pipeline` y compara el resultado con los datos publicados.
 3. **Publicar el release.** Compara otra vez, sube los ocho Parquet a un borrador, comprueba que llegaron iguales y lo hace visible. Desde ese momento, `latest` lleva a ellos.
 
-A las 12:17 corre otra vez. Si la primera publicó, termina en segundos. Si no, lo intenta de nuevo.
+Tarda entre 20 y 35 minutos, casi todo en bajar la foto. A las 12:17 corre otra vez: si la primera publicó, termina en segundos; si no, lo intenta de nuevo.
 
 **Si algo falla antes de publicar, no cambia nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo. Si GitHub deja de responder justo al publicar, el error dice qué mirar.
 

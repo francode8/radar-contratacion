@@ -14,6 +14,39 @@ Formato fijo:
 
 ---
 
+## 2026-12-23 · F6 Actualización semanal
+
+**Qué hice:**
+- Cada lunes a las 06:17 de Bogotá, GitHub corre la cadena completa en un servidor suyo y publica un release con los ocho Parquet y las novedades de la semana. A las 12:17 lo intenta otra vez, solo si la primera no publicó.
+- Sale todo o no sale nada. Los archivos se suben a un borrador que nadie más ve, se comprueba que llegaron iguales y un solo cambio los hace visibles.
+- Antes de publicar, compara cada contrato con el de la semana anterior. Se detiene si más del 1 % cambió de clave de proveedor, que quiere decir que la sal es otra, o si más del 1 % desapareció, que quiere decir que la fuente respondió a medias. Con eso queda cerrado el hallazgo que Codex dejó pendiente en la F5.
+- `make resumen` dice qué prueba detuvo la corrida, cuántas filas halló y qué hacer. Sale en la página de la corrida, y nunca trae el dato.
+- La documentación de dbt quedó en línea, hecha con la muestra inventada: <https://francode8.github.io/radar-contratacion/>.
+- La [guía de operación](operacion.md) dice qué mirar cada lunes, qué hacer con cada fallo y cómo devolver una publicación.
+- Lo ensayé en GitHub antes de fusionar, hasta un borrador que nadie más ve. Bajar la foto completa tardó 32 minutos una vez y 20 la otra; todo lo demás, menos de dos. En los registros no aparece ninguno de los 50.434 nombres ni de los 51.338 documentos de la foto.
+- Mi computador bajó la misma foto a la misma hora. Los ocho archivos traen las mismas filas, en el mismo orden.
+- Quité a propósito una modalidad del catálogo. La corrida se detuvo en las pruebas, no publicó nada y el resumen dijo qué hacer.
+- Codex revisó toda la rama: 31 hallazgos, 7 críticos. Se corrigieron 26, y ninguno de los que tocaban datos personales se cumplía en la foto real. Los otros 5 están explicados en el PR.
+
+**Qué aprendí:**
+- El horario de GitHub es una intención, no una promesa. Una corrida que falla manda un correo; una que nunca empieza, no. Por eso la fecha de los datos está en el README.
+- En un repositorio público, los registros también se publican. Un error de dbt puede traer el valor que no pudo convertir, y en una prueba salió el nombre, inventado, de una persona. Ahora dbt corre allí sin escribir nada.
+- Que pasen todas las pruebas no quiere decir que los datos estén bien. Con otra sal, dbt termina en verde y ninguna clave cruza con las de la semana anterior. Solo se nota al comparar.
+- Un secreto vacío no falla. El token quedó vacío y la corrida siguió como si nada, con menos cuota. Ahora la página de la corrida lo avisa.
+- Quedarse sin tiempo no siempre cuenta como fallar. Lo medí: si se le acaba a un paso, la corrida falla y avisa. Si se le acaba al job entero, GitHub la da por cancelada y no hay ni resumen. Por eso cada paso tiene su límite.
+- Un tope en cero también es un error. Una cesión cambia el proveedor de un contrato, así que «ningún cambio» habría detenido semanas buenas.
+- Un secreto no llega a toda la corrida, sino al paso que lo pide. Y el permiso de escribir, solo al job que publica, que no ve ningún secreto.
+- «Ya está publicado» tampoco basta. Una etiqueta con la fecha de hoy puede ser de un release a medias, y `latest` puede llevar a otro. Hay que mirar lo que de verdad lee el tablero.
+
+**Qué decidí y por qué:** (el detalle está en el [ADR-006](decisiones/ADR-006-publicacion-semanal.md))
+- GitHub Actions y no mi computador: no depende de que esté encendido, y cualquiera puede ver qué corrió.
+- Un release nuevo cada semana, y no reemplazar los archivos del último: mientras se reemplazan, habría archivos de dos semanas distintas.
+- Dos clases de etiqueta. `datos-AAAA-MM-DD` es lo que lee el tablero; `vX.Y.Z` es el código.
+- Un estado de contrato que no conocemos detiene la semana. Es texto libre de la fuente, y no se publica nada que no se haya revisado.
+- Sin *keepalive*. Publicar cada semana ya es la actividad que GitHub pide para no apagar el horario.
+
+---
+
 ## 2026-12-22 · F5 Modelo en estrella
 
 **Qué hice:**

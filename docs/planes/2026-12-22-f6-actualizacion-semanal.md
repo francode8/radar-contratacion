@@ -341,3 +341,18 @@ jobs:
 - **Para qué sirve una puerta de calidad** (Tasks 2, 4 y 8).
 - **Qué pasa cuando algo falla,** en cada punto de la corrida (Tasks 3, 4 y 8).
 - **Pregunta de entrevista:** *¿Cómo monitoreas un pipeline en producción?*
+
+## Qué cambió al ejecutarlo
+
+El plan quedó como lo aprobaste. Esto es lo que se hizo distinto, y por qué:
+
+- **Cada paso tiene su límite de tiempo,** y no solo cada job. Lo medí en GitHub: a un job que pasa su límite lo da por cancelado, sin resumen. A un paso que pasa el suyo lo da por fallido, y el resumen sí sale.
+- **Las corridas esperan en fila (`queue: max`).** Sin eso, GitHub solo deja una en espera: lanzar una a mano podía quitar de la fila el respaldo del lunes.
+- **Un secreto vacío se avisa en la página de la corrida.** El token quedó vacío la primera vez y la corrida siguió en verde, con menos cuota.
+- **Si subir un archivo falla, empieza otro borrador** en vez de repetir la petición: sin respuesta, no se sabe si quedó hecha.
+- **Que la semana ya tenga datos no se sabe por la etiqueta.** El release tiene que estar completo, con una fecha que ya llegó, y `latest` tiene que llevar a él. Si lleva a otro, la corrida falla y dice cómo arreglarlo.
+- **Cada control tiene su tope,** los tres en 1 %. Así, aceptar que la fuente retiró contratos no afloja el que mira la sal.
+- **Un estado de contrato que no conocemos detiene la exportación.** Es texto libre de la fuente, y saldría tal cual en las novedades.
+- **Ningún job usa caché,** y no solo el que publica: guardaría código que después corre con los secretos.
+- **La página de dbt tiene su propia portada,** en español. La de fábrica no decía que los datos son inventados.
+- **La revisión de Codex encontró 31 problemas** en toda la rama. Se corrigieron 26, y los otros 5 están en el PR con su motivo. Los que tocaban datos personales no se cumplían en la foto real: los ocho archivos traen las mismas filas que antes.
