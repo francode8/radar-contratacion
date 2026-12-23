@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import combinations
@@ -38,6 +37,7 @@ from typing import NamedTuple
 import duckdb
 
 from radar import __version__, rutas
+from radar.avisos import mostrar_error
 
 _RAIZ = Path(__file__).resolve().parents[3]
 RUTA_WAREHOUSE = _RAIZ / "data" / "warehouse" / "radar.duckdb"
@@ -332,11 +332,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         resumen = exportar(args.base, args.salida)
     except ErrorDeExportacion as error:
-        print(f"Error: {error}", file=sys.stderr)
+        mostrar_error(str(error))
         return 1
     except duckdb.Error as error:
         # El texto de DuckDB puede traer el valor que no pudo leer, y el registro es público.
-        print(f"Error: no se pudo exportar ({type(error).__name__})", file=sys.stderr)
+        mostrar_error(f"no se pudo exportar ({type(error).__name__})")
         return 1
     for tabla in resumen:
         filas = f"{tabla.filas:,}".replace(",", ".")

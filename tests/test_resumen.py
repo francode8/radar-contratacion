@@ -126,6 +126,22 @@ def test_un_build_bueno_no_dice_que_hacer(tmp_path):
     assert "detuvo:" not in texto and "Qué hacer" not in texto
 
 
+def test_si_fallo_despues_del_build_no_dice_que_todo_salio_bien(tmp_path):
+    """Exportar y comparar también detienen la corrida, y dbt no se entera."""
+    target = _corrida(tmp_path, _resultado("test", "una", "pass", 0))
+    texto = resumen(target, SIN_BASE, fallo=True)
+    assert "la corrida falló después: no se publica nada" in texto
+    assert "1 pasó" in texto
+    assert "terminó bien" not in texto
+
+
+def test_si_fallo_el_build_dice_eso_y_no_que_fallo_despues(tmp_path):
+    target = _corrida(tmp_path, _resultado("test", "una", "fail", 3))
+    texto = resumen(target, SIN_BASE, fallo=True)
+    assert "El build se detuvo: no se publica nada" in texto
+    assert "falló después" not in texto
+
+
 @pytest.mark.parametrize("orden", [None, "freshness"])
 def test_sin_build_lo_dice(tmp_path, orden):
     """La extracción falló y dbt no llegó a correr, o solo alcanzó a mirar la frescura."""
@@ -222,3 +238,15 @@ def test_imprime_el_resumen_y_termina_bien(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("RADAR_WAREHOUSE", str(SIN_BASE))
     assert modulo.main() == 0
     assert "dbt no llegó a correr" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("estado", "dice"), [("failure", True), ("success", False), (None, False)])
+def test_el_flujo_le_dice_si_algo_fallo(estado, dice, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(modulo, "TARGET", _corrida(tmp_path, _resultado("test", "una", "pass", 0)))
+    monkeypatch.setenv("RADAR_WAREHOUSE", str(SIN_BASE))
+    if estado is None:
+        monkeypatch.delenv("ESTADO_DEL_JOB", raising=False)
+    else:
+        monkeypatch.setenv("ESTADO_DEL_JOB", estado)
+    assert modulo.main() == 0
+    assert ("falló después" in capsys.readouterr().out) is dice

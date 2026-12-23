@@ -15,12 +15,13 @@ Uso: ``make sal`` (o ``python -m radar.sal``) dice si la sal está lista, sin mo
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Mapping
 
 from dbt.adapters.duckdb.plugins import BasePlugin
 from dbt_common.exceptions import DbtRuntimeError
 from duckdb import DuckDBPyConnection
+
+from radar.avisos import mostrar_error
 
 VARIABLE = "SAL_SEUDONIMOS"
 MINIMO = 32
@@ -52,7 +53,7 @@ def main() -> int:
     try:
         leer_sal(os.environ)
     except DbtRuntimeError as error:
-        print(f"Error: {error.msg}", file=sys.stderr)
+        mostrar_error(error.msg)
         return 1
     print("La sal de los seudónimos está lista.")
     return 0

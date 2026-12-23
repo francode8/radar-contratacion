@@ -5,12 +5,14 @@ convertir: el nombre de una persona, por ejemplo. Por eso aquí solo salen nombr
 modelos, conteos y la clase del error. Para ver las filas hay que repetir la corrida en un
 computador.
 
-Uso: ``make resumen``, después de ``make build``, haya terminado bien o no.
+Uso: ``make resumen``, después de ``make build``, haya terminado bien o no. dbt no se entera de lo
+que falla después: el flujo de GitHub lo dice en ``ESTADO_DEL_JOB``.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -47,18 +49,20 @@ _CLASE = re.compile(
 )
 
 
-def resumen(target: Path, base: Path) -> str:
-    """La página de la corrida, en Markdown: ``target`` es la carpeta de dbt, y ``base`` la suya."""
-    return "\n\n".join(filter(None, (_build(target), _frescura(target), _calidad(base))))
+def resumen(target: Path, base: Path, *, fallo: bool = False) -> str:
+    """La página de la corrida, en Markdown: ``target`` es la carpeta de dbt, y ``base`` la suya.
+    ``fallo`` dice si algo ya detuvo la corrida, aunque no haya sido dbt."""
+    return "\n\n".join(filter(None, (_build(target, fallo), _frescura(target), _calidad(base))))
 
 
 def main() -> int:
-    print(resumen(TARGET, rutas.desde_entorno("RADAR_WAREHOUSE", RUTA_WAREHOUSE)))
+    base = rutas.desde_entorno("RADAR_WAREHOUSE", RUTA_WAREHOUSE)
+    print(resumen(TARGET, base, fallo=os.environ.get("ESTADO_DEL_JOB") == "failure"))
     return 0
 
 
-def _build(target: Path) -> str:
-    """Cuántas pruebas pasaron y, si algo detuvo el build, qué fue y qué hacer."""
+def _build(target: Path, fallo: bool) -> str:
+    """Cuántas pruebas pasaron y, si algo detuvo la corrida, qué fue y qué hacer."""
     titulo = "## Las pruebas de los datos\n\n"
     corrida = _leer(target / "run_results.json")
     if corrida is None or corrida["args"]["which"] != "build":
@@ -70,7 +74,15 @@ def _build(target: Path) -> str:
     pruebas = Counter(r["status"] for r in resultados if r["unique_id"].startswith("test."))
     detuvieron = [r for r in resultados if r["status"] in ("fail", "error")]
     avisaron = [r for r in resultados if r["status"] == "warn"]
-    como = "**El build se detuvo: no se publica nada.**" if detuvieron else "El build terminó bien."
+    if detuvieron:
+        como = "**El build se detuvo: no se publica nada.**"
+    elif fallo:
+        como = (
+            "**El build pasó, pero la corrida falló después: no se publica nada.** El motivo está "
+            "en esta misma página: en *Annotations* o en las novedades."
+        )
+    else:
+        como = "El build terminó bien."
     partes = [f"{titulo}{como} De las pruebas, {_conteo(pruebas)}."]
     if detuvieron:
         partes.append(

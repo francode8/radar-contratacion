@@ -26,6 +26,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 # dbt lee por su cuenta el .env de la carpeta: las pruebas usarían la sal y el token de verdad.
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+# El CI también es GitHub Actions, y allí los errores se escriben de otra forma (radar.avisos).
+os.environ.pop("GITHUB_ACTIONS", None)
 
 # Filas por dataset. Los IDs cruzan entre sí como en SECOP II:
 # - contratos.proceso_de_compra = procesos.id_del_portafolio (dos contratos comparten portafolio),

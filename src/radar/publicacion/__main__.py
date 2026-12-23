@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from radar import rutas
+from radar.avisos import mostrar_error
 from radar.export.parquet import RUTA_EXPORT
 from radar.extract.foto import hoy_en_colombia
 from radar.publicacion.github import ClienteGitHub, ErrorDeGitHub
@@ -53,7 +54,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _publicar(github, args.carpeta, borrador=args.borrador)
     except (ErrorDeGitHub, ErrorDeNovedades, ErrorDePublicacion) as error:
         # Ninguno trae datos de las filas ni el token.
-        print(f"Error: {error}", file=sys.stderr)
+        mostrar_error(str(error))
         return 1
 
 

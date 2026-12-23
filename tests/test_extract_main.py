@@ -73,21 +73,23 @@ def test_en_github_el_aviso_sale_en_la_pagina_de_la_corrida(
     usar_api, monkeypatch, tmp_path, capsys, en_github, comienzo
 ):
     """Un secret vacío no detiene nada, y nadie abre el registro de una corrida que salió bien."""
-    if en_github is None:
-        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    else:
+    if en_github is not None:
         monkeypatch.setenv("GITHUB_ACTIONS", en_github)
     usar_api()
     assert foto.main(["--raw", str(tmp_path / "raw")]) == 0
     assert f"{comienzo}Sin SOCRATA_APP_TOKEN" in capsys.readouterr().err.splitlines()[0]
 
 
-def test_un_error_de_la_api_sale_con_1_y_sin_traza(alcance, usar_api, tmp_path, capsys):
+@pytest.mark.parametrize(("en_github", "comienzo"), [("true", "::error::"), ("false", "Error: ")])
+def test_un_error_de_la_api_sale_con_1_y_sin_traza(
+    alcance, usar_api, monkeypatch, tmp_path, capsys, en_github, comienzo
+):
+    monkeypatch.setenv("GITHUB_ACTIONS", en_github)
     contratos = alcance.datasets["contratos"].id
     usar_api(fallar_en=contratos)
     assert foto.main(["--raw", str(tmp_path / "raw")]) == 1
     error = capsys.readouterr().err
-    assert f"Error: No se pudo consultar {contratos} en datos.gov.co tras 7 intentos" in error
+    assert f"\n{comienzo}No se pudo consultar {contratos} en datos.gov.co tras 7 intentos" in error
     assert "Traceback" not in error
 
 

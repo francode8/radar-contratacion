@@ -159,6 +159,9 @@ def test_cada_secreto_llega_solo_a_sus_pasos():
     }
     con_sal = {"SAL_SEUDONIMOS": SAL}
     con_github = {"GITHUB_TOKEN": TOKEN_GITHUB}
+    # Este no es un secreto: solo dice si algo falló antes.
+    estado = {"ESTADO_DEL_JOB": "${{ job.status }}"}
+    assert variables.pop(("construir", f"make resumen{A_LA_PAGINA}")) == estado
     assert variables == {
         ("decidir", HACE_FALTA): con_github,
         ("construir", "make sal"): con_sal,

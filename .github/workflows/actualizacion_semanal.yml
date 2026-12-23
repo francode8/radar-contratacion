@@ -139,6 +139,8 @@ jobs:
       - name: Resumir la corrida
         timeout-minutes: 3
         if: ${{ !cancelled() }}
+        env:
+          ESTADO_DEL_JOB: ${{ job.status }}
         run: make resumen | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Pasar los Parquet al job que publica
