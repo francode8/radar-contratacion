@@ -43,9 +43,11 @@ models:
       - name: numerador
         description: >-
           Lo que se cuenta o se suma. Nulo en I05 e I06, que no se pueden juntar: el mayor proveedor
-          de dos entidades no es la suma de los dos mayores.
+          de dos entidades no es la suma de los dos mayores. Nulo también en I10 si el año no tuvo
+          restricción o no ha terminado, para que no entre al juntar años.
       - name: denominador
-        description: El total con el que se compara. Nulo en I01.
+        description: >-
+          El total con el que se compara. Nulo en I01, y en I10 cuando el numerador también lo es.
       - name: valor
         description: >-
           La medida, con seis decimales, o con dos en el HHI. Nula si la nota dice por qué no se

@@ -228,8 +228,10 @@ select
     indicador,
     medida,
     unidad,
-    numerador,
-    denominador,
+    -- Un año que no se puede medir tampoco trae los totales. Al juntar años se suman todos, y con
+    -- los contratos de un año sin restricción la víspera saldría mucho más baja.
+    if(nota in ('Año sin restricción', 'Año incompleto'), null, numerador) as numerador,
+    if(nota in ('Año sin restricción', 'Año incompleto'), null, denominador) as denominador,
     case
         when nota <> 'IPC provisional' then null
         when indicador = 'I01' then cast(numerador as double)

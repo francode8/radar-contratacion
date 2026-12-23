@@ -170,7 +170,7 @@ IF (
 )
 ```
 
-Queda en blanco en I05 e I06, que no se pueden juntar, y en I01, que no es una división: para I01 basta con sumar `numerador`.
+Queda en blanco en I05 e I06, que no se pueden juntar, y en I01, que no es una división: para I01 basta con sumar `numerador`. En I10 no cuenta los años sin restricción ni el que no ha terminado: esas filas no traen totales.
 
 ### Comprobar que quedó bien
 

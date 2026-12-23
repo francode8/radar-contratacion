@@ -105,7 +105,7 @@ Las cifras del encargo se repiten en mi build. Esto es lo que agregué o corrige
 10. **I07 separa lo que sube de lo que baja.** `n_base` y `n_total` muestran la cobertura: 166.319 de 191.548 contratos firmados. La medida da 13,0 %. La ficha da también el rango posible, entre 11,3 % y 24,5 %, según lo que haya pasado en los que no tienen valor inicial.
 11. **I10 usa la restricción a la contratación directa** (2018, 2022 y 2026), que aplica a todas las entidades.
     - «Víspera» son los 30 días anteriores, sin salir del año: del 1 de enero al día antes.
-    - En un año sin restricción, o incompleto, el valor es nulo y la nota lo dice.
+    - En un año sin restricción, o incompleto, el valor es nulo y la nota lo dice. *(Al ejecutar: el numerador y el denominador también, para que ese año no entre al juntar varios.)*
 12. **I11 queda solo en la ficha, con sus cifras de cobertura.** El 24 % de los contratos no tiene nada facturado, y 112 de 427 casillas de 2020 a 2025 no tienen ni una factura. Publicarlo por entidad mediría quién registra sus pagos, no quién paga.
 13. **La ventana de I09 se cuenta en días calendario,** de fecha a fecha: se puede repetir a mano. Las 3 sin ventana válida quedan nulas y las cuenta otra regla, N20.
 14. **El ejemplo a mano** sale de la casilla de 2025 con menos contratos que muestra todos los indicadores: 62 contratos y 47 procesos. Se escoge por ser corta, no por su resultado.

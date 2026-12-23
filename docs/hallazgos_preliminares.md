@@ -49,7 +49,7 @@ Son patrones del conjunto y no nombran entidades. Las tres tablas se calcularon 
 
 **Una explicación legítima.** La [Ley 1150 de 2007](https://normograma.mintic.gov.co/mintic/compilacion/docs/ley_1150_2007.htm) (art. 2, numeral 4, literal h) permite contratar así los servicios profesionales y de apoyo a la gestión. Son muchos contratos, y el 96 % es con personas naturales. La misma lista trae otras causales, como arrendar un inmueble.
 
-**Qué no dice.** No dice si una entidad necesitaba tantos contratos de servicios, ni si la directa era la modalidad correcta en cada caso. Solo dice que el 84 % sin separar no informa: mezcla dos cosas distintas.
+**Qué no dice.** No dice si una entidad necesitaba tantos contratos de servicios, ni si la directa era la modalidad correcta en cada caso. Solo dice que el 84,5 %, sin separar, no informa: mezcla dos cosas distintas.
 
 ## 3. Los contratos casi se duplicaron, pero no porque cada entidad firme más
 

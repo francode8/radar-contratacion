@@ -16,11 +16,11 @@ Salen en dos archivos, que se publican cada semana con los demás:
 | anio | ambito | indicador | medida | numerador | denominador | valor | n_base | n_total | nota |
 |---|---|---|---|---:|---:|---:|---:|---:|---|
 | 2025 | Todos | I04 | `pct_un_oferente` | 5 | 47 | 0,106383 | 47 | 47 | |
-| 2025 | Todos | I10 | `pct_contratos_vispera_garantias` | 0 | 62 | | 62 | 62 | Año sin restricción |
+| 2025 | Todos | I10 | `pct_contratos_vispera_garantias` | | | | 62 | 62 | Año sin restricción |
 
 La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segunda no muestra un valor, y la nota dice por qué.
 
-- **`valor` no se suma ni se promedia.** Para juntar entidades o años se suman los numeradores, se suman los denominadores y se divide. Las medidas de I05 e I06 no se pueden juntar, y por eso no traen numerador.
+- **`valor` no se suma ni se promedia.** Para juntar entidades o años se suman los numeradores, se suman los denominadores y se divide. Una fila sin numerador no se puede juntar: son las de I05 e I06, y las de I10 en un año sin restricción o que no ha terminado.
 - **`n_base` y `n_total` dicen la cobertura:** cuántos contratos, o procesos, traen el dato y cuántos hay.
 - **`unidad`:** una «participación» va de 0 a 1. Una «razón» puede pasar de 1. El HHI va en puntos, de 0 a 10.000.
 
@@ -43,6 +43,8 @@ La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segu
 | «Sin prestación de servicios» | 20.859 | $20,8 billones | Ver lo demás: el 89 % de los contratos son de prestación de servicios |
 | «Sin extremos» | 191.361 | $18,9 billones | Que unos pocos contratos no tapen al resto |
 | «Sin prestación de servicios ni extremos» | 20.712 | $8,8 billones | Las dos cosas |
+
+Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él.
 
 ## Lo que vale para todos
 
@@ -151,7 +153,7 @@ La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segu
 
 **Límites.**
 
-- Solo están los procesos que terminaron en contrato. Los desiertos no se ven.
+- Solo están los procesos que terminaron en contrato. Los desiertos no se ven. En 55, el contrato todavía no está firmado.
 - Si un proceso dice cero oferentes y tiene contrato, el dato está errado: sale de la cuenta (regla N19). Son 230, y 196 son de 2022.
 - Cada modalidad tiene su nivel. Si cambia la mezcla de modalidades, cambia el indicador, aunque la competencia sea la misma. Por modalidad se calcula desde `ind_proceso`.
 - Un solo oferente es común en mercados pequeños o muy especializados.
@@ -305,7 +307,7 @@ La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segu
 | 2023 | 2,9 | — |
 | 2024 | 6,5 | — |
 | 2025 | 3,4 | — |
-| 2026 | incompleto | 45,5 |
+| 2026 | incompleto | incompleto |
 
 **Ejemplo.** 1 de 62 contratos se firmó en diciembre: el 1,6 %, con el 0,7 % del valor. En 2025 no hubo restricción.
 

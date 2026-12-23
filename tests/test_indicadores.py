@@ -120,7 +120,7 @@ def _varios(
 # Cada caso tiene una entidad propia, para que ninguno cambie la cuenta de otro. La 1 es la que trae
 # contrato() si no se dice otra.
 LA_DE_SIEMPRE, A_MANO, NEGATIVO, CON_29, CON_30, CAMBIOS = range(1, 7)
-VISPERA, EN_CERO, SIETE_PROVEEDORES, CON_PROCESOS, PRIMERA_SEMANA = range(7, 12)
+VISPERA, EN_CERO, SIETE_PROVEEDORES, CON_PROCESOS, PRIMERA_SEMANA, EN_NOVIEMBRE = range(7, 13)
 
 # La cuenta a mano: 30 contratos de 2025 por 100 millones, de cuatro proveedores.
 CIEN_MILLONES = [
@@ -286,6 +286,7 @@ def base(correr_dbt, tmp_path_factory) -> Path:
             *_varios(30, EN_CERO, valor="0"),
             *SEIS_Y_UNO,
             *CON_OFERENTES["contratos"],
+            *_varios(1, EN_NOVIEMBRE, fecha_de_firma="2026-11-30T23:59:59.900"),
         ],
         procesos=[*PROCESOS, *CON_CAMBIOS["procesos"], *CON_OFERENTES["procesos"]],
         adiciones=CON_CAMBIOS["adiciones"],
@@ -394,6 +395,19 @@ def test_un_proceso_con_varios_contratos_cuenta_una_vez(base):
     assert 101 in _procesos(base, "n_oferentes")  # y no está repetido
 
 
+def test_cada_proceso_trae_su_enlace_y_sus_fechas(base):
+    del_101 = [
+        _procesos(base, columna)[101]
+        for columna in (
+            "url_proceso",
+            "fecha_publicacion_key",
+            "fecha_publicacion",
+            "fecha_cierre_ofertas",
+        )
+    ]
+    assert del_101 == [f"{AVISO}CO1.NTC.101", 20250220, date(2025, 2, 20), date(2025, 2, 25)]
+
+
 def test_solo_entran_procesos_competitivos_con_contrato(base):
     """Ni el 103, que es directo, ni el 904, otra fase del 104 que no terminó en contrato."""
     de_estos_casos = [n for n in sorted(_procesos(base, "n_oferentes")) if n < 700]
@@ -429,13 +443,26 @@ def test_cero_oferentes_es_un_dato_que_falta(base):
     ("dano", "prueba"),
     [
         ("DELETE FROM main.ind_proceso WHERE ventana_dias = 0", "ind_proceso_esta_completo"),
+        (
+            "UPDATE main.int_contratos__proceso SET id_del_proceso = NULL "
+            "WHERE id_del_proceso = 'CO1.REQ.3000106'",
+            "ind_proceso_esta_completo",
+        ),
         ("UPDATE main.ind_proceso SET ventana_dias = -1", "entre_ind_proceso_ventana_dias__0"),
         ("UPDATE main.ind_proceso SET n_oferentes = 0", "entre_ind_proceso_n_oferentes__1"),
         ("UPDATE main.ind_proceso SET entidad_key = 'huérfana'", "ind_proceso_con_entidad"),
         ("UPDATE main.ind_proceso SET modalidad_key = 'huérfana'", "ind_proceso_con_modalidad"),
         ("UPDATE main.ind_proceso SET fecha_publicacion_key = 1", "ind_proceso_con_fecha"),
     ],
-    ids=["falta un proceso", "ventana negativa", "cero oferentes", "entidad", "modalidad", "fecha"],
+    ids=[
+        "falta un proceso",
+        "sobra un proceso",
+        "ventana negativa",
+        "cero oferentes",
+        "entidad",
+        "modalidad",
+        "fecha",
+    ],
 )
 def test_las_pruebas_de_ind_proceso_detectan_el_dano(base, correr_dbt, dano, prueba):
     assert _detecta(base, correr_dbt, prueba, dano)
@@ -467,13 +494,13 @@ def test_a_que_ambitos_pertenece_un_contrato(base, numero, esperados):
 
 def test_un_valor_negativo_cuenta_como_contrato_y_no_resta(base):
     """La fuente lo escribió mal (Q02), y una suma con él daría participaciones de más de uno."""
-    contratos, valor = _consultar(
+    contratos, valor, el_constante = _consultar(
         base,
-        "SELECT count(*), sum(valor) FROM main.int_contratos__ambito "
+        "SELECT count(*), sum(valor), min(valor_constante) FROM main.int_contratos__ambito "
         "JOIN main.dim_entidad USING (entidad_key) "
         f"WHERE ambito = '{TODOS}' AND codigo_entidad = '{70_000_000 + NEGATIVO}'",
     )[0]
-    assert (contratos, valor) == (2, 1_000_000)
+    assert (contratos, valor, el_constante) == (2, 1_000_000, 0)
 
 
 def test_las_participaciones_suman_uno(base):
@@ -607,6 +634,21 @@ def test_la_documentacion_explica_cada_ambito_y_cada_nota(columna):
     assert [valor for valor in FORMAS[columna].split("|") if valor not in explicados] == []
 
 
+def test_la_unidad_de_cada_medida(base):
+    """Las pruebas de rango y Power BI se guían por la unidad."""
+    unidades = _consultar(base, "SELECT DISTINCT medida, unidad FROM main.ind_entidad_anual")
+    sin_prefijo = {
+        "contratos": "contratos",
+        "valor": "pesos",
+        "valor_constante": "pesos",
+        "oferentes_promedio": "oferentes",
+        "hhi": "puntos",
+    }
+    por_prefijo = {"pct": "participación", "razon": "razón"}
+    for medida, unidad in unidades:
+        assert unidad == (sin_prefijo.get(medida) or por_prefijo[medida.split("_")[0]]), medida
+
+
 def test_contratos_y_valor(base):
     assert _fila(base, A_MANO, "contratos") == (30, 30, None, 30, 30, None)
     assert _fila(base, A_MANO, "valor") == (100_000_000, 100_000_000, None, 30, 30, None)
@@ -620,6 +662,8 @@ def test_el_valor_constante_dice_si_es_provisional(base):
     de_2026 = _fila(base, LA_DE_SIEMPRE, "valor_constante", anio=2026)
     assert (de_2026.valor, de_2026.nota) == (940460.75, "IPC provisional")
     assert _fila(base, LA_DE_SIEMPRE, "valor", anio=2026).nota is None
+    # Noviembre sí tiene índice, hasta su último día.
+    assert _fila(base, EN_NOVIEMBRE, "valor_constante", anio=2026).nota is None
 
 
 def test_directa_en_numero_y_en_valor(base):
@@ -640,11 +684,11 @@ def test_oferentes(base):
 def test_los_oferentes_van_en_el_anio_en_que_se_publico_el_proceso(base):
     filas = _consultar(
         base,
-        "SELECT DISTINCT anio, ambito FROM main.ind_entidad_anual "
+        "SELECT DISTINCT anio, fecha_anio_key, ambito FROM main.ind_entidad_anual "
         "JOIN main.dim_entidad USING (entidad_key) "
         f"WHERE indicador = 'I04' AND codigo_entidad = '{70_000_000 + CON_PROCESOS}'",
     )
-    assert filas == [(2024, TODOS)]
+    assert filas == [(2024, 20240101, TODOS)]
 
 
 def test_hhi_y_mayores_proveedores(base):
@@ -720,6 +764,23 @@ def test_diciembre_y_la_vispera(base):
     for medida in diciembre:
         assert _fila(base, A_MANO, medida)[::5] == (0, None)
         assert _fila(base, LA_DE_SIEMPRE, medida, anio=2026)[::5] == (None, "Año incompleto")
+
+
+@pytest.mark.parametrize(
+    ("entidad", "medida", "anio", "nota"),
+    [
+        (A_MANO, "pct_contratos_vispera_garantias", 2025, "Año sin restricción"),
+        (A_MANO, "pct_valor_vispera_garantias", 2025, "Año sin restricción"),
+        (LA_DE_SIEMPRE, "pct_contratos_vispera_garantias", 2026, "Año incompleto"),
+        (LA_DE_SIEMPRE, "pct_valor_diciembre", 2026, "Año incompleto"),
+    ],
+)
+def test_un_anio_que_no_se_puede_medir_no_entra_al_juntar(base, entidad, medida, anio, nota):
+    """Para juntar años se suman los numeradores y los denominadores. Con los contratos de un año
+    sin restricción, la víspera de todos los años saldría mucho más baja."""
+    fila = _fila(base, entidad, medida, anio=anio)
+    assert (fila.numerador, fila.denominador, fila.nota) == (None, None, nota)
+    assert fila.n_total > 0  # la fila sigue, y dice cuántos contratos hay
 
 
 def test_con_29_no_se_muestra_y_se_explica(base):
@@ -821,7 +882,11 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
         ),
         (
             "UPDATE main.ind_entidad_anual SET valor = 1, nota = NULL "
-            "WHERE nota = 'Menos de 30 contratos' AND medida = 'pct_contratos_directa'",
+            "WHERE medida = 'pct_contratos_directa' AND numerador = 29 AND denominador = 29",
+            "ind_entidad_anual_se_explica",
+        ),
+        (
+            "UPDATE main.ind_entidad_anual SET n_total = n_base - 1 WHERE medida = 'contratos'",
             "ind_entidad_anual_se_explica",
         ),
         (
@@ -845,6 +910,7 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
         "un HHI de 10.001",
         "un nulo sin nota",
         "un valor con 29 contratos",
+        "una base mayor que el total",
         "un valor que no es su cociente",
         "entidad",
         "fecha",

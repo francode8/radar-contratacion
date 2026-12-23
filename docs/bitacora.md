@@ -25,12 +25,13 @@ Formato fijo:
 - Escribí [tres hallazgos preliminares](hallazgos_preliminares.md), cada uno con una explicación legítima y lo que no dice.
 - La ejecución financiera (I11) no se publica: el 23 % de los contratos no tiene nada facturado. Por entidad, diría quién registra sus pagos, no quién paga.
 - Dos reglas de calidad nuevas. Ya son 27.
-- Las pruebas corren en cuatro procesos a la vez. Son 1.176 y tardan 140 segundos en mi Mac; una tras otra, eran más de 7 minutos.
+- Las pruebas corren en cuatro procesos a la vez. En mi Mac tardan menos de dos minutos y medio. Una tras otra, en GitHub tardaban más de nueve, y el CI tiene quince.
 
 **Qué aprendí:**
 - Un total puede ser una sola entidad. Las 25 que contratan todos los años firmaban 65 % más, y ya tenía escrito que todas contrataban más. Al mirarlas una por una, el aumento era de una. Las otras 24 firman lo mismo.
 - Repetir la cuenta por otro camino encuentra lo que las pruebas no buscan. Mi primera consulta a mano daba 48 procesos y no 47, porque contaba una venta como si fuera una compra. Y daba 36 días de más, porque esas fechas vienen en hora UTC.
 - Los porcentajes no se promedian. Para juntar dos entidades se suman los numeradores, se suman los denominadores y se divide. Por eso la tabla trae los dos.
+- Pero no todo se puede juntar. Al sumar todos los años, la víspera de la Ley de Garantías daba 15,9 % y no 45,4 %: contaba los contratos de años que no tuvieron restricción. Ahora esas filas no traen totales.
 - Un cero puede ser un dato que falta. En 230 procesos la fuente dice que nadie ofertó, pero terminaron en contrato.
 - Un vacío sin explicación confunde. Puede ser que haya pocos contratos, que el año no haya terminado o que ese año no hubiera restricción. Son cosas distintas, y ahora cada fila lo dice.
 - Los cortes del HHI que cita todo el mundo, 1.500 y 2.500, son de una guía de fusiones de empresas de Estados Unidos. Allá ya los cambiaron. No sirven para decir si una entidad está «muy concentrada».
