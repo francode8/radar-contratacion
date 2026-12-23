@@ -58,11 +58,14 @@ Los hechos que condicionan la decisión:
 - falla una prueba de dbt que detiene, o la guarda de datos personales de `make export`;
 - más del 1 % de los contratos que ya estaban cambió de clave de proveedor;
 - más del 1 % de los contratos, o de las modificaciones, desapareció;
-- la foto no es más nueva que la publicada, o falta uno de los ocho archivos.
+- la foto no es más nueva que la publicada, o falta uno de los ocho archivos;
+- ya existe la etiqueta de ese día, de un release borrado o sin terminar.
+
+**Avisa, y no lo corrige.** Si los datos de la semana ya salieron, pero `latest` lleva a otro release, la corrida falla y dice con qué comando se arregla. No lo cambia sola: alguien pudo hacerlo a propósito, para devolver esa publicación.
 
 **Dos clases de etiqueta.** `datos-AAAA-MM-DD` para los datos, siempre *latest*, que es lo que lee el tablero. `vX.Y.Z` para el código, desde la v0.4.0 sin archivos y nunca *latest*.
 
-**Los registros llevan solo conteos.** dbt corre con `DBT_LOG_LEVEL=none`, y qué falló lo dice `make resumen`. Entre jobs solo pasan los ocho Parquet que se van a publicar.
+**Los registros llevan solo conteos.** dbt corre con `DBT_LOG_LEVEL=none`, y qué falló lo dice `make resumen`. De un error de DuckDB solo sale su clase. Entre jobs solo pasan los ocho Parquet que se van a publicar.
 
 **Cada paso tiene su límite de tiempo,** menor que el de su job. Si se le acaba a un job, GitHub da la corrida por cancelada y no hay resumen. Si se le acaba a un paso, la corrida falla y avisa. Lo medí con dos corridas de prueba.
 

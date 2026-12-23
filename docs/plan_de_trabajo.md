@@ -314,7 +314,7 @@ Dos decisiones de orden que vale la pena entender:
 **Objetivo:** un tablero que responde P1–P6 en menos de dos minutos de lectura.
 
 - [ ] Boceto de las 8 páginas (papel o Figma) antes de construir.
-- [ ] Power Query: parámetro de origen (local o release) e importación de los Parquet.
+- [ ] Power Query: parámetro de origen (local o release) e importación de los Parquet. Que todas las consultas lean el mismo release, aunque salga otro en la mitad.
 - [ ] Modelo semántico: relaciones uno a muchos en una dirección, `dim_fecha` marcada, relaciones inactivas para inicio y fin, claves ocultas, tabla de medidas.
 - [ ] Medidas DAX del [diseño técnico §13](diseno_tecnico.md#13-tablero-power-bi).
 - [ ] Drill-through a las fichas de entidad y de proveedor; tooltips explicativos.

@@ -92,6 +92,8 @@ Desde la v0.3.0, cada release de datos trae también las siete tablas de la estr
 
 Un contrato sin fecha no se pierde: en los visuales por fecha sale como «(En blanco)».
 
+> **No actualices el tablero mientras sale un release,** los lunes en la mañana. Cada consulta pregunta por su cuenta cuál es el último, y unas tablas quedarían de una semana y otras de la siguiente: por ejemplo, contratos sin su proveedor. Si pasa, actualiza otra vez. En la F9 se busca que todas lean el mismo release.
+
 ### Relacionar las tablas
 
 Todas las relaciones son de varios a uno, con filtro en una sola dirección: de la dimensión hacia los hechos.

@@ -10,7 +10,7 @@ Cada lunes a las 06:17 de Bogotá, GitHub corre el flujo [Actualización semanal
 
 A las 12:17 corre otra vez. Si la primera publicó, termina en segundos. Si no, lo intenta de nuevo.
 
-**Si algo falla, no se publica nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo.
+**Si algo falla antes de publicar, no cambia nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo. Si GitHub deja de responder justo al publicar, el error dice si los datos alcanzaron a salir.
 
 ## Qué mirar el lunes por la tarde
 
@@ -26,27 +26,43 @@ GitHub avisa cuando una corrida falla, pero no cuando nunca empieza. Por eso val
 
 El paso en rojo dice dónde se detuvo. Si fue una prueba de dbt, el paso no muestra nada, para que el registro no traiga datos: su nombre y qué hacer están en el resumen, en la página de la corrida.
 
+**Hay dos formas de repetir,** y no son iguales:
+
+- **Si el problema era de la fuente o de GitHub,** *Re-run jobs*, en la página de la corrida. Usa el mismo código de esa vez.
+- **Si corregiste algo en `main`,** una corrida nueva, que sí trae la corrección:
+
+  ```bash
+  gh workflow run actualizacion_semanal.yml -f hasta=publicar
+  ```
+
 | Qué dice | Qué pasó | Qué hacer |
 |---|---|---|
-| `mart_modalidad_conocida` | La fuente trae una modalidad nueva | Agregarla, con su grupo, a [`mapa_modalidades.csv`](../transform/seeds/mapa_modalidades.csv) en un PR, y repetir la corrida |
+| `mart_modalidad_conocida` | La fuente trae una modalidad nueva | Agregarla, con su grupo, a [`mapa_modalidades.csv`](../transform/seeds/mapa_modalidades.csv) en un PR, y lanzar una corrida nueva |
 | `dq_resultados_bajo_su_tope` | Un problema de calidad toca más registros de lo esperado | Ver cuál en la tabla de calidad. Si es un error pasajero de la fuente, esperar. Si es permanente, subir su tope en [`reglas_calidad.csv`](../transform/seeds/reglas_calidad.csv) y explicar por qué |
 | `source_convierte_…` | La fuente cambió el formato de una columna | Ajustar su macro en [`limpieza.sql`](../transform/macros/limpieza.sql) |
 | Otra prueba | Algo que no se esperaba | Correr `make pipeline` en el computador y mirar la prueba: ahí sí se ven las filas |
 | «La fuente cambió las columnas» | Se quitó o se renombró una columna que usamos | Actualizar [`alcance.yml`](../config/alcance.yml) y el [diccionario](diccionario_datos.md) |
-| «no tiene la forma que debe tener» | La fuente cambió cómo escribe un enlace o un código | Mirarlo en SECOP II y ajustar `FORMAS`, en [`parquet.py`](../src/radar/export/parquet.py) |
+| «no tiene la forma que debe tener» | La fuente cambió cómo escribe un enlace o un código, o trae un estado de contrato nuevo | Mirarlo en SECOP II y ajustar `FORMAS`, en [`parquet.py`](../src/radar/export/parquet.py) |
 | «trae un correo, un número largo, o el nombre…» | Un dato personal llegó a una columna que se publica | No forzarlo. Revisar el modelo según el [ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md) |
 | «Cambió la clave del proveedor» | La sal es otra | Volver a guardar el secreto `SAL_SEUDONIMOS` con la del gestor de contraseñas |
-| «Ya no están … contratos» | La fuente respondió a medias, o los retiró | Repetir en unas horas. Si siguen faltando, ver [abajo](#si-de-verdad-faltan-contratos) |
+| «Ya no están … contratos» | La fuente estaba a medias, o los retiró | Repetir al día siguiente. Si siguen faltando, ver [abajo](#si-de-verdad-faltan-contratos) |
 | «Rechazó el token» | El secreto `SOCRATA_APP_TOKEN` no sirve | Volver a guardarlo |
 | «respondió 500» o «503», «falló la conexión» o «has timed out» | La fuente o GitHub están caídos, o muy lentos | Nada: el respaldo lo intenta otra vez. Si tampoco puede, repetir al día siguiente |
 | «ya está publicado, pero no se pudo comprobar» | Los datos salieron, pero `latest` tardó en cambiar | No repetir. El mensaje dice qué mirar |
+| «no se sabe si … quedó publicado» | GitHub dejó de responder justo al publicar | Mirar en los [releases](https://github.com/francode8/radar-contratacion/releases) cuál dice «Latest» antes de repetir |
+| «latest lleva a …» | Los datos de la semana salieron, pero alguien marcó otro release como *latest* | Si no fue a propósito, correr el comando del mensaje |
+| «Ya existe la etiqueta» | Quedó de un release borrado o sin terminar | Borrarla con el comando del mensaje y repetir |
 
 ### Si de verdad faltan contratos
 
-Compara el total de la fuente con el que dice la corrida. [Esta consulta](https://www.datos.gov.co/resource/jbjy-vk9h.json?$select=count(*)&$where=departamento=%27Atl%C3%A1ntico%27) da el de hoy, y puede tardar medio minuto.
+La descarga ya compara sus filas con el conteo de la fuente. Si faltan contratos, es que la fuente tampoco los tenía en ese momento.
 
-- **Si la fuente tiene más,** respondió a medias: repite la corrida.
-- **Si son iguales,** la fuente los retiró. Sube `TOPE_PORCENTAJE`, en [`novedades.py`](../src/radar/publicacion/novedades.py), con un PR que explique cuántos son y por qué se acepta. Publica y vuelve a dejarlo en 1.
+1. Espera a que publique otra versión. Lo hace cada madrugada.
+2. Lanza una corrida con `hasta=comparar`.
+3. Si siguen faltando, la fuente los retiró. En `TOPES`, en [`novedades.py`](../src/radar/publicacion/novedades.py), sube solo el de `contratos`, con un PR que explique cuántos son y por qué se acepta.
+4. Publica y vuelve a dejarlo en 1.
+
+Los otros dos topes no se tocan. El de `claves` es el que nota si la sal cambió.
 
 ## Cómo lanzarla a mano
 
@@ -64,6 +80,8 @@ gh workflow run actualizacion_semanal.yml -f hasta=comparar
 
 A mano trabaja aunque la semana ya tenga datos. Si la foto es de un día ya publicado, no publica otra vez.
 
+Va una corrida a la vez: si hay otra trabajando, la tuya espera su turno.
+
 En tu computador, `make pipeline`, `make resumen` y `make novedades` hacen lo mismo y nunca publican.
 
 ## Cómo pausarla, cortarla o devolver una publicación
@@ -74,7 +92,8 @@ En tu computador, `make pipeline`, `make resumen` y `make novedades` hacen lo mi
   1. Pausarla. Si no, el respaldo del mismo lunes ve la semana sin datos y publica otra vez lo mismo.
   2. `gh release edit <etiqueta anterior> --latest`
   3. `gh release delete datos-AAAA-MM-DD --cleanup-tag`
-  4. Corregir el problema y volver a activarla.
+  4. Si salió un dato personal, borrar también la corrida que lo bajó: `gh run delete <número>`. Con ella se van su registro, su resumen y los archivos que guarda por un día.
+  5. Corregir el problema y volver a activarla.
 
 Lo que alguien ya descargó no se puede recuperar.
 
