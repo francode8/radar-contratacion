@@ -32,13 +32,14 @@ FILAS = [
     (date(2025, 6, 1), "Atlántico", "Mínima cuantía", 1, Decimal("0.00"), DIA),
     (date(2025, 3, 1), "Atlántico", "Contratación directa", 2, Decimal("16000000.50"), DIA),
 ]
-# Las otras siete tablas traen una fila con esto en cada columna.
+# Las demás tablas traen una fila con esto en cada columna.
 EJEMPLO = {
     "VARCHAR": "Sin información",
     "DATE": DIA,
     "INTEGER": 1,
     "BOOLEAN": False,
     "DECIMAL(18,2)": Decimal("1.00"),
+    "DOUBLE": 0.5,
 }
 # Nombre, documento y si está protegido, como en int_contratos__proveedor.
 PROVEEDORES = [
@@ -134,7 +135,7 @@ def test_exporta_el_mart_con_sus_columnas_y_tipos(tmp_path):
     assert sorted(ruta.name for ruta in salida.iterdir()) == ARCHIVOS
 
 
-def test_salen_el_mensual_y_las_siete_tablas_de_la_estrella(build_sintetico, tmp_path):
+def test_salen_el_mensual_la_estrella_y_los_indicadores(build_sintetico, tmp_path):
     """Con lo que deja dbt. El mensual conserva lo que Power BI lee desde la v0.1.0."""
     resumen = exportar(build_sintetico.warehouse, tmp_path / "export")
     assert [tabla.tabla for tabla in resumen] == [
@@ -146,6 +147,8 @@ def test_salen_el_mensual_y_las_siete_tablas_de_la_estrella(build_sintetico, tmp
         "dim_fecha",
         "fct_contratos",
         "fct_modificaciones",
+        "ind_proceso",
+        "ind_entidad_anual",
     ]
     assert all(tabla.filas > 0 for tabla in resumen)
     tipos, _ = _leer(resumen[0].archivo)
@@ -182,6 +185,9 @@ def test_cada_dimension_dice_de_que_foto_y_de_que_fuentes_sale(tmp_path):
     assert {metadatos["fecha_extraccion"] for metadatos in todos.values()} == {"2026-12-21"}
     assert {metadatos["licencia"] for metadatos in todos.values()} == {"CC BY-SA 4.0"}
     assert "qmzu-gj57" in todos["dim_proveedor.parquet"]["fuente"]
+    # Los pesos constantes salen del índice de precios.
+    for con_precios in ("fct_contratos.parquet", "ind_entidad_anual.parquet"):
+        assert "DANE" in todos[con_precios]["fuente"]
     # El calendario es propio: no se le atribuye a nadie más.
     assert "Colombia Compra Eficiente" not in todos["dim_fecha.parquet"]["atribucion"]
 
@@ -353,6 +359,14 @@ def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
         ("fct_contratos", "metodo_valor_inicial"),
         ("fct_contratos", "metodo_plazo_inicial"),
         ("fct_modificaciones", "identificador_modificacion"),
+        ("ind_proceso", "id_del_proceso"),
+        ("ind_proceso", "url_proceso"),
+        # Una lista cerrada: el nombre de alguien no cabe, aunque nadie lo conozca.
+        ("ind_entidad_anual", "ambito"),
+        ("ind_entidad_anual", "indicador"),
+        ("ind_entidad_anual", "medida"),
+        ("ind_entidad_anual", "unidad"),
+        ("ind_entidad_anual", "nota"),
     ],
 )
 def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
@@ -562,11 +576,13 @@ def test_mart_vacio_no_se_exporta(tmp_path):
     assert not (carpeta / "export").exists()
 
 
-def test_una_foto_sin_modificaciones_si_se_exporta(tmp_path):
-    """Pasa con ANIO=2016: su único contrato no ha cambiado."""
+@pytest.mark.parametrize("tabla", ["fct_modificaciones", "ind_proceso"])
+def test_una_foto_sin_modificaciones_o_sin_procesos_si_se_exporta(tabla, tmp_path):
+    """Pasa con ANIO=2016: su único contrato no ha cambiado ni salió de un proceso competitivo."""
     carpeta = _carpeta(tmp_path)
-    base = _cambiar(_base(carpeta), "DELETE FROM main.fct_modificaciones")
-    assert exportar(base, carpeta / "export")[-1].filas == 0
+    base = _cambiar(_base(carpeta), f"DELETE FROM main.{tabla}")
+    filas = {resumen.tabla: resumen.filas for resumen in exportar(base, carpeta / "export")}
+    assert [nombre for nombre, cuantas in filas.items() if cuantas == 0] == [tabla]
 
 
 def test_main_sin_base_sale_con_1(tmp_path, capsys):

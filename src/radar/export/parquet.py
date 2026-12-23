@@ -53,6 +53,7 @@ ADICIONES = "SECOP II - Adiciones (cb9c-h8sn)"
 MODIFICACIONES = "SECOP II - Modificaciones a contratos (u8cx-r425)"
 PROVEEDORES = "SECOP II - Proveedores Registrados (qmzu-gj57)"
 NOMBRES_UNSPSC = "SECOP I - Procesos de Compra Pública (f789-7hwg)"
+PRECIOS = "Índice de Precios al Consumidor (DANE)"
 
 
 class ErrorDeExportacion(RuntimeError):
@@ -195,7 +196,7 @@ EXPORTABLES: tuple[Exportable, ...] = (
             ("fecha_extraccion", "DATE"),
         ),
         orden=("fecha_firma_key", "id_contrato"),
-        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co",
+        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co; {PRECIOS}",
     ),
     Exportable(
         tabla="fct_modificaciones",
@@ -217,6 +218,45 @@ EXPORTABLES: tuple[Exportable, ...] = (
         fuente=f"{MODIFICACIONES}, {ADICIONES}, {CONTRATOS}, {PROCESOS}, datos.gov.co",
         # Los contratos de un solo año (ANIO=2016) pueden no tener ninguna.
         puede_estar_vacia=True,
+    ),
+    Exportable(
+        tabla="ind_proceso",
+        columnas=(
+            ("id_del_proceso", "VARCHAR"),
+            ("url_proceso", "VARCHAR"),
+            ("entidad_key", "VARCHAR"),
+            ("modalidad_key", "VARCHAR"),
+            ("fecha_publicacion_key", "INTEGER"),
+            ("fecha_publicacion", "DATE"),
+            ("fecha_cierre_ofertas", "DATE"),
+            ("ventana_dias", "INTEGER"),
+            ("n_oferentes", "INTEGER"),
+        ),
+        orden=("id_del_proceso",),
+        fuente=f"{PROCESOS}, {CONTRATOS}, datos.gov.co",
+        # Con los contratos de un solo año puede no haber ningún proceso competitivo.
+        puede_estar_vacia=True,
+    ),
+    Exportable(
+        tabla="ind_entidad_anual",
+        columnas=(
+            ("entidad_key", "VARCHAR"),
+            ("anio", "INTEGER"),
+            ("fecha_anio_key", "INTEGER"),
+            ("anio_completo", "BOOLEAN"),
+            ("ambito", "VARCHAR"),
+            ("indicador", "VARCHAR"),
+            ("medida", "VARCHAR"),
+            ("unidad", "VARCHAR"),
+            ("numerador", "DECIMAL(18,2)"),
+            ("denominador", "DECIMAL(18,2)"),
+            ("valor", "DOUBLE"),
+            ("n_base", "INTEGER"),
+            ("n_total", "INTEGER"),
+            ("nota", "VARCHAR"),
+        ),
+        orden=("entidad_key", "anio", "ambito", "medida"),
+        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co; {PRECIOS}",
     ),
 )
 
@@ -257,6 +297,28 @@ FORMAS: dict[str, str] = {
     ),
     "metodo_valor_inicial": _ESTIMACION,
     "metodo_plazo_inicial": _ESTIMACION,
+    "id_del_proceso": "CO1[.]REQ[.][0-9]+",
+    # Los textos de ind_entidad_anual los escribe el modelo: son estos y ninguno más.
+    "ambito": (
+        "Todos|Sin prestación de servicios|Sin extremos|Sin prestación de servicios ni extremos"
+    ),
+    "indicador": "I01|I02|I03|I04|I05|I06|I07|I08|I10",
+    "medida": (
+        "contratos|valor|valor_constante"
+        "|pct_contratos_directa|pct_valor_directa"
+        "|pct_contratos_regimen_especial|pct_valor_regimen_especial"
+        "|oferentes_promedio|pct_un_oferente"
+        "|pct_mayor_proveedor|pct_cinco_mayores|hhi"
+        "|pct_contratos_con_adicion|razon_adiciones|razon_reducciones"
+        "|pct_contratos_con_dias|razon_dias"
+        "|pct_contratos_diciembre|pct_valor_diciembre"
+        "|pct_contratos_vispera_garantias|pct_valor_vispera_garantias"
+    ),
+    "unidad": "contratos|pesos|oferentes|participación|razón|puntos",
+    "nota": (
+        "Año sin restricción|Año incompleto|Menos de 30 contratos|Menos de 30 procesos"
+        "|El denominador es cero|IPC provisional"
+    ),
 }
 
 # De dónde salen los textos que son públicos sin importar quién contrata: columna exportada → tabla

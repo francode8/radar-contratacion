@@ -199,7 +199,7 @@ def test_el_tiempo_se_le_acaba_a_un_paso_y_no_al_job(job):
     assert sum(limites) < trabajo["timeout-minutes"]
 
 
-def test_entre_jobs_solo_pasan_los_ocho_parquet():
+def test_entre_jobs_solo_pasan_los_parquet():
     """La foto, la base y ``transform/target/`` traen nombres y documentos: no salen de su job."""
     acciones = [paso for _, paso in _pasos(SEMANAL) if "uses" in paso]
     (subida,) = (paso for paso in acciones if "upload" in paso["uses"])

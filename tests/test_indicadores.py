@@ -25,6 +25,7 @@ from muestra_sintetica import (
     modificacion,
     proceso,
 )
+from radar.export.parquet import FORMAS
 
 UN_MILLON = "1000000"
 MINIMA, DIRECTA = "Mínima cuantía", "Contratación directa"
@@ -558,6 +559,16 @@ def test_ind_entidad_anual_tiene_sus_columnas_y_tipos(base):
         ("n_total", "INTEGER"),
         ("nota", "VARCHAR"),
     ]
+
+
+@pytest.mark.parametrize("columna", ["ambito", "indicador", "medida", "unidad", "nota"])
+def test_la_exportacion_admite_justo_lo_que_dice_la_tabla(base, columna):
+    """Si falta un texto en su lista, la publicación se detiene. Si sobra, nadie lo dice."""
+    textos = _consultar(
+        base,
+        f"SELECT DISTINCT {columna} FROM main.ind_entidad_anual WHERE {columna} IS NOT NULL",
+    )
+    assert sorted(texto for (texto,) in textos) == sorted(FORMAS[columna].split("|"))
 
 
 def test_contratos_y_valor(base):
