@@ -1,6 +1,79 @@
 version: 2
 
 models:
+  - name: ind_entidad_anual
+    description: >-
+      Grano: una fila por medida de una entidad, en un año y un ámbito. Trae los indicadores I01 a
+      I08 e I10, explicados en docs/indicadores.md. El valor nunca se suma ni se promedia: para
+      juntar entidades o años se suman los numeradores y los denominadores, y se dividen. Un
+      indicador describe cómo contrata una entidad, no dice si lo hace bien o mal.
+    columns:
+      - name: entidad_key
+        description: Quién contrata, en dim_entidad.
+        data_tests:
+          - not_null
+          - relationships:
+              name: ind_entidad_anual_con_entidad
+              arguments: {to: ref('dim_entidad'), field: entidad_key}
+      - name: anio
+        description: Año de la firma. En I04, el de la publicación del proceso.
+        data_tests: [not_null]
+      - name: fecha_anio_key
+        description: El 1 de enero de ese año, en dim_fecha.
+        data_tests:
+          - relationships:
+              name: ind_entidad_anual_con_fecha
+              arguments: {to: ref('dim_fecha'), field: fecha_key}
+      - name: anio_completo
+        description: >-
+          Verdadero si el año terminó diez días antes de la foto, o más. Las firmas tardan unos días
+          en llegar.
+      - name: ambito
+        description: >-
+          Qué contratos cuentan: «Todos», «Sin prestación de servicios», «Sin extremos» o «Sin
+          prestación de servicios ni extremos». I04 cuenta procesos y solo usa «Todos».
+      - name: indicador
+        description: De I01 a I08, o I10.
+      - name: medida
+        description: >-
+          Qué se mide. Las que empiezan por «pct» son una parte de un total, de 0 a 1. Las que
+          empiezan por «razon» pueden pasar de 1.
+      - name: unidad
+        description: «contratos», «pesos», «oferentes», «participación», «razón» o «puntos».
+      - name: numerador
+        description: >-
+          Lo que se cuenta o se suma. Nulo en I05 e I06, que no se pueden juntar: el mayor proveedor
+          de dos entidades no es la suma de los dos mayores.
+      - name: denominador
+        description: El total con el que se compara. Nulo en I01.
+      - name: valor
+        description: >-
+          La medida, con seis decimales, o con dos en el HHI. Nula si la nota dice por qué no se
+          muestra.
+        data_tests:
+          - entre:
+              name: participaciones_entre_0_y_1
+              arguments: {desde: 0, hasta: 1}
+              config: {where: "unidad = 'participación'"}
+          - entre:
+              name: razones_desde_0
+              arguments: {desde: 0}
+              config: {where: "unidad = 'razón'"}
+          - entre:
+              name: hhi_entre_0_y_10000
+              arguments: {desde: 0, hasta: 10000}
+              config: {where: "medida = 'hhi'"}
+      - name: n_base
+        description: Cuántos contratos, o procesos, traen el dato que la medida necesita.
+        data_tests: [not_null]
+      - name: n_total
+        description: Cuántos contratos, o procesos, hay. Con n_base muestra la cobertura.
+        data_tests: [not_null]
+      - name: nota
+        description: >-
+          Por qué no se muestra el valor, o «IPC provisional» si se muestra, pero algún contrato es
+          de un mes que todavía no tiene índice.
+
   - name: ind_proceso
     description: >-
       Grano: una fila por proceso competitivo que terminó en contrato, aunque haya dado varios. Trae

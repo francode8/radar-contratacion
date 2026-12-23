@@ -16,6 +16,8 @@ vars:
   # El mes de los pesos constantes. Es fijo: si se moviera solo, todas las cifras publicadas
   # cambiarían cada semana.
   ipc_base: "2025-12-01"
+  # Con cuántos contratos, o procesos, se muestra un porcentaje. Con menos, uno solo lo mueve mucho.
+  minimo_para_indicador: 30
 
 flags:
   send_anonymous_usage_stats: false
