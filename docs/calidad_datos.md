@@ -122,6 +122,7 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un mart mensual distinto del que se calcula con la estrella. También pasa si un contrato llega sin su entidad: la estrella no sabría en qué departamento va | `mart_contratos_mensual_sale_de_la_estrella` |
 | Un contrato firmado sin su valor en pesos constantes: falta un mes en medio del seed `ipc` | `fct_contratos_con_valor_constante` |
 | Un proceso competitivo que falta en `ind_proceso`, sobra, o no lleva a su entidad, su modalidad o su fecha | `ind_proceso_esta_completo`, `ind_proceso_con_entidad`, `ind_proceso_con_modalidad`, `ind_proceso_con_fecha` |
+| Proveedores cuyas partes del valor de una entidad no suman uno | `participaciones_suman_uno` |
 | Un indicador fuera de su rango | `entre` |
 | Un calendario al que le falta un día entre el 1 de enero de 2015 y el 31 de diciembre de 2027, o con un año sin festivos | `dim_fecha_sin_huecos` |
 | Un mart que no suma lo mismo que el staging en cada mes, departamento y modalidad, o con un grupo repetido | `mart_contratos_mensual_concilia_con_staging`, `mart_contratos_mensual_grano_unico` |

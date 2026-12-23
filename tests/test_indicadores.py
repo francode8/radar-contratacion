@@ -4,6 +4,7 @@ Cada caso es inventado y trae la cuenta hecha a mano. Los casos comparten una so
 construirla es lo que más tarda.
 """
 
+import itertools
 import shutil
 from datetime import date
 from decimal import Decimal
@@ -16,9 +17,18 @@ from muestra_sintetica import AVISO, DIA, SIN_FIRMA, contrato, escribir_raw, pro
 
 UN_MILLON = "1000000"
 MINIMA, DIRECTA = "Mínima cuantía", "Contratación directa"
+ESPECIAL = "Contratación régimen especial"
+TODOS, SIN_SERVICIOS = "Todos", "Sin prestación de servicios"
+SIN_EXTREMOS, SIN_AMBOS = "Sin extremos", "Sin prestación de servicios ni extremos"
 # Más de tres billones de pesos. Van dos iguales, para que ninguno pase el percentil de Q05.
 ENORME = "3141592653589.79"
-MODELOS = ("+ind_proceso", "+dim_entidad", "+dim_modalidad", "+dim_fecha")
+MODELOS = (
+    "+ind_proceso",
+    "+int_proveedores__participacion",
+    "+dim_entidad",
+    "+dim_modalidad",
+    "+dim_fecha",
+)
 
 
 def _firmado(dia: str, valor: str = UN_MILLON) -> dict[str, str]:
@@ -30,10 +40,11 @@ PRECIOS = [
     contrato(2, **_firmado("2025-12-31")),
     contrato(3, **_firmado("2026-12-10")),
     contrato(4, **_firmado("2018-12-10", ENORME)),
-    contrato(5, **_firmado("2018-12-10", ENORME)),
+    contrato(5, **_firmado("2018-12-10", ENORME), tipo_de_contrato="Obra"),
     contrato(6, **SIN_FIRMA),
     # Antes de 2015 no hay calendario ni índice.
     contrato(7, **_firmado("2014-12-31")),
+    contrato(8, **_firmado("2018-12-10"), tipo_de_contrato="Obra"),
 ]
 
 
@@ -75,6 +86,37 @@ CON_PROCESO = [
     contrato(110, modalidad_de_contratacion=DIRECTA),
 ]
 
+_numeros = itertools.count(1001)
+
+
+def _varios(
+    cuantos: int, entidad: int, proveedor: int = 1, valor: str = UN_MILLON, **cambios: str
+) -> list[dict[str, str]]:
+    """Contratos iguales de un proveedor con una entidad. Cada caso usa una entidad propia, para que
+    ninguno cambie la cuenta de otro."""
+    partes = {
+        "nit_entidad": str(890_000_000 + entidad),
+        "codigo_entidad": str(70_000_000 + entidad),
+        "documento_proveedor": str(1_000_000_000 + proveedor),
+        "codigo_proveedor": str(700_000_000 + proveedor),
+    }
+    return [
+        contrato(next(_numeros), valor_del_contrato=valor, **partes, **cambios)
+        for _ in range(cuantos)
+    ]
+
+
+# Las entidades de los casos.
+A_MANO, NEGATIVO = 2, 3
+
+# La cuenta a mano: 30 contratos de 2025 por 100 millones, de cuatro proveedores.
+CIEN_MILLONES = [
+    *_varios(10, A_MANO, proveedor=1, valor="4000000"),
+    *_varios(10, A_MANO, proveedor=2, valor="3000000", modalidad_de_contratacion=ESPECIAL),
+    *_varios(5, A_MANO, proveedor=3, valor="4000000", modalidad_de_contratacion=ESPECIAL),
+    *_varios(5, A_MANO, proveedor=4, valor="2000000", modalidad_de_contratacion=ESPECIAL),
+]
+
 
 def _consultar(warehouse: Path, sql: str) -> list[tuple]:
     with duckdb.connect(str(warehouse), read_only=True) as con:
@@ -114,13 +156,33 @@ def _construir(correr_dbt, carpeta: Path, dia: str = DIA, **filas) -> Path:
     return warehouse
 
 
+def _detecta(base: Path, correr_dbt, prueba: str, dano: str) -> bool:
+    """Si esa prueba de dbt encuentra el daño. Es su misma consulta, ya compilada, y sin volver a
+    abrir dbt: así cada caso tarda menos de un segundo. Después, el daño se deshace."""
+    (compilada,) = (correr_dbt.artefactos / "target" / "compiled").rglob(f"{prueba}.sql")
+    consulta = compilada.read_text(encoding="utf-8")
+    with duckdb.connect(str(base)) as con:
+        assert con.execute(consulta).fetchall() == [], "ya fallaba antes del daño"
+        con.execute("BEGIN")
+        con.execute(dano)
+        filas = con.execute(consulta).fetchall()
+        con.execute("ROLLBACK")
+    return bool(filas)
+
+
 @pytest.fixture(scope="module")
 def base(correr_dbt, tmp_path_factory) -> Path:
     """Todos los casos en una base. No se modifica: quien la dañe, usa una ``_copia``."""
     return _construir(
         correr_dbt,
         tmp_path_factory.mktemp("indicadores"),
-        contratos=[*PRECIOS, *CON_PROCESO],
+        contratos=[
+            *PRECIOS,
+            *CON_PROCESO,
+            *CIEN_MILLONES,
+            *_varios(1, NEGATIVO),
+            *_varios(1, NEGATIVO, valor="-500000"),
+        ],
         procesos=PROCESOS,
     )
 
@@ -257,7 +319,7 @@ def test_cero_oferentes_es_un_dato_que_falta(base):
 
 
 @pytest.mark.parametrize(
-    ("dano", "falla"),
+    ("dano", "prueba"),
     [
         ("DELETE FROM main.ind_proceso WHERE ventana_dias = 0", "ind_proceso_esta_completo"),
         ("UPDATE main.ind_proceso SET ventana_dias = -1", "entre_ind_proceso_ventana_dias__0"),
@@ -268,7 +330,76 @@ def test_cero_oferentes_es_un_dato_que_falta(base):
     ],
     ids=["falta un proceso", "ventana negativa", "cero oferentes", "entidad", "modalidad", "fecha"],
 )
-def test_las_pruebas_de_ind_proceso_detectan_el_dano(base, correr_dbt, tmp_path, dano, falla):
-    warehouse = _copia(base, tmp_path, dano)
-    resultado = correr_dbt(base.parent / "raw", warehouse, "test", "--select", "ind_proceso")
-    assert _estados(resultado)[falla] == "fail"
+def test_las_pruebas_de_ind_proceso_detectan_el_dano(base, correr_dbt, dano, prueba):
+    assert _detecta(base, correr_dbt, prueba, dano)
+
+
+# --- Los ámbitos y la participación de cada proveedor --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("numero", "esperados"),
+    [
+        (1, {TODOS, SIN_EXTREMOS}),
+        (4, {TODOS}),
+        (5, {TODOS, SIN_SERVICIOS}),
+        (8, {TODOS, SIN_SERVICIOS, SIN_EXTREMOS, SIN_AMBOS}),
+        (6, set()),
+        (7, set()),
+    ],
+    ids=["servicios", "servicios, extremo", "obra, extrema", "obra", "sin firma", "de 2014"],
+)
+def test_a_que_ambitos_pertenece_un_contrato(base, numero, esperados):
+    ambitos = _consultar(
+        base,
+        "SELECT ambito FROM main.int_contratos__ambito "
+        f"WHERE id_contrato = 'CO1.PCCNTR.{1_000_000 + numero}'",
+    )
+    assert sorted(ambito for (ambito,) in ambitos) == sorted(esperados)
+
+
+def test_un_valor_negativo_cuenta_como_contrato_y_no_resta(base):
+    """La fuente lo escribió mal (Q02), y una suma con él daría participaciones de más de uno."""
+    contratos, valor = _consultar(
+        base,
+        "SELECT count(*), sum(valor) FROM main.int_contratos__ambito "
+        "JOIN main.dim_entidad USING (entidad_key) "
+        f"WHERE ambito = '{TODOS}' AND codigo_entidad = '{70_000_000 + NEGATIVO}'",
+    )[0]
+    assert (contratos, valor) == (2, 1_000_000)
+
+
+def test_las_participaciones_suman_uno(base):
+    """De 100 millones, 40, 30, 20 y 10."""
+    participaciones = _consultar(
+        base,
+        "SELECT puesto, participacion FROM main.int_proveedores__participacion "
+        "JOIN main.dim_entidad USING (entidad_key) "
+        f"WHERE ambito = '{TODOS}' AND codigo_entidad = '{70_000_000 + A_MANO}' ORDER BY puesto",
+    )
+    assert participaciones == [(1, 0.4), (2, 0.3), (3, 0.2), (4, 0.1)]
+
+
+@pytest.mark.parametrize(
+    ("dano", "prueba"),
+    [
+        (
+            "UPDATE main.int_proveedores__participacion SET participacion = 0.41 "
+            "WHERE participacion = 0.4",
+            "participaciones_suman_uno",
+        ),
+        (
+            "UPDATE main.int_proveedores__participacion SET participacion = NULL "
+            "WHERE participacion = 1",
+            "participaciones_suman_uno",
+        ),
+        (
+            "UPDATE main.int_proveedores__participacion SET participacion = 1.2 "
+            "WHERE participacion = 1",
+            "participacion_de_un_proveedor_entre_0_y_1",
+        ),
+    ],
+    ids=["suman más de uno", "falta una", "una pasa de uno"],
+)
+def test_las_pruebas_de_participacion_detectan_el_dano(base, correr_dbt, dano, prueba):
+    assert _detecta(base, correr_dbt, prueba, dano)
