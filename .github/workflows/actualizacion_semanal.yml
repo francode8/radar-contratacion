@@ -18,6 +18,7 @@ jobs:
         env:
           HORARIO: ${{ github.event.schedule }}
         run: echo "Horario en UTC $HORARIO · llegó a las $(date -u +%H:%M)"
-      - name: Fallar a propósito la primera vez, para ver si llega el correo
-        if: github.event_name == 'schedule' && github.run_number <= 2
+      # Solo la corrida 6. GitHub las numera todas juntas, también las que se lanzan a mano.
+      - name: Fallar a propósito una sola vez, para ver si llega el correo
+        if: github.event_name == 'schedule' && github.run_number == 6
         run: exit 1
