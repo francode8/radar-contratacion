@@ -11,16 +11,22 @@ ENV_FILE := $(if $(wildcard .env),--env-file .env)
 # lee la fecha más reciente, y una prueba en la misma carpeta taparía la foto completa.
 ANIO ?=
 DATOS := $(if $(ANIO),data/prueba,data)
-# make build deja esta marca solo si dbt termina bien, y make export y make docs la exigen: así no
-# se publica nada que las pruebas rechazaron.
-APROBADO := $(DATOS)/warehouse/build_aprobado
+# Todos los pasos reciben las mismas carpetas. Si RADAR_WAREHOUSE solo estuviera en .env, dbt la
+# usaría y make export no: saldría otra base.
+RAW := $(or $(if $(ANIO),,$(RADAR_RAW)),$(DATOS)/raw)
+WAREHOUSE := $(or $(if $(ANIO),,$(RADAR_WAREHOUSE)),$(DATOS)/warehouse/radar.duckdb)
+EXPORT := $(or $(if $(ANIO),,$(RADAR_EXPORT)),$(DATOS)/export)
+CARPETAS := RADAR_RAW="$(RAW)" RADAR_WAREHOUSE="$(WAREHOUSE)" RADAR_EXPORT="$(EXPORT)"
+CREA_CARPETA := @mkdir -p "$$(dirname "$(WAREHOUSE)")"
+# make build deja esta marca junto a la base solo si dbt termina bien, y make export y make docs la
+# exigen: así no se publica nada que las pruebas rechazaron.
+APROBADO := $(WAREHOUSE).aprobada
 define EXIGE_BUILD
-@test -f $(APROBADO) || { \
+@test -f "$(APROBADO)" || { \
 	echo "Error: el último make build no terminó bien o no se ha corrido." >&2; \
 	exit 1; \
 }
 endef
-CARPETAS := $(if $(ANIO),RADAR_RAW=$(DATOS)/raw RADAR_WAREHOUSE=$(DATOS)/warehouse/radar.duckdb RADAR_EXPORT=$(DATOS)/export)
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z_-]+:.*## ' Makefile | awk 'BEGIN {FS = ":.*## "}; {printf "  %-15s %s\n", $$1, $$2}'
@@ -61,21 +67,22 @@ unspsc: ## Agrega al seed unspsc los nombres de las clases que falten (después 
 	$(CARPETAS) uv run --locked $(ENV_FILE) python -m radar.semillas.unspsc
 
 frescura: ## Avisa si la fuente lleva más de diez días sin datos nuevos (después de extract)
-	@mkdir -p $(DATOS)/warehouse
+	$(CREA_CARPETA)
 	$(CARPETAS) uv run --locked $(ENV_FILE) dbt source freshness --project-dir transform --profiles-dir transform
 
 build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
-	@rm -f $(APROBADO)
-	@mkdir -p $(DATOS)/warehouse
+	@rm -f "$(APROBADO)"
+	$(CREA_CARPETA)
 	$(CARPETAS) uv run --locked $(ENV_FILE) dbt build --project-dir transform --profiles-dir transform
-	@touch $(APROBADO)
+	@touch "$(APROBADO)"
 
-# No lee .env: la muestra es inventada, y su sal también (es la de tests/muestra_sintetica.py).
+# No lee .env, y dbt tampoco debe hacerlo por su cuenta: la muestra es inventada, y su sal también
+# (es la de tests/muestra_sintetica.py).
 build-sintetico: SAL_INVENTADA := sal inventada para las pruebas, nunca para los datos reales
 build-sintetico: ## Corre dbt sobre la muestra inventada de las pruebas, como en el CI (en data/ci/)
 	uv run --locked python tests/muestra_sintetica.py data/ci/raw
 	@mkdir -p data/ci/warehouse
-	RADAR_RAW=data/ci/raw RADAR_WAREHOUSE=data/ci/warehouse/radar.duckdb SAL_SEUDONIMOS="$(SAL_INVENTADA)" uv run --locked dbt build --project-dir transform --profiles-dir transform
+	PYTHON_DOTENV_DISABLED=1 RADAR_RAW=data/ci/raw RADAR_WAREHOUSE=data/ci/warehouse/radar.duckdb SAL_SEUDONIMOS="$(SAL_INVENTADA)" uv run --locked dbt build --project-dir transform --profiles-dir transform
 
 calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
 	@$(CARPETAS) uv run --locked python -m radar.calidad

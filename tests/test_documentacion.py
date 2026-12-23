@@ -10,7 +10,8 @@ from muestra_sintetica import MUESTRA, SAL_INVENTADA, escribir_raw
 from radar import documentacion
 from radar.documentacion import ErrorDeDocumentacion, publicar
 
-ENTORNO = {"SAL_SEUDONIMOS": SAL_INVENTADA}
+TOKEN = "un token inventado"
+ENTORNO = {"SAL_SEUDONIMOS": SAL_INVENTADA, "SOCRATA_APP_TOKEN": TOKEN}
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -49,12 +50,13 @@ def test_la_pagina_no_trae_la_sal_ni_rutas_ni_nombres(documentada, tmp_path):
     ("secreto", "se_llama"),
     [
         (SAL_INVENTADA, "la sal"),
+        (TOKEN, "el token"),
         (str(RAIZ / "transform"), "la carpeta del proyecto"),
         (str(Path.home() / "Downloads"), "la carpeta del usuario"),
     ],
-    ids=["la sal", "la carpeta del proyecto", "la carpeta del usuario"],
+    ids=["la sal", "el token", "la carpeta del proyecto", "la carpeta del usuario"],
 )
-def test_una_ruta_local_o_la_sal_detienen_la_publicacion(tmp_path, secreto, se_llama):
+def test_una_ruta_local_o_un_secreto_detienen_la_publicacion(tmp_path, secreto, se_llama):
     pagina, destino = tmp_path / "static_index.html", tmp_path / "docs" / "index.html"
     destino.parent.mkdir()
     destino.write_text("la anterior", encoding="utf-8")
@@ -65,6 +67,14 @@ def test_una_ruta_local_o_la_sal_detienen_la_publicacion(tmp_path, secreto, se_l
     assert secreto not in str(fallo.value)
     assert [ruta.name for ruta in destino.parent.iterdir()] == ["index.html"]
     assert destino.read_text(encoding="utf-8") == "la anterior"
+
+
+@pytest.mark.parametrize("entorno", [{}, {"SOCRATA_APP_TOKEN": ""}], ids=["sin token", "vacío"])
+def test_el_token_es_opcional(tmp_path, entorno):
+    pagina, destino = tmp_path / "static_index.html", tmp_path / "index.html"
+    pagina.write_text("<html></html>", encoding="utf-8")
+    publicar(pagina, destino, {"SAL_SEUDONIMOS": SAL_INVENTADA, **entorno})
+    assert destino.is_file()
 
 
 @pytest.mark.parametrize("solo_ascii", [True, False])

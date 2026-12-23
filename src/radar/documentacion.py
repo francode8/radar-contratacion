@@ -3,8 +3,8 @@
 ``dbt docs generate --static`` arma ``transform/target/static_index.html``, con las descripciones,
 el SQL y el linaje de cada modelo. La F6 la publicará, y dbt puede escribir ahí cosas de este
 equipo: si se le da la ruta completa del proyecto, la anota en cada seed. Por eso se revisa que la
-página no traiga la sal de los seudónimos (ADR-005) ni rutas locales, y solo entonces queda en
-``data/docs/index.html``.
+página no traiga la sal de los seudónimos (ADR-005), el token de datos.gov.co ni rutas locales, y
+solo entonces queda en ``data/docs/index.html``.
 
 Uso: ``make docs``, después de ``make build``.
 """
@@ -32,7 +32,7 @@ class ErrorDeDocumentacion(RuntimeError):
 
 
 def publicar(pagina: Path, destino: Path, entorno: Mapping[str, str]) -> None:
-    """Deja ``pagina`` en ``destino`` si no trae la sal ni rutas de este equipo.
+    """Deja ``pagina`` en ``destino`` si no trae la sal, el token ni rutas de este equipo.
 
     Si algo falla, ``destino`` queda como estaba. El error dice qué trae, nunca el valor.
     """
@@ -45,13 +45,14 @@ def publicar(pagina: Path, destino: Path, entorno: Mapping[str, str]) -> None:
     contenido = pagina.read_text(encoding="utf-8")
     prohibidos = {
         "la sal de los seudónimos": sal,
+        "el token de datos.gov.co": entorno.get("SOCRATA_APP_TOKEN", "").strip(),
         "la carpeta del proyecto": str(_RAIZ),
         "la carpeta del usuario": str(Path.home()),
     }
     hallados = [
         nombre
         for nombre, valor in prohibidos.items()
-        if any(forma in contenido for forma in _formas(valor))
+        if valor and any(forma in contenido for forma in _formas(valor))
     ]
     if hallados:
         raise ErrorDeDocumentacion(f"la página trae {' y '.join(hallados)}: no se publica")

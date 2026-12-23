@@ -1,10 +1,12 @@
 """El corte vertical completo: extracción → dbt → exportación, y los objetivos de make y del CI."""
 
+import itertools
 import os
-import re
 import shlex
 import shutil
 import subprocess
+import sys
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -101,13 +103,29 @@ def _comandos(plan: list[str]) -> list[str]:
     return [linea for linea in plan if any(paso in linea for paso in PASOS)]
 
 
+def _variables(comando: str) -> dict[str, str]:
+    """Las que la receta le pone delante al comando: ``RADAR_RAW="data/raw" uv run …``."""
+    antes = itertools.takewhile(lambda palabra: palabra != "uv", shlex.split(comando))
+    return dict(palabra.split("=", 1) for palabra in antes)
+
+
+def _carpetas(datos: str) -> dict[str, str]:
+    return {
+        "RADAR_RAW": f"{datos}/raw",
+        "RADAR_WAREHOUSE": f"{datos}/warehouse/radar.duckdb",
+        "RADAR_EXPORT": f"{datos}/export",
+    }
+
+
 @necesita_make
 def test_make_pipeline_corre_los_pasos_en_orden():
     plan = _plan_de_make("pipeline")
     comandos = _comandos(plan)
     assert len(comandos) == 4
     assert all(paso in comando for paso, comando in zip(PASOS, comandos, strict=True))
-    assert not [linea for linea in plan if "--anio" in linea or "RADAR_" in linea]
+    assert not [linea for linea in plan if "--anio" in linea]
+    # Se dicen siempre: si .env trajera otra base, dbt la usaría y la exportación no.
+    assert [_variables(comando) for comando in comandos] == [_carpetas("data")] * 4
 
 
 @necesita_make
@@ -142,7 +160,21 @@ def test_build_sintetico_no_lee_env(tmp_path):
     plan = _plan_de_make("build-sintetico", carpeta=tmp_path)
     assert not [linea for linea in plan if "--env-file" in linea]
     (construir,) = (linea for linea in plan if "dbt build" in linea)
-    assert f"SAL_SEUDONIMOS={SAL_INVENTADA}" in shlex.split(construir)
+    variables = _variables(construir)
+    assert variables["SAL_SEUDONIMOS"] == SAL_INVENTADA
+    # dbt busca un .env por su cuenta: se mira qué queda en el entorno cuando arranca.
+    (tmp_path / ".env").write_text("VARIABLE_DE_CONTROL=leída\n", encoding="utf-8")
+    programa = "import dbt.cli.main, os; print(os.environ.get('VARIABLE_DE_CONTROL'))"
+    entorno = {k: v for k, v in os.environ.items() if k != "PYTHON_DOTENV_DISABLED"}
+    resultado = subprocess.run(
+        [sys.executable, "-c", programa],
+        cwd=tmp_path,
+        env={**entorno, **variables},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert resultado.stdout.strip() == "None"
 
 
 @necesita_make
@@ -154,10 +186,75 @@ def test_make_docs_arma_la_pagina_y_la_revisa(tmp_path):
     (tmp_path / "docs").mkdir()
     plan = _plan_de_make("docs", "ANIO=2024", carpeta=tmp_path)
     armar, revisar = (linea for linea in plan if "uv run --locked --env-file .env " in linea)
-    assert "RADAR_WAREHOUSE=data/prueba/warehouse/radar.duckdb" in armar
+    assert _variables(armar) == _carpetas("data/prueba")
     assert "dbt docs generate --static --project-dir transform " in armar
     assert "python -m radar.documentacion" in revisar
     assert revisar.endswith("--destino data/prueba/docs/index.html")
+
+
+@pytest.fixture
+def con_uv_de_mentira(tmp_path) -> tuple[Callable, Path]:
+    """Una copia del Makefile con un ``uv`` que solo anota las carpetas y los argumentos.
+
+    Devuelve la función que corre un objetivo y el archivo donde quedan las llamadas.
+    """
+    shutil.copy2(RAIZ / "Makefile", tmp_path)
+    uv = tmp_path / "uv"
+    uv.write_text(
+        "#!/bin/sh\n"
+        'echo "$RADAR_RAW|$RADAR_WAREHOUSE|$RADAR_EXPORT|$*" >> llamadas\n'
+        'exit "$CODIGO"\n',
+        encoding="utf-8",
+    )
+    uv.chmod(0o755)
+    llamadas = tmp_path / "llamadas"
+    llamadas.touch()
+
+    def correr(objetivo: str, codigo: int = 0, **variables: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["make", objetivo],
+            cwd=tmp_path,
+            env={
+                "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+                "CODIGO": str(codigo),
+                **variables,
+            },
+            capture_output=True,
+            text=True,
+        )
+
+    return correr, llamadas
+
+
+@necesita_make
+def test_la_aprobacion_es_de_una_base_y_no_de_otra(con_uv_de_mentira):
+    """Si no, un build que terminó bien dejaría exportar cualquier otra."""
+    correr, llamadas = con_uv_de_mentira
+    una, otra = "una carpeta/radar.duckdb", "otra/radar.duckdb"
+    assert correr("build", RADAR_WAREHOUSE=una).returncode == 0
+    for distinta in ({"RADAR_WAREHOUSE": otra}, {}):
+        antes = llamadas.read_bytes()
+        assert correr("export", **distinta).returncode != 0
+        assert llamadas.read_bytes() == antes
+    assert correr("export", RADAR_WAREHOUSE=una).returncode == 0
+    ultima = llamadas.read_text(encoding="utf-8").splitlines()[-1]
+    assert f"|{una}|" in ultima
+    assert ultima.endswith("radar.export.parquet")
+
+
+@necesita_make
+def test_los_pasos_usan_las_carpetas_del_entorno(con_uv_de_mentira):
+    """Salvo con ANIO: una prueba nunca toca la foto completa."""
+    correr, llamadas = con_uv_de_mentira
+    propias = {
+        "RADAR_RAW": "una carpeta/raw",
+        "RADAR_WAREHOUSE": "una carpeta/radar.duckdb",
+        "RADAR_EXPORT": "una carpeta/export",
+    }
+    for anio, esperadas in (({}, propias), ({"ANIO": "2024"}, _carpetas("data/prueba"))):
+        assert correr("build", **propias, **anio).returncode == 0
+        ultima = llamadas.read_text(encoding="utf-8").splitlines()[-1]
+        assert ultima.startswith("|".join(esperadas.values()) + "|run ")
 
 
 @necesita_make
@@ -167,23 +264,10 @@ def test_make_docs_arma_la_pagina_y_la_revisa(tmp_path):
     [("export", "export/mart_contratos_mensual.parquet"), ("docs", "docs/index.html")],
     ids=["export", "docs"],
 )
-def test_no_se_publica_sin_el_ultimo_build_aprobado(tmp_path, publica, publicado, rechazado):
-    shutil.copy2(RAIZ / "Makefile", tmp_path)
-    uv = tmp_path / "uv"
-    uv.write_text('#!/bin/sh\necho "$@" >> llamadas\nexit "$CODIGO"\n', encoding="utf-8")
-    uv.chmod(0o755)
-    llamadas = tmp_path / "llamadas"
-    llamadas.touch()
-
-    def correr(objetivo, codigo=0):
-        return subprocess.run(
-            ["make", objetivo],
-            cwd=tmp_path,
-            env={"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "CODIGO": str(codigo)},
-            capture_output=True,
-            text=True,
-        )
-
+def test_no_se_publica_sin_el_ultimo_build_aprobado(
+    tmp_path, con_uv_de_mentira, publica, publicado, rechazado
+):
+    correr, llamadas = con_uv_de_mentira
     if rechazado:
         assert correr("pipeline").returncode == 0
         comandos = _comandos(llamadas.read_text(encoding="utf-8").splitlines())
@@ -216,7 +300,8 @@ def test_con_un_anio_no_mira_la_frescura():
 def test_make_pipeline_crea_la_carpeta_antes_de_abrir_la_base(argumentos, datos):
     plan = _plan_de_make("pipeline", *argumentos)
     primero = next(linea for linea in plan if "dbt " in linea)
-    assert f"mkdir -p {datos}/warehouse" in plan[: plan.index(primero)]
+    crear = f'mkdir -p "$(dirname "{datos}/warehouse/radar.duckdb")"'
+    assert crear in plan[: plan.index(primero)]
 
 
 @necesita_make
@@ -224,12 +309,7 @@ def test_make_con_un_anio_trabaja_en_data_prueba():
     plan = _plan_de_make("pipeline", "ANIO=2024")
     comandos = _comandos(plan)
     assert comandos[0].endswith("--anio 2024")
-    for comando in comandos:
-        assert dict(re.findall(r"\b(RADAR_\w+)=(\S+)", comando)) == {
-            "RADAR_RAW": "data/prueba/raw",
-            "RADAR_WAREHOUSE": "data/prueba/warehouse/radar.duckdb",
-            "RADAR_EXPORT": "data/prueba/export",
-        }
+    assert [_variables(comando) for comando in comandos] == [_carpetas("data/prueba")] * 3
 
 
 @necesita_make
@@ -274,14 +354,14 @@ def test_un_anio_posterior_no_cambia_lo_que_lee_make_build(
     despues = DIA + timedelta(days=2)
     monkeypatch.setattr(foto, "hoy_en_colombia", lambda: despues)
     monkeypatch.setattr(ClienteSocrata, "desde_entorno", classmethod(lambda cls: crear_api()[0]))
-    monkeypatch.setenv("RADAR_RAW", re.search(r"RADAR_RAW=(\S+)", extraer)[1])
+    monkeypatch.setenv("RADAR_RAW", _variables(extraer)["RADAR_RAW"])
     assert foto.main(shlex.split(extraer.split(PASOS[0])[1])) == 0
     prueba = manifiesto.leer(foto.particion(foto.RUTA_PRUEBA, "contratos", despues))
     assert prueba["resultado"]["filas"] == 2
 
-    rutas = dict(re.findall(r"\b(RADAR_\w+)=(\S+)", construir))
+    rutas = _variables(construir)
     assert correr_dbt(rutas["RADAR_RAW"], rutas["RADAR_WAREHOUSE"]).success
-    for nombre, valor in re.findall(r"\b(RADAR_\w+)=(\S+)", publicar):
+    for nombre, valor in _variables(publicar).items():
         monkeypatch.setenv(nombre, valor)
     assert parquet.main(shlex.split(publicar.split(PASOS[-1])[1])) == 0
     assert _archivos_de_produccion() == originales
@@ -359,7 +439,6 @@ def test_el_ci_corre_dbt_build():
         if "muestra_sintetica.py" in linea or "dbt build" in linea
     )
     assert escribir.endswith("tests/muestra_sintetica.py data/ci/raw")
-    assert dict(re.findall(r"\b(RADAR_\w+)=(\S+)", construir)) == {
-        "RADAR_RAW": "data/ci/raw",
-        "RADAR_WAREHOUSE": "data/ci/warehouse/radar.duckdb",
-    }
+    variables = _variables(construir)
+    assert variables["RADAR_RAW"] == "data/ci/raw"
+    assert variables["RADAR_WAREHOUSE"] == "data/ci/warehouse/radar.duckdb"
