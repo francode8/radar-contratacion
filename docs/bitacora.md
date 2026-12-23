@@ -50,6 +50,46 @@ Formato fijo:
 - Todo se calcula con y sin prestación de servicios, y con y sin extremos: 187 contratos suman el 41,5 % del valor.
 - Ninguna etiqueta de «alto» o «malo», y ninguna lista ordenada. Un indicador describe, no acusa.
 
+**Con mis palabras:**
+
+*¿Qué mide el HHI y por qué eleva al cuadrado la participación de cada proveedor?*
+
+El HHI, o índice de Herfindahl-Hirschman, mide el nivel de concentración de un mercado o de la contratación entre diferentes proveedores. Permite identificar si los recursos se distribuyen entre muchos proveedores o si están concentrados en unos pocos.
+
+Se eleva al cuadrado la participación de cada proveedor para dar mayor peso a aquellos que tienen una participación más alta. De esta manera, el indicador es más sensible a situaciones de concentración. Un HHI elevado no significa necesariamente que exista corrupción, pero sí puede indicar un patrón que merece ser analizado.
+
+*¿Por qué hay que mirar la contratación directa con y sin prestación de servicios?*
+
+Porque los contratos de prestación de servicios representan una parte importante de la contratación directa y responden a dinámicas particulares de funcionamiento de las entidades públicas.
+
+Si analizamos toda la contratación directa sin hacer esta distinción, podríamos obtener porcentajes elevados que no necesariamente reflejan una falta de competencia en otros tipos de contratación.
+
+Calcular el indicador con y sin prestación de servicios permite entender mejor la composición de la contratación directa y realizar comparaciones más contextualizadas entre entidades y períodos.
+
+*¿Qué diferencia hay entre pesos corrientes y constantes, y cuándo usas cada uno?*
+
+Los pesos corrientes representan el valor monetario de un contrato en el momento en que fue registrado, sin realizar ajustes por inflación. Los pesos constantes ajustan esos valores utilizando un período de referencia para que sean comparables en términos de poder adquisitivo.
+
+Utilizaría pesos corrientes para conocer el valor nominal de los contratos y los recursos comprometidos en un período específico. Utilizaría pesos constantes para comparar la contratación entre diferentes años y determinar si realmente aumentó o disminuyó, descontando el efecto de la inflación.
+
+*¿Qué es el sesgo de adopción de SECOP II y cómo puede engañar al comparar años?*
+
+Es una distorsión que se produce porque las entidades públicas no comenzaron a utilizar SECOP II al mismo tiempo ni con el mismo nivel de cobertura.
+
+Un aumento en la cantidad de contratos registrados entre dos años podría deberse a que más entidades comenzaron a utilizar la plataforma o trasladaron sus procesos desde SECOP I, y no necesariamente a un crecimiento real de la contratación pública.
+
+Por eso, antes de interpretar una tendencia, es importante revisar la cobertura de la información, identificar qué entidades están presentes en cada período y realizar comparaciones entre grupos equivalentes cuando sea posible.
+
+*De entrevista: dame un hallazgo que te sorprendió y cómo lo validaste.*
+
+Uno de los hallazgos que más me sorprendió fue que una sola entidad explicaba más de la mitad del aumento en la cantidad de contratos registrados entre los períodos analizados.
+
+Esto demuestra que una tendencia agregada puede ocultar comportamientos muy particulares. Inicialmente, el crecimiento total podría interpretarse como un aumento generalizado de la contratación, cuando en realidad una parte importante está explicada por una sola entidad.
+
+Para validar este hallazgo, revisaría la variación de contratos desagregada por entidad, calcularía la contribución individual al crecimiento total y repetiría la comparación excluyendo esa entidad. También revisaría si el comportamiento puede estar relacionado con cambios en la adopción de SECOP II.
+
+Este hallazgo demuestra la importancia de no limitarse a observar los indicadores agregados, sino de comprender qué factores explican sus resultados.
+
 ---
 
 ## 2026-12-23 · F6 Actualización semanal
