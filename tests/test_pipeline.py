@@ -227,6 +227,19 @@ def con_uv_de_mentira(tmp_path) -> tuple[Callable, Path]:
 
 
 @necesita_make
+def test_make_novedades_solo_imprime_las_novedades(con_uv_de_mentira):
+    """Lo que sale va directo a la página de la corrida: make no puede agregar el comando."""
+    correr, llamadas = con_uv_de_mentira
+    resultado = correr("novedades")
+    assert (resultado.returncode, resultado.stdout) == (0, "")
+    (llamada,) = llamadas.read_text(encoding="utf-8").splitlines()
+    assert llamada == "|".join(_carpetas("data").values()) + (
+        "|run --locked python -m radar.publicacion revisar"
+    )
+    assert correr("novedades", codigo=1).returncode != 0
+
+
+@necesita_make
 def test_la_aprobacion_es_de_una_base_y_no_de_otra(con_uv_de_mentira):
     """Si no, un build que terminó bien dejaría exportar cualquier otra."""
     correr, llamadas = con_uv_de_mentira

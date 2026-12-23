@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad export docs pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico calidad export novedades docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -90,6 +90,9 @@ calidad: ## Muestra cuántos registros toca cada regla de calidad (después de b
 export: ## Exporta los marts publicables a data/export/ (Parquet)
 	$(EXIGE_BUILD)
 	$(CARPETAS) uv run --locked python -m radar.export.parquet
+
+novedades: ## Compara la foto exportada con la publicada: qué cambió y si se puede publicar
+	@$(CARPETAS) uv run --locked python -m radar.publicacion revisar
 
 docs: ## Arma la documentación de dbt en data/docs/index.html (después de build)
 	$(EXIGE_BUILD)

@@ -6,15 +6,14 @@ Todo sale de Parquet inventados: dos carpetas, la del release anterior y la de l
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from dataclasses import replace
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 import pytest
 
+from fotos_inventadas import AHORA, ANTES, contrato, escribir_foto, modificacion
 from radar.publicacion.novedades import (
     ErrorDeNovedades,
     Novedades,
@@ -23,39 +22,7 @@ from radar.publicacion.novedades import (
     impedimentos,
 )
 
-ANTES, AHORA = date(2026, 12, 21), date(2026, 12, 28)
 SIN_INFORMACION = "-1"
-
-
-def contrato(
-    numero: int, clave: str = "a", estado: str | None = "En ejecución", valor: str = "100"
-) -> tuple:
-    return (f"CO1.PCCNTR.{numero}", clave, estado, Decimal(valor))
-
-
-def modificacion(numero: int) -> tuple:
-    return (f"CO1.CTRMOD.{numero}",)
-
-
-def escribir_foto(
-    carpeta: Path, dia: date, contratos: Iterable[tuple], modificaciones: Iterable[tuple] = ()
-) -> Path:
-    """Los dos Parquet que se comparan, solo con las columnas que hacen falta."""
-    carpeta.mkdir(parents=True)
-    with duckdb.connect() as con:
-        con.execute(
-            "CREATE TABLE c (id_contrato VARCHAR, proveedor_key VARCHAR, estado_contrato VARCHAR,"
-            " valor_contrato DECIMAL(18,2), fecha_extraccion DATE)"
-        )
-        con.execute("CREATE TABLE m (identificador_modificacion VARCHAR)")
-        filas = [(*fila, dia) for fila in contratos]
-        if filas:
-            con.executemany("INSERT INTO c VALUES (?, ?, ?, ?, ?)", filas)
-        if modificaciones := list(modificaciones):
-            con.executemany("INSERT INTO m VALUES (?)", modificaciones)
-        con.execute(f"COPY c TO '{carpeta / 'fct_contratos.parquet'}' (FORMAT parquet)")
-        con.execute(f"COPY m TO '{carpeta / 'fct_modificaciones.parquet'}' (FORMAT parquet)")
-    return carpeta
 
 
 @pytest.fixture
