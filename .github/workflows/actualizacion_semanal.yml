@@ -1,24 +1,72 @@
-# Canario: comprueba si GitHub dispara los horarios de este repositorio, con cuánto atraso, y si
-# avisa cuando uno falla. No baja, lee ni publica nada. Lo reemplaza la actualización semanal.
+# Versión provisional: comprueba que datos.gov.co responde desde GitHub y que los secretos sirven.
+# No publica nada ni deja artefactos. La reemplaza la versión de verdad antes de llegar a main.
 name: Actualización semanal
 on:
-  schedule:
-    - cron: "17 11 * * *" # las dos horas de la versión de verdad, pero todos los días
-    - cron: "17 17 * * *"
-    - cron: "47 * * * *" # y cada hora, para saberlo pronto
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
-  canario:
-    name: Canario del horario
+  probar:
+    name: datos.gov.co y los secretos, desde GitHub
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
+    env:
+      ANIO: "2025"
+      DBT_LOG_LEVEL: none
     steps:
-      - name: Anotar la hora esperada y la real
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Comprobar la sal
         env:
-          HORARIO: ${{ github.event.schedule }}
-        run: echo "Horario en UTC $HORARIO · llegó a las $(date -u +%H:%M)"
-      # Solo al mediodía del 23 de diciembre: una vez basta.
-      - name: Fallar a propósito una sola vez, para ver si llega el correo
-        if: github.event.schedule == '17 17 * * *'
-        run: test "$(date -u +%F)" != 2026-12-23
+          SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
+        run: make sal
+
+      - name: Bajar los contratos de un año
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: make extract
+
+      # La salida se queda en el servidor: al registro solo llega si pasó o falló.
+      - name: Construir
+        env:
+          SAL_SEUDONIMOS: ${{ secrets.SAL_SEUDONIMOS }}
+        run: make build > "$RUNNER_TEMP/build.txt" 2>&1 || { echo "El build falló"; exit 1; }
+
+      - name: Exportar
+        run: make export > "$RUNNER_TEMP/export.txt" 2>&1 || { echo "La exportación falló"; exit 1; }
+
+      # Solo conteos: cuántos contratos de la v0.3.0 tienen aquí otra clave de proveedor.
+      - name: Comparar las claves con las de la v0.3.0
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/anterior.parquet" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.3.0/fct_contratos.parquet"
+          uv run --locked python - "$RUNNER_TEMP/anterior.parquet" data/prueba/export/fct_contratos.parquet <<'PY'
+          import sys
+
+          import duckdb
+
+          comunes, otra_clave = duckdb.execute(
+              """
+              select count(*), count(*) filter (nueva.proveedor_key <> anterior.proveedor_key)
+              from read_parquet(?) as anterior
+              inner join read_parquet(?) as nueva using (id_contrato)
+              """,
+              sys.argv[1:3],
+          ).fetchone()
+          print(f"Contratos en las dos fotos: {comunes}. Con otra clave de proveedor: {otra_clave}.")
+          sys.exit(0 if comunes and otra_clave * 100 <= comunes else 1)
+          PY
