@@ -31,6 +31,7 @@ Formato fijo:
 
 **Qué aprendí:**
 - El horario de GitHub es una intención, no una promesa. Una corrida que falla manda un correo; una que nunca empieza, no. Por eso la fecha de los datos está en el README.
+- Lo medí con un archivo de prueba. El 23 de diciembre, la corrida de las 06:17 empezó a las 12:56, y la de las 12:17, a las 16:56. De otras 19, una por hora, solo salieron dos. Por eso, un lunes los datos pueden salir por la tarde.
 - En un repositorio público, los registros también se publican. Un error de dbt puede traer el valor que no pudo convertir, y en una prueba salió el nombre, inventado, de una persona. Ahora dbt corre allí sin escribir nada.
 - Que pasen todas las pruebas no quiere decir que los datos estén bien. Con otra sal, dbt termina en verde y ninguna clave cruza con las de la semana anterior. Solo se nota al comparar.
 - Un secreto vacío no falla. El token quedó vacío y la corrida siguió como si nada, con menos cuota. Ahora la página de la corrida lo avisa.
