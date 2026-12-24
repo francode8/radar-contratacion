@@ -8,7 +8,7 @@ Cada lunes, GitHub corre el flujo [Actualización semanal](https://github.com/fr
 2. **Bajar, construir y comparar.** Corre los mismos pasos de `make pipeline` y compara el resultado con los datos publicados.
 3. **Publicar el release.** Compara otra vez, sube todos los Parquet a un borrador, comprueba que llegaron iguales y lo hace visible. Desde ese momento, `latest` lleva a ellos.
 
-Tarda entre 20 y 35 minutos, casi todo en bajar la foto.
+Tarda entre 20 minutos y una hora, casi todo en bajar la foto.
 
 **Está programada tres veces,** en hora de Bogotá: el lunes a las 06:17, el lunes a las 12:17 y el martes a las 06:17. La primera que lo logra publica. Las demás ven que la semana ya tiene datos y terminan en segundos.
 
@@ -59,6 +59,7 @@ La página de la corrida dice qué la detuvo:
 | «Ya no están … contratos» | La fuente estaba a medias, o los retiró | Repetir al día siguiente. Si siguen faltando, ver [abajo](#si-de-verdad-faltan-contratos) |
 | «Rechazó el token» | El secreto `SOCRATA_APP_TOKEN` no sirve | Volver a guardarlo |
 | «respondió 500» o «503», «falló la conexión» o «has timed out» | La fuente o GitHub están caídos, o muy lentos | Nada: la siguiente programada lo intenta otra vez. Si tampoco puede, repetir al día siguiente |
+| «ya está publicado, pero le falta …» | Casi siempre, un cambio que agrega un archivo entró a `main` después del release de ese día | No borrarlo, aunque el mensaje lo proponga: sus datos están bien, y una corrida de otro día publica todos los archivos. Solo si alguien quitó un archivo a mano, hacer lo que dice el mensaje |
 | «ya está publicado, pero no se pudo comprobar» | Los datos salieron, pero `latest` tardó en cambiar | No repetir. El mensaje dice qué mirar |
 | «no se sabe si … quedó publicado» | GitHub dejó de responder justo al publicar | Mirar en los [releases](https://github.com/francode8/radar-contratacion/releases) cuál dice «Latest» antes de repetir |
 | «latest lleva a …» | Los datos de la semana salieron, pero alguien marcó otro release como *latest* | Si no fue a propósito, correr el comando del mensaje |

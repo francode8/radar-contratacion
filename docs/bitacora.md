@@ -25,7 +25,7 @@ Formato fijo:
 - Escribí [tres hallazgos preliminares](hallazgos_preliminares.md), cada uno con una explicación legítima y lo que no dice.
 - La ejecución financiera (I11) no se publica: el 23 % de los contratos no tiene nada facturado. Por entidad, diría quién registra sus pagos, no quién paga.
 - Dos reglas de calidad nuevas. Ya son 27.
-- Las pruebas corren en cuatro procesos a la vez. En GitHub tardaban entre siete y nueve minutos; ahora, menos de cuatro y medio, y eso que son más. El CI completo tarda poco más de cinco, y su límite es quince. En mi Mac tardan unos dos minutos y medio.
+- Las pruebas corren en cuatro procesos a la vez. En GitHub tardaban entre siete y nueve minutos; en la primera corrida tardaron menos de cuatro y medio, y eso que son más. El CI completo tardó poco más de cinco, y su límite es quince. En mi Mac tardan unos dos minutos y medio.
 - Codex revisó toda la rama: 1 hallazgo crítico, 19 importantes y 12 menores, con 4 repetidos. De los 28 distintos se corrigieron 18, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Los otros 10 quedan como están, con el motivo en el PR. En la tabla real solo cambiaron 12 filas que no muestran valor: su total pasó de vacío a cero.
 - Otra sesión de Claude la revisó después. Rehízo las dos tablas completas en Python, desde el crudo: dan igual, salvo un centavo en diez sumas. También dañó el código 113 veces, de a un daño, y las pruebas no notaron 15. Con cuatro de ellos cambiaban cifras publicadas y el build terminaba en verde. Doce ya tienen prueba; los otros tres no cambian ninguna cifra.
 
