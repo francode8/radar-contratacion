@@ -2,7 +2,7 @@
 
 > Atlántico y Caribe colombiano · borrador v0.1 · 21-dic-2026
 > **Documentos hermanos:** [Plan de trabajo](plan_de_trabajo.md) · [Diseño técnico](diseno_tecnico.md)
-> Las cifras marcadas con † salen de consultas exploratorias a la API de SECOP II el 21-dic-2026, sin limpiar. Se recalculan con el pipeline antes de publicarlas.
+> Las cifras del Atlántico salen del pipeline, con la foto del 22-dic-2026 ([cómo se calculan](indicadores.md)). Las marcadas con † son de todo el país: salen de una consulta a la API el 21-dic-2026, sin limpiar.
 
 ---
 
@@ -22,10 +22,10 @@ Convierte los ~700 mil contratos del Caribe colombiano publicados en SECOP II en
 SECOP II tiene 5,77 millones de contratos con 95 columnas cada uno, con campos en "No Definido", fechas vacías y valores en cero o con ceros de más †. Quien necesita una respuesta descarga, limpia a mano en Excel y repite el mes siguiente, sin trazabilidad.
 
 **2. Los indicadores ingenuos engañan.**
-En el Atlántico, el 84% de los contratos son de contratación directa †. Dicho así suena alarmante. Pero el 98% de esos contratos directos son de prestación de servicios, en su mayoría personas naturales que apoyan la gestión de la entidad. Los 2.867 contratos directos que **no** son prestación de servicios (menos del 2% del conteo) suman $9,1 billones: más de la mitad del valor contratado de forma directa †. Esa es la conversación que vale la pena, y solo aparece cuando el indicador se segmenta.
+En el Atlántico, el 84 % de los contratos firmados son de contratación directa. Dicho así suena alarmante. Pero el 98 % de esos contratos directos son de prestación de servicios, casi todos con personas naturales que apoyan la gestión de la entidad. Sin ellos, la directa es el 18 %. Los 3.834 contratos directos que **no** son de prestación de servicios (el 2 % del conteo) suman $10,8 billones: más de la mitad del valor contratado de forma directa. Y de ese valor, $8,1 billones están en 73 contratos extremos. Esa es la conversación que vale la pena, y solo aparece cuando el indicador se segmenta.
 
 **3. Nadie puede revisarlo todo.**
-Solo el Atlántico tiene 193.681 contratos †. Uno de cada tres procesos competitivos adjudicados recibió una sola respuesta (3.086 de 9.358) †. Un equipo de auditoría o de cumplimiento necesita saber por dónde empezar, y poder justificar por qué empezó ahí.
+Solo el Atlántico tiene 193.681 contratos. Uno de cada tres procesos competitivos que terminaron en contrato tuvo un solo oferente (3.144 de 9.333). Un equipo de auditoría o de cumplimiento necesita saber por dónde empezar, y poder justificar por qué empezó ahí.
 
 ## Por qué ahora
 

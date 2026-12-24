@@ -63,6 +63,8 @@ Lo muestran 4.059 proveedores, con el 10 % de los contratos y el 47 % del valor.
 
 Lo que es público, como el nombre de una clase UNSPSC o el de una entidad, solo se acepta en su propia columna.
 
+La etiqueta de un protegido también. Solo se acepta en `proveedor_nombre_publico`, y solo si es un tipo de proveedor y los diez primeros caracteres de su clave, en mayúsculas. Si no salen de su clave, podrían ser las diez cifras de una cédula.
+
 ## Consecuencias
 
 - **Un seudónimo no es anónimo.** Con `id_contrato` o el enlace del contrato, cualquiera abre SECOP II y ve el nombre. Lo que se evita es que estos archivos sirvan para buscar a una persona o para sacar la lista de sus contratos a partir de su nombre o su cédula.

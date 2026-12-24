@@ -27,15 +27,21 @@ from radar.extract.carga import miles
 _RAIZ = Path(__file__).resolve().parents[2]
 TARGET = _RAIZ / "transform" / "target"
 
-# Qué hacer con las pruebas que detienen el build a propósito, según cómo empieza su nombre.
+# Qué hacer con las pruebas que piden un arreglo a mano, según cómo empieza su nombre.
 AYUDAS = {
     "mart_modalidad_conocida": "La fuente trae una modalidad nueva: agrégala, con su grupo, a "
+    "`transform/seeds/mapa_modalidades.csv`.",
+    "ind_proceso_esta_completo": "Falta o sobra un proceso en los indicadores. Casi siempre es una "
+    "modalidad nueva: si también avisa «procesos_modalidad_conocida», agrégala, con su grupo, a "
     "`transform/seeds/mapa_modalidades.csv`.",
     "mart_departamento_de_la_region": "Salió un departamento que no es de la región: revisa "
     "`config/alcance.yml`.",
     "dq_resultados_bajo_su_tope": "Mira en la tabla de calidad qué regla pasó su tope. Si es un "
     "error pasajero de la fuente, espera. Si es permanente, sube su tope en "
     "`transform/seeds/reglas_calidad.csv` y explica por qué.",
+    "ipc_al_dia": "Falta el índice de algún mes: agrega su línea a `transform/seeds/ipc.csv`. Está "
+    "en el boletín del IPC, en www.dane.gov.co. Mientras tanto, los pesos constantes de ese mes "
+    "son provisionales.",
     "source_convierte_": "La fuente cambió el formato de una columna: ajusta su macro en "
     "`transform/macros/limpieza.sql`.",
 }
@@ -74,6 +80,8 @@ def _build(target: Path, fallo: bool) -> str:
     pruebas = Counter(r["status"] for r in resultados if r["unique_id"].startswith("test."))
     detuvieron = [r for r in resultados if r["status"] in ("fail", "error")]
     avisaron = [r for r in resultados if r["status"] == "warn"]
+    piden_algo = [r for r in avisaron if _ayuda(r) != OTRA]
+    los_demas = [r for r in avisaron if _ayuda(r) == OTRA]
     if detuvieron:
         como = "**El build se detuvo: no se publica nada.**"
     elif fallo:
@@ -91,11 +99,18 @@ def _build(target: Path, fallo: bool) -> str:
                 ((_que(r), _cuantas(r), _ayuda(r)) for r in detuvieron),
             )
         )
-    if avisaron:
+    if piden_algo:
+        partes.append(
+            _tabla(
+                ("Avisó", "Filas", "Qué hacer"),
+                ((_que(r), _cuantas(r), _ayuda(r)) for r in piden_algo),
+            )
+        )
+    if los_demas:
         partes.append(
             _plegada(
                 "Las que avisaron: no detienen, pero conviene mirarlas",
-                _tabla(("Prueba", "Filas"), ((_que(r), _cuantas(r)) for r in avisaron)),
+                _tabla(("Prueba", "Filas"), ((_que(r), _cuantas(r)) for r in los_demas)),
             )
         )
     return "\n\n".join(partes)

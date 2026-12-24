@@ -24,3 +24,5 @@ N15,contratos,"Fecha de firma, de inicio o de fin fuera del calendario",Se marca
 N16,contratos,No se puede estimar cuánto valía al firmarse,Queda nulo,30
 N17,contratos,No se puede estimar cuánto duraba al firmarse,Queda nulo,10
 N18,contratos,El precio de su proceso no es creíble: está a diez veces o más de lo que valía,Se marca,1
+N19,procesos,"Competitivo y con contrato, pero dice que nadie ofertó",Queda nulo,5
+N20,procesos,"Competitivo y con contrato, pero sin una ventana de ofertas que se pueda medir",Queda nulo,1

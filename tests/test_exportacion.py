@@ -32,13 +32,14 @@ FILAS = [
     (date(2025, 6, 1), "Atlántico", "Mínima cuantía", 1, Decimal("0.00"), DIA),
     (date(2025, 3, 1), "Atlántico", "Contratación directa", 2, Decimal("16000000.50"), DIA),
 ]
-# Las otras siete tablas traen una fila con esto en cada columna.
+# Las demás tablas traen una fila con esto en cada columna, y nada donde solo cabe un código.
 EJEMPLO = {
     "VARCHAR": "Sin información",
     "DATE": DIA,
     "INTEGER": 1,
     "BOOLEAN": False,
     "DECIMAL(18,2)": Decimal("1.00"),
+    "DOUBLE": 0.5,
 }
 # Nombre, documento y si está protegido, como en int_contratos__proveedor.
 PROVEEDORES = [
@@ -69,7 +70,7 @@ def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") 
     tablas = {
         exportable.tabla: (
             dict(exportable.columnas),
-            [[EJEMPLO[t] for _, t in exportable.columnas]],
+            [[None if c in parquet.FORMAS else EJEMPLO[t] for c, t in exportable.columnas]],
         )
         for exportable in EXPORTABLES
         if exportable.tabla != "mart_contratos_mensual"
@@ -134,7 +135,7 @@ def test_exporta_el_mart_con_sus_columnas_y_tipos(tmp_path):
     assert sorted(ruta.name for ruta in salida.iterdir()) == ARCHIVOS
 
 
-def test_salen_el_mensual_y_las_siete_tablas_de_la_estrella(build_sintetico, tmp_path):
+def test_salen_el_mensual_la_estrella_y_los_indicadores(build_sintetico, tmp_path):
     """Con lo que deja dbt. El mensual conserva lo que Power BI lee desde la v0.1.0."""
     resumen = exportar(build_sintetico.warehouse, tmp_path / "export")
     assert [tabla.tabla for tabla in resumen] == [
@@ -146,6 +147,8 @@ def test_salen_el_mensual_y_las_siete_tablas_de_la_estrella(build_sintetico, tmp
         "dim_fecha",
         "fct_contratos",
         "fct_modificaciones",
+        "ind_proceso",
+        "ind_entidad_anual",
     ]
     assert all(tabla.filas > 0 for tabla in resumen)
     tipos, _ = _leer(resumen[0].archivo)
@@ -182,6 +185,9 @@ def test_cada_dimension_dice_de_que_foto_y_de_que_fuentes_sale(tmp_path):
     assert {metadatos["fecha_extraccion"] for metadatos in todos.values()} == {"2026-12-21"}
     assert {metadatos["licencia"] for metadatos in todos.values()} == {"CC BY-SA 4.0"}
     assert "qmzu-gj57" in todos["dim_proveedor.parquet"]["fuente"]
+    # Los pesos constantes salen del índice de precios.
+    for con_precios in ("fct_contratos.parquet", "ind_entidad_anual.parquet"):
+        assert "DANE" in todos[con_precios]["fuente"]
     # El calendario es propio: no se le atribuye a nadie más.
     assert "Colombia Compra Eficiente" not in todos["dim_fecha.parquet"]["atribucion"]
 
@@ -266,6 +272,8 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         ("dim_proveedor", "proveedor_nombre_publico", "Ferretería Persona Ficticia Uno S.A.S."),
         ("dim_proveedor", "proveedor_nombre_publico", "FICTICIO."),
         ("dim_proveedor", "proveedor_nombre_publico", "Persona natural · Persona Ficticia Uno"),
+        # Diez cifras también tienen la forma de una etiqueta, pero no salen de su clave.
+        ("dim_proveedor", "proveedor_nombre_publico", "Persona natural · 1000000001"),
         ("dim_proveedor", "proveedor_nombre_publico", "Ficticia 100 - 000 - 0001"),
         # Sin el espacio que lo separa de la palabra de al lado.
         ("dim_proveedor", "proveedor_nombre_publico", "Persona Ficticia UnoSAS"),
@@ -297,6 +305,7 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         "nombre dentro de otro",
         "nombre de una palabra",
         "nombre en la etiqueta",
+        "documento en la etiqueta",
         "documento en grupos",
         "nombre pegado a lo que sigue",
         "nombre pegado a lo anterior",
@@ -353,6 +362,14 @@ def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
         ("fct_contratos", "metodo_valor_inicial"),
         ("fct_contratos", "metodo_plazo_inicial"),
         ("fct_modificaciones", "identificador_modificacion"),
+        ("ind_proceso", "id_del_proceso"),
+        ("ind_proceso", "url_proceso"),
+        # Una lista cerrada: el nombre de alguien no cabe, aunque nadie lo conozca.
+        ("ind_entidad_anual", "ambito"),
+        ("ind_entidad_anual", "indicador"),
+        ("ind_entidad_anual", "medida"),
+        ("ind_entidad_anual", "unidad"),
+        ("ind_entidad_anual", "nota"),
     ],
 )
 def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
@@ -363,6 +380,42 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
         exportar(base, carpeta / "export")
     # No es una fuga: la fuente cambió cómo escribe sus códigos. El mensaje dice dónde se ajusta.
     assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "nombre", ["Persona Ficticia Uno", "Persona natural · Persona Ficticia Uno"]
+)
+def test_un_nombre_no_pasa_por_etiqueta_aunque_traiga_su_clave(tmp_path, nombre):
+    """Una etiqueta es el tipo de proveedor y diez caracteres de su clave. Si trae algo más, se
+    revisa como cualquier texto."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        "UPDATE main.dim_proveedor SET proveedor_key = md5('1'), "
+        f"proveedor_nombre_publico = '{nombre} · ' || upper(left(md5('1'), 10))",
+    )
+    with pytest.raises(ErrorDeExportacion, match=r"dim_proveedor\.proveedor_nombre_publico trae"):
+        exportar(base, carpeta / "export")
+
+
+@pytest.mark.parametrize("texto", ["Sin nombre", "Persona natural · 1000000001"])
+@pytest.mark.parametrize(
+    ("tabla", "columna"),
+    [
+        ("fct_contratos", "id_contrato"),
+        ("fct_contratos", "estado_contrato"),
+        ("ind_proceso", "id_del_proceso"),
+        ("ind_entidad_anual", "ambito"),
+    ],
+)
+def test_donde_cabe_un_codigo_tampoco_sale_lo_que_escribe_otra_columna(
+    tmp_path, tabla, columna, texto
+):
+    """Un relleno o la etiqueta de un protegido solo caben en las columnas que los escriben."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), f"UPDATE main.{tabla} SET {columna} = '{texto}'")
+    with pytest.raises(ErrorDeExportacion, match=rf"{tabla}\.{columna} no tiene la forma"):
+        exportar(base, carpeta / "export")
 
 
 def test_la_exportacion_conoce_los_estados_que_conoce_dbt():
@@ -413,7 +466,7 @@ def test_un_texto_publico_solo_lo_es_en_su_columna(tmp_path, texto):
 def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
     """Las formas que trae la fuente: los dos enlaces de SECOP II y la etiqueta de un protegido."""
     carpeta = _carpeta(tmp_path)
-    clave = "0a1b" * 8
+    clave = "0123456789abcdef" * 2
     aviso = "noticeUID=CO1.NTC.1&isFromPublicArea=True&isModal=true&asPopupView=true"
     base = _cambiar(
         _base(carpeta),
@@ -562,11 +615,13 @@ def test_mart_vacio_no_se_exporta(tmp_path):
     assert not (carpeta / "export").exists()
 
 
-def test_una_foto_sin_modificaciones_si_se_exporta(tmp_path):
-    """Pasa con ANIO=2016: su único contrato no ha cambiado."""
+@pytest.mark.parametrize("tabla", ["fct_modificaciones", "ind_proceso"])
+def test_una_foto_sin_modificaciones_o_sin_procesos_si_se_exporta(tabla, tmp_path):
+    """Pasa con ANIO=2016: su único contrato no ha cambiado ni salió de un proceso competitivo."""
     carpeta = _carpeta(tmp_path)
-    base = _cambiar(_base(carpeta), "DELETE FROM main.fct_modificaciones")
-    assert exportar(base, carpeta / "export")[-1].filas == 0
+    base = _cambiar(_base(carpeta), f"DELETE FROM main.{tabla}")
+    filas = {resumen.tabla: resumen.filas for resumen in exportar(base, carpeta / "export")}
+    assert [nombre for nombre, cuantas in filas.items() if cuantas == 0] == [tabla]
 
 
 def test_main_sin_base_sale_con_1(tmp_path, capsys):
