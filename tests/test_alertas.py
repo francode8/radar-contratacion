@@ -1708,12 +1708,15 @@ def crudo(base):
     """Una sesión con el arranque de las consultas, sobre el Parquet inventado."""
     documento = (RAIZ / "docs" / "alertas.md").read_text(encoding="utf-8")
     bloques = r"^\*\*(Arranque|R\d\d)\b.*?\*\*\n\n```sql\n(.+?)```"
-    umbrales = base.parent / "umbrales_valor.csv"
+    # Los dos seeds que `_construir` cambia se leen de la base: las cuentas no dependen del año.
+    cambiados = {seed: base.parent / f"{seed}.csv" for seed in ("smmlv", "umbrales_valor")}
     with duckdb.connect(str(base), read_only=True) as con:
-        con.execute(f"COPY main.umbrales_valor TO '{umbrales}'")
+        for seed, archivo in cambiados.items():
+            con.execute(f"COPY main.{seed} TO '{archivo}'")
     consultas = {}
     for nombre, sql in re.findall(bloques, documento, flags=re.M | re.S):
-        sql = sql.replace("transform/seeds/umbrales_valor.csv", str(umbrales))
+        for seed, archivo in cambiados.items():
+            sql = sql.replace(f"transform/seeds/{seed}.csv", str(archivo))
         sql = sql.replace("transform/seeds/", f"{RAIZ}/transform/seeds/")
         sql = sql.replace("data/raw/", f"{base.parent}/raw/").replace("2026-12-22", DIA)
         consultas[nombre] = sql

@@ -100,8 +100,8 @@ def test_los_seeds_cargan_con_sus_tipos(correr_dbt, tmp_path):
 
 def test_smmlv_sube_lo_que_dice_cada_decreto():
     valores = {int(fila["anio"]): float(fila["valor"]) for fila in _leer("smmlv")}
-    assert list(valores) == list(range(2015, 2027))
-    subidas = {anio: (valores[anio] / valores[anio - 1] - 1) * 100 for anio in range(2016, 2027)}
+    assert list(valores) == list(range(2015, 2028))
+    subidas = {anio: (valores[anio] / valores[anio - 1] - 1) * 100 for anio in range(2016, 2028)}
     # En 2022 y 2024 se fijó una cifra redonda, un millón y 1.300.000 pesos, y el porcentaje sale de
     # ahí. Con esta tolerancia, un error de dos pesos ya se nota.
     decretadas = {
@@ -116,6 +116,7 @@ def test_smmlv_sube_lo_que_dice_cada_decreto():
         2024: 12.069,
         2025: 9.5,
         2026: 23.0,
+        2027: 10.1,
     }
     assert subidas == pytest.approx(decretadas, abs=0.0001)
 
