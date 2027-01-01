@@ -1006,13 +1006,13 @@ def test_un_contrato_y_todo_lo_que_se_sabe_de_el(build_sintetico):
         *("Prestación de servicios", True, 15_000_000, 15_000_000),
         *("sin cambios", 0, 5_000_000, 183, "sin cambios", 0, 0, None, date(2026, 12, 21)),
     )
-    # Una licitación con tres ofertas, y cambios que no dejan saber cuánto valía.
+    # Una licitación con una sola oferta, y cambios que no dejan saber cuánto valía.
     assert _hecho(
         build_sintetico.warehouse,
         2,
         "fecha_firma_key, es_prestacion_servicios, valor_inicial_estimado, valor_adicionado, "
         "n_modificaciones, n_oferentes",
-    ) == (20251231, False, None, None, 2, 3)
+    ) == (20251231, False, None, None, 2, 1)
 
 
 def test_una_fecha_fuera_del_calendario_se_cuenta_y_se_conserva(build_sintetico):

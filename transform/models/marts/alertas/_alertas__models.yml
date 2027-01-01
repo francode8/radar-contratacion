@@ -205,6 +205,89 @@ models:
       cero: se mide, pero no suma puntaje ni sale como alerta.
     columns: *columnas_de_una_regla
 
+  - name: int_reglas__evaluacion
+    description: >-
+      Qué dio cada regla en cada contrato. Grano: una fila por contrato firmado y regla que le
+      aplica. Junta las diez.
+    columns:
+      - name: id_contrato
+        description: El contrato.
+        data_tests: [not_null]
+      - name: regla
+        description: Código de la regla, en dim_regla.
+        data_tests:
+          - not_null
+          - relationships:
+              name: evaluacion_con_regla
+              arguments: {to: ref('dim_regla'), field: regla}
+      - name: valor_observado
+        description: Lo que mide la regla, en su unidad. Nulo si no se puede evaluar.
+      - name: umbral
+        description: Desde qué valor se activa en ese contrato.
+      - name: activa
+        description: Verdadero, falso, o nulo si no se puede evaluar.
+      - name: explicacion
+        description: Por qué se activó, en una frase. Nula si no está activa.
+
+  - name: int_contratos__prioridad
+    description: >-
+      Por dónde empezar a revisar. Grano: una fila por contrato firmado, tenga o no alertas. Ordena:
+      no es una probabilidad ni prueba nada.
+    columns:
+      - name: id_contrato
+        description: El contrato.
+        data_tests: [unique, not_null]
+      - name: puntaje
+        description: >-
+          La suma de los pesos de sus alertas. De cada familia de reglas cuenta solo la que más pesa.
+        data_tests: [not_null]
+      - name: prioridad
+        description: >-
+          «Alta» desde 4 puntos, que piden señales de dos familias; «Media», con 3; «Baja», con
+          menos, y «Sin alerta», con cero. «Sin alerta» dice que no se activó ninguna de las reglas
+          que se pudieron evaluar, y no que el contrato esté bien. Los cortes son las variables
+          puntaje_alta y puntaje_media.
+        data_tests: [not_null]
+      - name: reglas_aplicables
+        description: Cuántas reglas con peso le aplican, según cómo se contrató y con quién.
+        data_tests: [not_null]
+      - name: reglas_evaluadas
+        description: De esas, cuántas se pudieron evaluar. A las demás les falta algún dato.
+        data_tests: [not_null]
+
+  - name: fct_alertas
+    description: >-
+      Las alertas para revisión. Grano: una fila por regla que suma puntaje y está activa en un
+      contrato con una empresa. Las de los proveedores protegidos (ADR-005) no se listan: cuentan en
+      las cifras de su entidad.
+    columns:
+      - name: id_contrato
+        description: El contrato, en fct_contratos.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_alertas_con_contrato
+              arguments: {to: ref('fct_contratos'), field: id_contrato}
+      - name: regla_key
+        description: La regla y su versión, en dim_regla.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_alertas_con_regla
+              arguments: {to: ref('dim_regla'), field: regla_key}
+      - name: valor_observado
+        description: Lo que midió la regla, en la unidad que dice dim_regla.
+        data_tests: [not_null]
+      - name: umbral
+        description: >-
+          Desde qué valor se activa en ese contrato. En R04 es el mínimo de días, que cambia con la
+          modalidad y con la fecha, y la alerta se activa por debajo.
+        data_tests: [not_null]
+      - name: explicacion
+        description: >-
+          La alerta en una frase, con sus números. Nunca lleva el nombre ni el documento de nadie.
+        data_tests: [not_null]
+
   - name: int_grupos__umbrales
     description: >-
       Cuánto suelen valer hoy los contratos parecidos. Grano: una fila por clase UNSPSC, tipo de

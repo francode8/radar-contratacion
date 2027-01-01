@@ -18,6 +18,10 @@ vars:
   ipc_base: "2025-12-01"
   # Con cuántos contratos, o procesos, se muestra un porcentaje. Con menos, uno solo lo mueve mucho.
   minimo_para_indicador: 30
+  # Desde cuántos puntos una alerta tiene prioridad Alta y Media. Con 4 hacen falta señales de dos
+  # familias distintas, y caben unas 18 Altas al mes: docs/alertas.md trae la distribución.
+  puntaje_alta: 4
+  puntaje_media: 3
 
 flags:
   send_anonymous_usage_stats: false

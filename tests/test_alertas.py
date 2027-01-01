@@ -4,6 +4,7 @@ Cada caso es inventado y trae la cuenta hecha a mano, con un contrato a cada lad
 Los casos comparten una sola base, porque construirla es lo que más tarda.
 """
 
+import re
 import shutil
 from datetime import date, timedelta
 from decimal import Decimal
@@ -41,13 +42,7 @@ REGLAS = {
     "R09": "alerta_r09_pago_adelantado",
     "R10": "alerta_r10_dia_no_habil",
 }
-MODELOS = (
-    "+int_contratos__firmados",
-    "+dim_regla",
-    "dim_entidad",
-    "int_grupos__umbrales",
-    *(f"+{m}" for m in REGLAS.values()),
-)
+MODELOS = ("+fct_alertas", "+int_contratos__prioridad", "dim_entidad", "int_grupos__umbrales")
 
 Filas = dict[str, list[dict[str, str]]]
 
@@ -62,6 +57,14 @@ def _empresa(numero: int) -> dict[str, str]:
         "tipodocproveedor": "NIT",
         "documento_proveedor": str(900_000_000 + numero),
         "proveedor_adjudicado": f"Proveedor Ficticio {numero} S.A.S.",
+        "codigo_proveedor": str(700_000_000 + numero),
+    }
+
+
+def _otra_persona(numero: int) -> dict[str, str]:
+    """Una persona distinta en cada contrato: si fuera la misma, R06 los juntaría."""
+    return {
+        "documento_proveedor": str(1_100_000_000 + numero),
         "codigo_proveedor": str(700_000_000 + numero),
     }
 
@@ -208,6 +211,8 @@ ADICIONADOS = (
     _cambiado(
         119, *(10_000_000, (14_500_000, "2027-01-05T17:00:00.000")), **_firmado("2026-03-04")
     ),
+    # Subió, y la fecha en que se aprobó no puede ser: no hay con qué salario mínimo medirlo.
+    _cambiado(120, 10_000_000, (14_500_000, "2014-12-31T17:00:00.000")),
 )
 
 
@@ -254,7 +259,9 @@ PRORROGADOS = (
 def _concursado(numero: int, modalidad: str = MINIMA, **del_proceso: str | None) -> Filas:
     """Un contrato y el proceso del que salió, en la misma modalidad."""
     return {
-        "contratos": [contrato(numero, modalidad_de_contratacion=modalidad)],
+        "contratos": [
+            contrato(numero, modalidad_de_contratacion=modalidad, **_otra_persona(numero))
+        ],
         "procesos": [proceso(numero, modalidad_de_contratacion=modalidad, **del_proceso)],
     }
 
@@ -270,7 +277,7 @@ def _con_ofertas(numero: int, cuantas: int, modalidad: str = MINIMA) -> Filas:
 
 OFERTADOS = (
     *(_con_ofertas(300 + cuantas, cuantas) for cuantas in range(4)),
-    {"contratos": [contrato(304, modalidad_de_contratacion=MINIMA)]},
+    {"contratos": [contrato(304, modalidad_de_contratacion=MINIMA, **_otra_persona(304))]},
     _con_ofertas(305, 1, DIRECTA),
     _con_ofertas(306, 1, ESPECIAL),
 )
@@ -333,7 +340,7 @@ VENTANAS = (
     # No se sabe cuándo cerró, o cerró antes de publicarse.
     _ventana(414, "2025-03-10", None),
     _ventana(415, "2025-03-10", "2025-03-07"),
-    {"contratos": [contrato(416, modalidad_de_contratacion=MINIMA)]},
+    {"contratos": [contrato(416, modalidad_de_contratacion=MINIMA, **_otra_persona(416))]},
     _ventana(417, "2025-03-10", "2025-03-11", DIRECTA),
     _ventana(418, "2025-03-10", "2025-03-11", ESPECIAL),
 )
@@ -591,6 +598,52 @@ PARECIDOS = (
     _parecidos(1161, "432118", *[UN_MILLON] * 16, *[CUATRO_MILLONES] * 14),
 )
 
+# --- El puntaje: contratos con dos alertas -------------------------------------------------------
+
+UN_OFERENTE = {"respuestas_al_procedimiento": "1", "proveedores_unicos_con": "1"}
+
+JUNTADAS = (
+    # Se alargó la mitad de su plazo, y se presentó uno solo.
+    _prorrogado(1200, 60, 30, modalidad_de_contratacion=MINIMA, **_otra_persona(1200)),
+    {"procesos": [proceso(1200, modalidad_de_contratacion=MINIMA, **UN_OFERENTE)]},
+    # Se alargó la mitad de su plazo, y subió la mitad de su valor.
+    _prorrogado(1201, 60, 30),
+    {"procesos": [proceso(1201, precio_base="10000000")]},
+    # Tres procesos seguidos con el mismo proveedor, y en el primero se presentó uno solo.
+    _compras(1202, 80, *UN_MES, modalidad_de_contratacion=MINIMA),
+    {"procesos": [proceso(1202, modalidad_de_contratacion=MINIMA, **UN_OFERENTE)]},
+    # Se presentó uno solo, y se firmó un sábado.
+    {
+        "contratos": [
+            contrato(
+                1205,
+                modalidad_de_contratacion=MINIMA,
+                **_firmado("2025-03-08"),
+                **_otra_persona(1205),
+            )
+        ],
+        "procesos": [proceso(1205, modalidad_de_contratacion=MINIMA, **UN_OFERENTE)],
+    },
+    # Lo mismo, con dos empresas: una firma un sábado, y la otra se alarga y sube de valor.
+    {
+        "contratos": [
+            contrato(
+                1206,
+                modalidad_de_contratacion=MINIMA,
+                **_firmado("2025-03-08"),
+                **_empresa(1206),
+            )
+        ],
+        "procesos": [proceso(1206, modalidad_de_contratacion=MINIMA, **UN_OFERENTE)],
+        "proveedores": [_registrada(1206, "2020-01-01T00:00:00.000")],
+    },
+    _prorrogado(1207, 60, 30, **_empresa(1207)),
+    {
+        "procesos": [proceso(1207, precio_base="10000000")],
+        "proveedores": [_registrada(1207, "2020-01-01T00:00:00.000")],
+    },
+)
+
 GRUPOS = (
     FIRMADOS,
     *ADICIONADOS,
@@ -604,6 +657,7 @@ GRUPOS = (
     *ADELANTADOS,
     EN_SU_DIA,
     *PARECIDOS,
+    *JUNTADAS,
 )
 
 
@@ -896,12 +950,12 @@ def test_r01_a_quien_aplica(base):
     r01 = _evaluadas(base, "R01", 100)
     assert r01[106] == r01[111] == (0.45, True)
     assert not {107, 108, 109, 110} & r01.keys()
-    assert len(r01) == 16
+    assert len(r01) == 17
 
 
 def test_r01_no_evaluable(base):
     r01 = _evaluadas(base, "R01", 100)
-    assert r01[112] == r01[113] == r01[114] == SIN_EVALUAR
+    assert r01[112] == r01[113] == r01[114] == r01[120] == SIN_EVALUAR
 
 
 def test_r01_con_una_modificacion_que_todavia_no_llega(base):
@@ -1284,3 +1338,283 @@ def test_otra_base_del_ipc_detiene_el_build(correr_dbt, base, tmp_path):
 def test_cada_alerta_se_explica_en_una_frase(base, regla, numero, frase):
     """Solo si está activa."""
     assert _dice(base, regla, numero) == frase
+
+
+def _prioridades(warehouse: Path) -> dict[int, tuple[int, str, int, int]]:
+    """Número de cada contrato firmado → puntaje, prioridad, reglas aplicables y evaluadas."""
+    filas = _consultar(
+        warehouse,
+        "SELECT id_contrato, puntaje, prioridad, reglas_aplicables, reglas_evaluadas "
+        "FROM main.int_contratos__prioridad",
+    )
+    assert len({id_ for id_, *_ in filas}) == len(filas), "hay contratos repetidos"
+    return {int(id_[-7:]) - 1_000_000: tuple(lo_demas) for id_, *lo_demas in filas}
+
+
+def _activas(warehouse: Path, numero: int) -> set[str]:
+    del_contrato = f"activa AND id_contrato = '{_id(numero)}'"
+    filas = _consultar(
+        warehouse, f"SELECT regla FROM main.int_reglas__evaluacion WHERE {del_contrato}"
+    )
+    return {regla for (regla,) in filas}
+
+
+def test_la_evaluacion_junta_las_diez_reglas(base):
+    """Con todos sus contratos: los que no se pudieron evaluar, también."""
+    juntas = _consultar(
+        base,
+        "SELECT regla, count(*), count(activa), count(*) FILTER (activa), count(explicacion) "
+        "FROM main.int_reglas__evaluacion GROUP BY regla ORDER BY regla",
+    )
+    assert juntas == [
+        (
+            regla,
+            *_consultar(
+                base,
+                f"SELECT count(*), count(activa), count(*) FILTER (activa), count(explicacion) "
+                f"FROM main.{modelo}",
+            )[0],
+        )
+        for regla, modelo in REGLAS.items()
+    ]
+
+
+def test_una_familia_suma_una_vez(base):
+    """Alargar un contrato y subirle el valor es un mismo hecho: 3 puntos y no 5."""
+    prioridades = _prioridades(base)
+    assert _activas(base, 1201) == {"R01", "R02"}
+    assert prioridades[1201][:2] == (3, "Media")
+    assert _activas(base, 1202) == {"R03", "R06"}
+    assert prioridades[1202][:2] == (3, "Media")
+
+
+def test_dos_familias_son_alta(base):
+    """Desde 4 puntos. Con 3 es Media, y con 2, Baja."""
+    prioridades = _prioridades(base)
+    assert _activas(base, 1200) == {"R02", "R03"}
+    assert prioridades[1200][:2] == (4, "Alta")
+    assert (_activas(base, 700), prioridades[700][:2]) == ({"R05", "R07"}, (5, "Alta"))
+    assert (_activas(base, 101), prioridades[101][:2]) == ({"R01"}, (3, "Media"))
+    assert (_activas(base, 301), prioridades[301][:2]) == ({"R03"}, (2, "Baja"))
+    assert (_activas(base, 100), prioridades[100][:2]) == (set(), (0, "Sin alerta"))
+
+
+def test_firmar_un_sabado_no_cambia_la_prioridad(base):
+    prioridades = _prioridades(base)
+    assert (_activas(base, 1205), prioridades[1205][:2]) == ({"R03", "R10"}, (2, "Baja"))
+    assert (_activas(base, 1001), prioridades[1001]) == ({"R10"}, prioridades[1000])
+
+
+def test_dice_cuantas_reglas_se_evaluaron(base):
+    """R10 no cuenta, porque no pesa. En esta base, R08 no se puede evaluar en ninguno de estos."""
+    reglas = {numero: conteos for numero, (_, _, *conteos) in _prioridades(base).items()}
+    # Un contrato directo con una persona: R01, R02, R05, R08 y R09.
+    assert reglas[100] == [5, 4]
+    # Lo mismo, pero no se sabe cuánto valía al firmarse: R01 tampoco.
+    assert reglas[112] == [5, 3]
+    # Con una empresa, también R07.
+    assert reglas[700] == [6, 5]
+    # Competitivo: R01, R02, R03, R04, R06, R08 y R09. Su proceso no dice cuándo cerró.
+    assert reglas[301] == [7, 5]
+    # Del régimen especial, solo R02 y R08.
+    assert reglas[107] == [2, 1]
+
+
+def test_cada_firmado_tiene_su_prioridad(base):
+    assert _prioridades(base).keys() == _firmados(base, "true").keys()
+
+
+def test_fct_alertas_trae_solo_las_de_empresas(base):
+    """Una fila por alerta con peso. Las de personas y las del proveedor que no se sabe quién es no
+    se listan."""
+    alertas: dict[int, set[str]] = {}
+    for id_contrato, regla in _consultar(
+        base, "SELECT id_contrato, regla_key FROM main.fct_alertas"
+    ):
+        alertas.setdefault(int(id_contrato[-7:]) - 1_000_000, set()).add(regla)
+    assert alertas == {
+        700: {"R05-1", "R07-1"},
+        701: {"R05-1", "R07-1"},
+        702: {"R05-1"},
+        704: {"R05-1", "R07-1"},
+        706: {"R05-1"},
+        707: {"R05-1"},
+        # Haber firmado un sábado no sale. Las dos de una misma familia sí, aunque sume una.
+        1206: {"R03-1"},
+        1207: {"R01-1", "R02-1"},
+    }
+
+
+def test_una_version_retirada_no_cuenta(correr_dbt, base, tmp_path):
+    """Así se cambia una regla: la de antes se queda en el seed, sin vigencia. Aquí, R05 pasa a
+    pesar 1 y a mirar desde 1.200 salarios mínimos."""
+    de_r05 = "main.reglas_alerta WHERE regla = 'R05'"
+    warehouse = _copia(
+        base,
+        tmp_path,
+        "UPDATE main.reglas_alerta SET vigente = false WHERE regla = 'R05'",
+        "INSERT INTO main.reglas_alerta SELECT * REPLACE "
+        f"(2 AS version, true AS vigente, 1 AS peso, 1200 AS umbral) FROM {de_r05}",
+    )
+    modelos = ("dim_regla", REGLAS["R05"], "int_reglas__evaluacion", "int_contratos__prioridad")
+    seleccion = ("--select", *modelos, "fct_alertas", "--exclude-resource-type", "seed")
+    resultado = correr_dbt(base.parent / "raw", warehouse, "build", *seleccion)
+    malos = {n: e for n, e in _estados(resultado).items() if e in {"fail", "error"}}
+    assert malos == {}
+    antes, despues = _prioridades(base), _prioridades(warehouse)
+    assert (antes[702][:2], despues[702][:2]) == ((3, "Media"), (1, "Baja"))
+    assert (antes[700][:2], despues[700][:2]) == ((5, "Alta"), (3, "Media"))
+    assert _consultar(
+        warehouse,
+        "SELECT DISTINCT regla_key FROM main.fct_alertas WHERE regla_key LIKE 'R05%'",
+    ) == [("R05-2",)]
+
+
+def test_un_protegido_tiene_puntaje_pero_no_alerta(base):
+    """Cuenta en las cifras de la entidad, y no se señala."""
+    assert _prioridades(base)[506][:2] == (3, "Media")
+    assert _firmados(base, "protegido")[506] is True
+    listado = f"SELECT count(*) FROM main.fct_alertas WHERE id_contrato = '{_id(506)}'"
+    assert _consultar(base, listado) == [(0,)]
+
+
+def test_fct_alertas_tiene_sus_columnas_y_tipos(base):
+    columnas = _consultar(base, "DESCRIBE main.fct_alertas")
+    assert [(nombre, tipo) for nombre, tipo, *_ in columnas] == [
+        ("id_contrato", "VARCHAR"),
+        ("regla_key", "VARCHAR"),
+        ("valor_observado", "DOUBLE"),
+        ("umbral", "DOUBLE"),
+        ("explicacion", "VARCHAR"),
+    ]
+
+
+UNA_ALERTA = f"id_contrato = '{_id(702)}'"
+OTRA = (
+    f"INSERT INTO main.fct_alertas SELECT * REPLACE ({{}}) FROM main.fct_alertas WHERE {UNA_ALERTA}"
+)
+SU_PRIORIDAD = f"main.int_contratos__prioridad WHERE id_contrato = '{_id(702)}'"
+
+
+@pytest.mark.parametrize(
+    ("prueba", "dano"),
+    [
+        (
+            "alertas_se_explican",
+            f"UPDATE main.fct_alertas SET explicacion = ' ' WHERE {UNA_ALERTA}",
+        ),
+        (
+            "alertas_se_explican",
+            f"UPDATE main.fct_alertas SET explicacion = NULL WHERE {UNA_ALERTA}",
+        ),
+        ("alertas_se_explican", f"UPDATE main.fct_alertas SET umbral = NULL WHERE {UNA_ALERTA}"),
+        (
+            "alertas_se_explican",
+            f"UPDATE main.fct_alertas SET valor_observado = 1 WHERE {UNA_ALERTA}",
+        ),
+        ("alertas_se_explican", f"DELETE FROM main.fct_alertas WHERE {UNA_ALERTA}"),
+        ("alertas_se_explican", OTRA.format("umbral AS umbral")),
+        ("alertas_se_explican", OTRA.format("'R01-1' AS regla_key")),
+        ("alertas_sin_protegidos", OTRA.format(f"'{_id(506)}' AS id_contrato")),
+        ("alertas_sin_protegidos", OTRA.format("'CO1.PCCNTR.9' AS id_contrato")),
+        ("prioridad_sale_de_sus_alertas", f"DELETE FROM {SU_PRIORIDAD}"),
+        (
+            "prioridad_sale_de_sus_alertas",
+            f"INSERT INTO main.int_contratos__prioridad SELECT * REPLACE ('CO1.PCCNTR.9' AS "
+            f"id_contrato) FROM {SU_PRIORIDAD}",
+        ),
+        (
+            "prioridad_sale_de_sus_alertas",
+            f"UPDATE main.int_contratos__prioridad SET puntaje = 2 WHERE {UNA_ALERTA}",
+        ),
+        *(
+            (
+                "prioridad_sale_de_sus_alertas",
+                f"UPDATE main.int_contratos__prioridad SET prioridad = {otra} WHERE {UNA_ALERTA}",
+            )
+            for otra in ("'Alta'", "'Baja'", "'Sin alerta'", "NULL")
+        ),
+    ],
+)
+def test_las_pruebas_de_las_alertas_detectan_el_dano(correr_dbt, base, tmp_path, prueba, dano):
+    consulta = _compilada(correr_dbt, prueba)
+    assert _consultar(base, consulta) == []
+    assert _consultar(_copia(base, tmp_path, dano), consulta) != []
+
+
+def test_una_alerta_que_no_se_explica_se_nota_aunque_su_regla_la_deje_asi(
+    correr_dbt, base, tmp_path
+):
+    """Si a la regla misma le falta la frase, las dos tablas dicen lo mismo: no falta ni sobra."""
+    consulta = _compilada(correr_dbt, "alertas_se_explican")
+    for columna, valor in (
+        ("explicacion", "NULL"),
+        ("explicacion", "' '"),
+        ("valor_observado", "NULL"),
+        ("umbral", "NULL"),
+    ):
+        warehouse = _copia(
+            base,
+            tmp_path,
+            f"UPDATE main.int_reglas__evaluacion SET {columna} = {valor} WHERE {UNA_ALERTA}",
+            f"UPDATE main.fct_alertas SET {columna} = {valor} WHERE {UNA_ALERTA}",
+        )
+        motivos = {motivo for motivo, *_ in _consultar(warehouse, consulta)}
+        assert motivos == {"No se explica"}, (columna, valor)
+
+
+def test_una_alerta_danada_detiene_el_build(correr_dbt, base, tmp_path):
+    """Las tres son de las que detienen, no de las que avisan."""
+    warehouse = _copia(
+        base,
+        tmp_path,
+        OTRA.format(f"'{_id(506)}' AS id_contrato"),
+        f"DELETE FROM {SU_PRIORIDAD}",
+    )
+    pruebas = ("alertas_se_explican", "alertas_sin_protegidos", "prioridad_sale_de_sus_alertas")
+    resultado = correr_dbt(base.parent / "raw", warehouse, "test", "--select", *pruebas)
+    assert _estados(resultado) == dict.fromkeys(pruebas, "fail")
+
+
+# --- Las consultas de docs/alertas.md -------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def crudo(base):
+    """Una sesión con el arranque de las consultas, sobre el Parquet inventado."""
+    documento = (RAIZ / "docs" / "alertas.md").read_text(encoding="utf-8")
+    bloques = r"^\*\*(Arranque|R\d\d)\b.*?\*\*\n\n```sql\n(.+?)```"
+    umbrales = base.parent / "umbrales_valor.csv"
+    with duckdb.connect(str(base), read_only=True) as con:
+        con.execute(f"COPY main.umbrales_valor TO '{umbrales}'")
+    consultas = {}
+    for nombre, sql in re.findall(bloques, documento, flags=re.M | re.S):
+        sql = sql.replace("transform/seeds/umbrales_valor.csv", str(umbrales))
+        sql = sql.replace("transform/seeds/", f"{RAIZ}/transform/seeds/")
+        sql = sql.replace("data/raw/", f"{base.parent}/raw/").replace("2026-12-22", DIA)
+        consultas[nombre] = sql
+    with duckdb.connect() as con:
+        con.execute(consultas.pop("Arranque"))
+        yield con, consultas
+
+
+# Lo que las consultas dejan por fuera, y el documento lo dice: un año que todavía no tiene salario
+# mínimo, un aumento del que falta el detalle y un precio de proceso que no es creíble.
+RAROS = {"R01": {5, 119}, "R05": {5, 112, 507}}
+
+
+@pytest.mark.parametrize("regla", REGLAS)
+def test_la_consulta_de_la_ficha_da_lo_mismo_que_la_tabla(base, crudo, regla):
+    """Cualquiera puede repetir una alerta desde el Parquet crudo, sin el SQL del proyecto."""
+    sesion, consultas = crudo
+    distintos = {}
+    for id_contrato, valor in _consultar(
+        base,
+        f"SELECT id_contrato, valor_observado FROM main.{REGLAS[regla]} "
+        "WHERE valor_observado IS NOT NULL",
+    ):
+        sesion.execute(f"SET VARIABLE contrato = '{id_contrato}'")
+        filas = sesion.execute(consultas[regla]).fetchall()
+        if len(filas) != 1 or filas[0][-1] is None or round(float(filas[0][-1]), 4) != valor:
+            distintos[int(id_contrato[-7:]) - 1_000_000] = (valor, filas)
+    assert distintos.keys() == RAROS.get(regla, set()), distintos

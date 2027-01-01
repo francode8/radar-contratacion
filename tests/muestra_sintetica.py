@@ -226,13 +226,14 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         # cero, y el contrato 1 tiene una modificación: se usa el precio base.
         proceso(1, adjudicado="Si", valor_total_adjudicacion="150000000"),
         # Sin precio: el contrato 2 tiene modificaciones, y no se sabe cuánto valía al firmarse.
-        # Tampoco dice cuándo se cerró.
+        # Tampoco dice cuándo se cerró. Ofertó uno solo, y el proveedor es una empresa: es la única
+        # alerta de la muestra que se lista.
         proceso(
             2,
             modalidad_de_contratacion="Licitación pública Obra Publica",
             adjudicado="Si",
             precio_base="0",
-            respuestas_al_procedimiento="3",
+            respuestas_al_procedimiento="1",
         ),
         # Otro proceso en los portafolios de los contratos 10 y 12. El del 10 va primero en orden
         # alfabético: solo el aviso dice que no es el suyo.

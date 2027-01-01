@@ -11,7 +11,9 @@ with cambios as (
             if(modificaciones.cambio_valor < 0, 0, cast(modificaciones.cambio_valor as double))
             / salarios.valor
         ) as aumentos,
-        count(*) = count(modificaciones.cambio_valor) as completos
+        -- Sin salario mínimo si se aprobó antes de 2015: esa fecha no puede ser.
+        count(*) = count(modificaciones.cambio_valor)
+        and count(*) = count(salarios.valor) as completos
     from {{ ref('fct_modificaciones') }} as modificaciones
     left join {{ ref('smmlv') }} as salarios
         on {{ anio_del_salario('modificaciones.fecha_aprobacion') }} = salarios.anio
@@ -29,7 +31,7 @@ medidos as (
             4
         ) as aumento,
         -- La fuente publica tarde el detalle de las modificaciones. Falta alguno si no se sabe
-        -- cuánto cambió una, o si el contrato hoy vale más de lo que explican todas.
+        -- cuánto cambió una o cuándo, o si el contrato hoy vale más de lo que explican todas.
         coalesce(cambios.completos, true)
         and firmados.valor_contrato - firmados.valor_inicial_estimado <= coalesce(cambios.neto, 0)
             as se_conocen_todos
