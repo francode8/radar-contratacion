@@ -588,11 +588,11 @@ EN_SU_DIA = {
 # --- Los umbrales de R08 con los datos de hoy ----------------------------------------------------
 # De diciembre de 2018, así que en pesos de hoy cada uno vale 1,5227 veces más.
 
-UN_MILLON, CUATRO_MILLONES = "1000000", "4000000"
+UN_MILLON, DOS_MILLONES, DIECISEIS_MILLONES = "1000000", "2000000", "16000000"
 
 
-def _parecidos(desde: int, clase: str, *valores: str) -> Filas:
-    partes = {"codigo_de_categoria_principal": f"V1.{clase}00"} | _firmado("2018-12-10")
+def _parecidos(desde: int, clase: str, *valores: str, **cambios: str) -> Filas:
+    partes = {"codigo_de_categoria_principal": f"V1.{clase}00"} | _firmado("2018-12-10") | cambios
     return {
         "contratos": [
             contrato(desde + i, valor_del_contrato=valor, **partes)
@@ -602,12 +602,15 @@ def _parecidos(desde: int, clase: str, *valores: str) -> Filas:
 
 
 PARECIDOS = (
-    # Treinta, la mitad de un millón y la mitad de cuatro. El que vale cero no cuenta.
-    _parecidos(1100, "432116", *[UN_MILLON, CUATRO_MILLONES] * 15, "0"),
+    # Treinta, diez de cada valor. El que vale cero no cuenta.
+    _parecidos(1100, "432116", *[UN_MILLON, DOS_MILLONES, DIECISEIS_MILLONES] * 10, "0"),
+    # De la misma clase, pero uno es una obra y el otro es de una empresa: no son de ese grupo.
+    _parecidos(1191, "432116", UN_MILLON, tipo_de_contrato="Obra"),
+    _parecidos(1192, "432116", UN_MILLON, **_empresa(1192)),
     # Veintinueve, y otro que vale cero.
-    _parecidos(1131, "432117", *[UN_MILLON, CUATRO_MILLONES] * 14, UN_MILLON, "0"),
+    _parecidos(1131, "432117", *[UN_MILLON, DOS_MILLONES] * 14, UN_MILLON, "0"),
     # Treinta, pero más de la mitad vale lo mismo: la MAD es cero.
-    _parecidos(1161, "432118", *[UN_MILLON] * 16, *[CUATRO_MILLONES] * 14),
+    _parecidos(1161, "432118", *[UN_MILLON] * 16, *[DOS_MILLONES] * 14),
 )
 
 # --- El puntaje: contratos con dos alertas -------------------------------------------------------
@@ -1212,9 +1215,9 @@ def test_r10_sabado_domingo_festivo_y_habil(base):
 
 
 def test_los_grupos_que_alcanzan_para_r08(base):
-    """Treinta contratos o más, y que no casi todos valgan lo mismo. En pesos de hoy son quince de
-    1.522.700 y quince de 6.090.800: la mediana de los logaritmos es la de 3.045.400, y todos están
-    a un logaritmo de 2."""
+    """Treinta contratos o más, y que no casi todos valgan lo mismo. En pesos de hoy son diez de
+    1.522.700, diez de 3.045.400 y diez de 24.363.200. La mediana es la de 3.045.400, que no es el
+    promedio, y la mediana de las distancias a ella, un logaritmo de 2."""
     columnas = "tipo_de_contrato, es_persona, mediana_log, mad_log, contratos, foto, ipc_base"
     grupos = _consultar(
         base,
@@ -1224,6 +1227,22 @@ def test_los_grupos_que_alcanzan_para_r08(base):
     assert grupos == [
         (*servicios, 14.929143, 0.693147, 30, date.fromisoformat(DIA), date(2025, 12, 1))
     ]
+
+
+def test_sin_clase_o_sin_tipo_no_hay_grupo(correr_dbt, base, tmp_path):
+    """Treinta contratos que no dicen su clase, o su tipo, no son treinta parecidos."""
+    warehouse = _copia(
+        base,
+        tmp_path,
+        "INSERT INTO main.int_contratos__firmados SELECT firmados.* REPLACE ("
+        "    if(sin_clase, NULL, clase) AS clase, "
+        "    if(sin_clase, tipo_de_contrato, NULL) AS tipo_de_contrato"
+        ") FROM main.int_contratos__firmados AS firmados, "
+        "(VALUES (true), (false)) AS t (sin_clase) WHERE clase = '432116'",
+    )
+    modelo, grupos = "int_grupos__umbrales", "SELECT * FROM main.int_grupos__umbrales ORDER BY ALL"
+    assert correr_dbt(base.parent / "raw", warehouse, "run", "--select", modelo).success
+    assert _consultar(warehouse, grupos) == _consultar(base, grupos)
 
 
 def test_make_umbrales_escribe_el_seed(base, tmp_path, capsys):
