@@ -9,6 +9,7 @@
     'int_contratos__calidad',
     'int_contratos__proveedor',
     'int_contratos__inicial',
+    'int_contratos__hechos',
     'fct_contratos',
 ] %}
 {% set marts = {

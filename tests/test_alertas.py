@@ -26,6 +26,7 @@ from muestra_sintetica import (
     proveedor,
 )
 from radar import validacion
+from radar.export.parquet import FORMAS, exportar
 from radar.semillas import umbrales
 
 SEED_UMBRALES = RAIZ / "transform" / "seeds" / "umbrales_valor.csv"
@@ -43,7 +44,7 @@ REGLAS = {
     "R09": "alerta_r09_pago_adelantado",
     "R10": "alerta_r10_dia_no_habil",
 }
-MODELOS = ("+fct_alertas", "+int_contratos__prioridad", "dim_entidad", "int_grupos__umbrales")
+MODELOS = ("+fct_alertas", "+fct_contratos", "dim_entidad", "int_grupos__umbrales")
 
 Filas = dict[str, list[dict[str, str]]]
 
@@ -118,6 +119,7 @@ FIRMADOS = {
         contrato(11, modalidad_de_contratacion=VENTA),
         # Cambió, y nada dice cuánto valía al firmarse.
         contrato(12, valor_del_contrato="7000000"),
+        contrato(13, **_empresa(13), **SIN_FIRMA),
     ],
     "procesos": [
         proceso(
@@ -1341,6 +1343,34 @@ def test_cada_alerta_se_explica_en_una_frase(base, regla, numero, frase):
     assert _dice(base, regla, numero) == frase
 
 
+def test_la_exportacion_admite_justo_las_frases_de_las_reglas(base):
+    """Cada alerta que se publica dice una de esas, y no sobra ninguna. La de R10 no está: esa regla
+    no pesa."""
+    admitidas = FORMAS["explicacion"].split("|")
+    assert len(admitidas) == 9
+    usadas = {
+        (regla, admitida)
+        for regla, frase in _consultar(
+            base,
+            "SELECT DISTINCT regla, explicacion FROM main.int_reglas__evaluacion "
+            "WHERE activa AND regla <> 'R10'",
+        )
+        for admitida in [a for a in admitidas if re.fullmatch(a, frase)] or [frase]
+    }
+    assert sorted(admitida for _, admitida in usadas) == sorted(admitidas)
+    assert sorted(regla for regla, _ in usadas) == sorted(REGLAS)[:9]
+
+
+@pytest.mark.parametrize(
+    ("tabla", "columna"),
+    [("dim_regla", "familia"), ("dim_regla", "unidad"), ("fct_contratos", "prioridad")],
+)
+def test_la_exportacion_admite_justo_lo_que_dice_la_tabla(base, tabla, columna):
+    textos = _consultar(base, f"SELECT DISTINCT {columna} FROM main.{tabla}")
+    forma = FORMAS.get(f"{tabla}.{columna}") or FORMAS[columna]
+    assert sorted(texto for (texto,) in textos) == sorted(forma.split("|"))
+
+
 def _prioridades(warehouse: Path) -> dict[int, tuple[int, str, int, int]]:
     """Número de cada contrato firmado → puntaje, prioridad, reglas aplicables y evaluadas."""
     filas = _consultar(
@@ -1458,8 +1488,10 @@ def test_una_version_retirada_no_cuenta(correr_dbt, base, tmp_path):
         f"(2 AS version, true AS vigente, 1 AS peso, 1200 AS umbral) FROM {de_r05}",
     )
     modelos = ("dim_regla", REGLAS["R05"], "int_reglas__evaluacion", "int_contratos__prioridad")
-    seleccion = ("--select", *modelos, "fct_alertas", "--exclude-resource-type", "seed")
-    resultado = correr_dbt(base.parent / "raw", warehouse, "build", *seleccion)
+    seleccion = ("--select", *modelos, "fct_alertas", "fct_contratos")
+    # Las pruebas que solo miran esos modelos y los de antes: aquí no están los demás.
+    opciones = ("--indirect-selection", "buildable", "--exclude-resource-type", "seed")
+    resultado = correr_dbt(base.parent / "raw", warehouse, "build", *seleccion, *opciones)
     malos = {n: e for n, e in _estados(resultado).items() if e in {"fail", "error"}}
     assert malos == {}
     antes, despues = _prioridades(base), _prioridades(warehouse)
@@ -1477,6 +1509,38 @@ def test_un_protegido_tiene_puntaje_pero_no_alerta(base):
     assert _firmados(base, "protegido")[506] is True
     listado = f"SELECT count(*) FROM main.fct_alertas WHERE id_contrato = '{_id(506)}'"
     assert _consultar(base, listado) == [(0,)]
+
+
+def _en_la_estrella(warehouse: Path, numero: int) -> tuple:
+    """Lo que dice ``fct_contratos``: puntaje, prioridad, reglas aplicables y evaluadas."""
+    (fila,) = _consultar(
+        warehouse,
+        "SELECT puntaje_alerta, prioridad, reglas_aplicables, reglas_evaluadas "
+        f"FROM main.fct_contratos WHERE id_contrato = '{_id(numero)}'",
+    )
+    return fila
+
+
+def test_un_contrato_con_una_empresa_dice_su_prioridad(base):
+    """También que no tiene alertas."""
+    prioridades = _prioridades(base)
+    de_empresas = {700: "Alta", 702: "Media", 1206: "Baja", 703: "Sin alerta"}
+    for numero, prioridad in de_empresas.items():
+        assert prioridades[numero][1] == prioridad
+        assert _en_la_estrella(base, numero) == prioridades[numero]
+
+
+def test_que_dice_un_contrato_que_no_se_lista(base):
+    """De uno con alguien protegido, lo mismo tenga o no alertas. El 630 no dice con quién es."""
+    prioridades = _prioridades(base)
+    protegidos = {1200: "Alta", 101: "Media", 301: "Baja", 100: "Sin alerta", 630: "Sin alerta"}
+    for numero, prioridad in protegidos.items():
+        assert prioridades[numero][1] == prioridad
+        assert _en_la_estrella(base, numero) == (None, "Solo en cifras", None, None)
+    # Sin una firma en el calendario tampoco cuentan en las cifras: ni el de una persona, ni el de
+    # una empresa, ni el que se firmó antes de 2015.
+    for numero in (2, 13, 3):
+        assert _en_la_estrella(base, numero) == (None, "Sin firma", None, None)
 
 
 def test_fct_alertas_tiene_sus_columnas_y_tipos(base):
@@ -1507,6 +1571,46 @@ def test_la_hoja_de_validacion_lee_las_tablas_de_dbt(base):
     assert casos[_id(106)].datos["valor"] == "$14.500.000; al firmarse, $10.000.000"
     assert casos[_id(902)].datos["pago"] == "$4.500.000"
     assert (casos[_id(700)].protegido, casos[_id(700)].datos["fechas"]) == (False, "no aplica")
+
+
+def test_una_persona_no_queda_senalada(correr_dbt, base, tmp_path):
+    """En ninguno de los archivos que se publican. Un contrato con alguien protegido solo está en
+    los hechos y en sus modificaciones, y lo que dice de él es lo mismo tenga o no alertas."""
+    warehouse = _copia(base, tmp_path)
+    faltan = ("mart_contratos_mensual", "fct_modificaciones", "ind_proceso", "+ind_entidad_anual")
+    raw = base.parent / "raw"
+    assert correr_dbt(raw, warehouse, "run", "--select", *faltan, "--exclude", "staging").success
+    protegidos = "main.int_contratos__proveedor WHERE protegido"
+    con_alerta = _consultar(
+        warehouse,
+        "SELECT DISTINCT regla FROM main.int_reglas__evaluacion WHERE activa AND id_contrato IN "
+        f"(SELECT id_contrato FROM {protegidos})",
+    )
+    # R07 solo mira empresas.
+    assert {regla for (regla,) in con_alerta} == REGLAS.keys() - {"R07"}
+    suyos = {id_ for (id_,) in _consultar(warehouse, f"SELECT id_contrato FROM {protegidos}")}
+
+    los_nombran: dict[str, list[dict[str, object]]] = {}
+    with duckdb.connect() as con:
+        for tabla in exportar(warehouse, tmp_path / "export"):
+            consulta = con.execute("SELECT * FROM read_parquet(?)", [str(tabla.archivo)])
+            columnas = [nombre for nombre, *_ in consulta.description]
+            for fila in consulta.fetchall():
+                if not suyos.isdisjoint(str(celda) for celda in fila):
+                    los_nombran.setdefault(tabla.tabla, []).append(
+                        dict(zip(columnas, fila, strict=True))
+                    )
+    assert los_nombran.keys() == {"fct_contratos", "fct_modificaciones"}
+    de_alertas = ("puntaje_alerta", "prioridad", "reglas_aplicables", "reglas_evaluadas")
+    assert {tuple(fila[c] for c in de_alertas) for fila in los_nombran["fct_contratos"]} == {
+        (None, "Solo en cifras", None, None),
+        (None, "Sin firma", None, None),
+    }
+    assert not {"alerta", "prioridad", "puntaje", "regla"} & {
+        palabra
+        for columna in los_nombran["fct_modificaciones"][0]
+        for palabra in columna.split("_")
+    }
 
 
 UNA_ALERTA = f"id_contrato = '{_id(702)}'"

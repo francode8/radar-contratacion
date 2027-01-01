@@ -4,8 +4,8 @@ Compara los Parquet del release anterior con los de la foto nueva, contrato por 
 salen dos cosas:
 
 - **Las novedades de la semana** (``en_markdown``): contratos y modificaciones nuevos, cambios de
-  estado y contratos que ya no aparecen. Solo conteos y valores totales: el texto va en un release
-  público.
+  estado, contratos que ya no aparecen y cuántos están en prioridad Alta. Solo conteos y valores
+  totales: el texto va en un release público.
 - **Lo que impide publicar** (``impedimentos``). Una foto puede pasar todas las pruebas de dbt y aun
   así estar mal: con otra sal, las claves de los proveedores no cruzan con las que ya se
   publicaron, y si la fuente respondió a medias, faltan contratos. Solo se nota al comparar.
@@ -13,6 +13,9 @@ salen dos cosas:
 El tope de cada control es el 1 % (``TOPES``), y no cero, porque una cesión cambia el proveedor de
 un contrato. Entre 2015 y 2026, las cesiones nunca tocaron más de 28 contratos en una semana: el
 0,014 %. Con otra sal cambia el 100 %. El detalle está en el ADR-006.
+
+Si los contratos en prioridad Alta cambian más de 30 % (``CAMBIO_DE_ALTAS``), el texto lo avisa y
+la foto se publica igual: pueden haber cambiado las reglas, y no los datos.
 """
 
 from __future__ import annotations
@@ -30,6 +33,9 @@ from radar.extract.carga import miles
 # aceptar que la fuente retiró contratos no debe aflojar el que vigila la sal.
 TOPES = {"claves": 1, "contratos": 1, "modificaciones": 1}
 
+# Porcentaje de los contratos en prioridad Alta que puede cambiar de una foto a otra sin avisar.
+CAMBIO_DE_ALTAS = 30
+
 # La clave de un contrato sin proveedor en la fuente: no depende de la sal.
 SIN_INFORMACION = "-1"
 
@@ -44,7 +50,8 @@ class Novedades:
 
     ``comunes`` son los contratos que están en las dos. ``otra_clave`` y ``otro_estado`` se cuentan
     entre ellos, y ``cambio_valor`` es lo que sumaron o restaron. ``estados`` trae cada cambio de
-    estado como (antes, ahora, contratos), del más frecuente al menos frecuente.
+    estado como (antes, ahora, contratos), del más frecuente al menos frecuente. ``altas_antes`` y
+    ``altas_ahora`` son los contratos que dicen prioridad Alta, o nada si esa foto no trae alertas.
     """
 
     desde: date
@@ -61,6 +68,8 @@ class Novedades:
     modificaciones_antes: int
     modificaciones_nuevas: int
     modificaciones_desaparecidas: int
+    altas_antes: int | None
+    altas_ahora: int | None
 
 
 _CONTRATOS = """
@@ -124,6 +133,7 @@ def comparar(anterior: Path, nueva: Path) -> Novedades:
             ).fetchone()
             estados = con.execute(_ESTADOS, fotos("fct_contratos")).fetchall()
             modificaciones = con.execute(_MODIFICACIONES, fotos("fct_modificaciones")).fetchone()
+            altas = [_altas(con, foto) for foto in fotos("fct_contratos").values()]
     except duckdb.Error as error:
         # El texto de DuckDB puede traer el valor que no pudo leer, y el registro es público.
         raise ErrorDeNovedades(
@@ -132,6 +142,7 @@ def comparar(anterior: Path, nueva: Path) -> Novedades:
     (desde,), (hasta,) = fechas
     total, nuevos, comunes, desaparecidos, otra_clave, valor_nuevos, cambio_valor = contratos
     antes, nuevas, ya_no_estan = modificaciones
+    altas_antes, altas_ahora = altas
     return Novedades(
         desde=desde,
         hasta=hasta,
@@ -147,7 +158,20 @@ def comparar(anterior: Path, nueva: Path) -> Novedades:
         modificaciones_antes=antes,
         modificaciones_nuevas=nuevas,
         modificaciones_desaparecidas=ya_no_estan,
+        altas_antes=altas_antes,
+        altas_ahora=altas_ahora,
     )
+
+
+def _altas(con: duckdb.DuckDBPyConnection, foto: str) -> int | None:
+    """Los contratos que dicen prioridad Alta. Las fotos de antes de las alertas no la traen."""
+    columnas = con.execute("SELECT name FROM parquet_schema(?)", [foto]).fetchall()
+    if ("prioridad",) not in columnas:
+        return None
+    (altas,) = con.execute(
+        "SELECT count(*) FROM read_parquet(?) WHERE prioridad = 'Alta'", [foto]
+    ).fetchone()
+    return altas
 
 
 def impedimentos(novedades: Novedades) -> list[str]:
@@ -176,7 +200,7 @@ def impedimentos(novedades: Novedades) -> list[str]:
 def en_markdown(novedades: Novedades) -> str:
     """Las novedades, para el release y para la página de la corrida."""
     n = novedades
-    filas = (
+    filas = [
         ("Contratos nuevos en la fuente", miles(n.nuevos), _pesos(n.valor_nuevos)),
         ("Contratos que ya estaban", miles(n.comunes), f"cambió en {_pesos(n.cambio_valor)}"),
         ("Contratos que cambiaron de estado", miles(n.otro_estado), ""),
@@ -188,7 +212,26 @@ def en_markdown(novedades: Novedades) -> str:
             miles(n.modificaciones_desaparecidas),
             "",
         ),
-    )
+    ]
+    de_las_alertas = []
+    if n.altas_ahora is not None:
+        eran = "la foto anterior no la traía"
+        if n.altas_antes is not None:
+            eran = f"eran {miles(n.altas_antes)}"
+        filas.append(("Contratos en prioridad Alta", miles(n.altas_ahora), eran))
+        de_las_alertas = [
+            "",
+            "La prioridad dice por dónde empezar a revisar, y no que haya algo mal. No cuenta los "
+            "contratos con personas ni con otros proveedores protegidos: solo salen en las cifras "
+            "de su entidad.",
+        ]
+        if _cambiaron_mucho(n.altas_antes, n.altas_ahora):
+            de_las_alertas += [
+                "",
+                f"**Los contratos en prioridad Alta pasaron de {miles(n.altas_antes)} a "
+                f"{miles(n.altas_ahora)}: cambiaron más del {CAMBIO_DE_ALTAS} %.** Puede ser la "
+                "fuente, una regla o un umbral: docs/operacion.md dice qué mirar antes de usarlos.",
+            ]
     lineas = [
         "## Novedades desde la foto anterior",
         "",
@@ -202,6 +245,7 @@ def en_markdown(novedades: Novedades) -> str:
         "«Nuevo» quiere decir que no estaba en la foto anterior, no que se haya firmado esta "
         "semana. Los valores son los que publica la fuente, sin depurar. Una novedad no es una "
         "alerta.",
+        *de_las_alertas,
     ]
     if n.estados:
         lineas += [
@@ -221,6 +265,11 @@ def en_markdown(novedades: Novedades) -> str:
 def _pasa_el_tope(control: str, parte: int, total: int) -> bool:
     """Con enteros: el 1 % justo no lo pasa, y sin total no hay nada que comparar."""
     return parte * 100 > total * TOPES[control]
+
+
+def _cambiaron_mucho(antes: int | None, ahora: int) -> bool:
+    """También hacia abajo, y de ninguno a alguno."""
+    return antes is not None and abs(ahora - antes) * 100 > antes * CAMBIO_DE_ALTAS
 
 
 def _parte(control: str, parte: int, total: int) -> str:

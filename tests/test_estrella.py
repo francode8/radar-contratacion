@@ -1150,6 +1150,14 @@ def _copia(base: Path, carpeta: Path, *danos: str) -> Path:
             {"fct_contratos_vuelve_a_la_fuente"},
         ),
         (
+            f"UPDATE main.fct_contratos SET prioridad = 'Sin alerta' WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente"},
+        ),
+        (
+            f"UPDATE main.fct_contratos SET reglas_evaluadas = 5 WHERE {UNO}",
+            {"fct_contratos_vuelve_a_la_fuente"},
+        ),
+        (
             f"DELETE FROM main.fct_modificaciones WHERE {UNO}",
             {"fct_modificaciones_vuelve_a_la_fuente"},
         ),
@@ -1172,6 +1180,8 @@ def _copia(base: Path, carpeta: Path, *danos: str) -> Path:
         "una entidad en otro departamento",
         "el proveedor de otro",
         "una fecha corrida",
+        "la prioridad de una persona",
+        "cuántas reglas se le evaluaron a una persona",
         "falta una modificación",
         "un peso de más en una versión",
         "falta una modalidad",
@@ -1307,5 +1317,9 @@ def test_fct_contratos_tiene_sus_columnas_y_tipos(build_sintetico):
         ("dias_adicionados", "INTEGER"),
         ("n_modificaciones", "INTEGER"),
         ("n_oferentes", "INTEGER"),
+        ("puntaje_alerta", "INTEGER"),
+        ("prioridad", "VARCHAR"),
+        ("reglas_aplicables", "INTEGER"),
+        ("reglas_evaluadas", "INTEGER"),
         ("fecha_extraccion", "DATE"),
     ]

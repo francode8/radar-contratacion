@@ -32,7 +32,7 @@ grupos as (
 
 select
     grupos.*,
-    (select max(hechos.fecha_extraccion) from {{ ref('fct_contratos') }} as hechos) as foto,
+    (select max(hechos.fecha_extraccion) from {{ ref('int_contratos__hechos') }} as hechos) as foto,
     cast('{{ var("ipc_base") }}' as date) as ipc_base
 from grupos
 cross join {{ umbrales('R08') }} as umbrales

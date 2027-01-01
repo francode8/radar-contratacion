@@ -1,7 +1,8 @@
 -- Contrato por contrato y columna por columna: desde el hecho y sus dimensiones se vuelve a lo que
 -- trae el staging. Así, ninguno se pierde, se repite ni queda con la entidad, el proveedor, la
--- modalidad, la clase, las fechas o las cifras de otro. El proveedor y las estimaciones se comparan
--- con el modelo que los calcula. Devuelve los que solo están en un lado.
+-- modalidad, la clase, las fechas o las cifras de otro. El proveedor, las estimaciones y la
+-- prioridad se comparan con el modelo que los calcula, y de un proveedor protegido no debe salir
+-- ninguna. Devuelve los que solo están en un lado.
 {% set fechas = {
     'firma': 'fecha_de_firma',
     'inicio': 'fecha_de_inicio_del_contrato',
@@ -104,6 +105,14 @@ fuente as (
             oferentes.cuantos,
             null
         ) as n_oferentes,
+        if(proveedores.protegido, null, prioridades.puntaje) as puntaje_alerta,
+        case
+            when dias_firma.fecha is null then 'Sin firma'
+            when proveedores.protegido then 'Solo en cifras'
+            else prioridades.prioridad
+        end as prioridad,
+        if(proveedores.protegido, null, prioridades.reglas_aplicables) as reglas_aplicables,
+        if(proveedores.protegido, null, prioridades.reglas_evaluadas) as reglas_evaluadas,
         contratos.fecha_extraccion
     from {{ ref('stg_secop__contratos') }} as contratos
     cross join base
@@ -119,6 +128,8 @@ fuente as (
         on contratos.id_contrato = cambios.id_contrato
     left join oferentes
         on contratos.id_contrato = oferentes.id_contrato
+    left join {{ ref('int_contratos__prioridad') }} as prioridades
+        on contratos.id_contrato = prioridades.id_contrato
     {% for nombre, columna in fechas.items() %}
         left join {{ ref('dim_fecha') }} as dias_{{ nombre }}
             on cast(contratos.{{ columna }} as date) = dias_{{ nombre }}.fecha
@@ -154,6 +165,10 @@ estrella as (
         hechos.dias_adicionados,
         hechos.n_modificaciones,
         hechos.n_oferentes,
+        hechos.puntaje_alerta,
+        hechos.prioridad,
+        hechos.reglas_aplicables,
+        hechos.reglas_evaluadas,
         hechos.fecha_extraccion
     from {{ ref('fct_contratos') }} as hechos
     left join {{ ref('dim_entidad') }} as entidades

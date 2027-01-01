@@ -26,6 +26,7 @@ from muestra_sintetica import (
     escribir_raw,
     modificacion,
     proceso,
+    proveedor,
 )
 from radar.export.parquet import FORMAS
 
@@ -141,7 +142,7 @@ def _varios(
 # contrato() si no se dice otra.
 LA_DE_SIEMPRE, A_MANO, NEGATIVO, CON_29, CON_30, CAMBIOS = range(1, 7)
 VISPERA, EN_CERO, SIETE_PROVEEDORES, CON_PROCESOS, PRIMERA_SEMANA, EN_NOVIEMBRE = range(7, 13)
-SIN_PROVEEDOR = 13
+SIN_PROVEEDOR, CON_ALTAS, DE_PERSONAS = range(13, 16)
 
 # La cuenta a mano: 30 contratos de 2025 por 100 millones, de cuatro proveedores.
 CIEN_MILLONES = [
@@ -260,6 +261,73 @@ CON_OFERENTES = {
 }
 
 
+# Las empresas con registro son las únicas que no están protegidas.
+UNA_EMPRESA = {
+    "tipodocproveedor": "NIT",
+    "documento_proveedor": "900000001",
+    "proveedor_adjudicado": "Proveedor Ficticio S.A.S.",
+    "codigo_proveedor": "700000900",
+}
+SU_REGISTRO = proveedor(900, tipo_empresa="Sociedad por acciones simplificada")
+# Varios competitivos seguidos con el mismo proveedor suman 3 puntos (R06). Con la mitad del pago
+# por adelantado son 5 (R09), y con 4 ya es Alta. A uno directo, esos 3 se los da su valor (R05).
+ADELANTADO = {"valor_de_pago_adelantado": "500000"}
+DE_MIL_MILLONES_Y_MAS = {"valor": "2000000000", "valor_de_pago_adelantado": "1000000000"}
+
+
+def _competitivos(entidad: int, cuantos: int, altas: int = 0, **cambios: str) -> list[dict]:
+    partes = {"modalidad_de_contratacion": MINIMA} | cambios
+    return [
+        *_varios(altas, entidad, **partes, **ADELANTADO),
+        *_varios(cuantos - altas, entidad, **partes),
+    ]
+
+
+# De 40 competitivos hay cuatro en Alta, y de 50 directos, uno. El de régimen especial también lo
+# está: duró 100 días más, sobre 183, y vale más de cien veces la mediana de los parecidos.
+CON_CUATRO_Y_UNA = {
+    "contratos": [
+        *_competitivos(CON_ALTAS, 40, altas=4, **UNA_EMPRESA),
+        *_varios(49, CON_ALTAS, **UNA_EMPRESA),
+        *_varios(1, CON_ALTAS, **UNA_EMPRESA, **DE_MIL_MILLONES_Y_MAS),
+        contrato(
+            901,
+            **_partes(CON_ALTAS),
+            modalidad_de_contratacion=ESPECIAL,
+            valor_del_contrato="9000000000",
+            fecha_de_fin_del_contrato="2025-12-13T00:00:00.000",
+        ),
+    ],
+    "adiciones": [adicion(901, 901)],
+    "modificaciones": [
+        modificacion(
+            901,
+            901,
+            valor_modificacion="9000000000",
+            fecha_fin_contrato="2025-12-13T05:00:00.000",
+            dias_extendidos="100",
+        )
+    ],
+}
+
+# Año → cuántos competitivos son con una persona, y cuántos de esos están en Alta. En cada año hay
+# otros dos con una empresa. En 2018 hay además directos: cuatro de una persona y 30 de la empresa.
+CON_PERSONAS = {2016: (0, 0), 2017: (1, 0), 2018: (4, 0), 2019: (5, 0), 2020: (6, 3), 2021: (6, 4)}
+POR_ANIO = [
+    *(
+        fila
+        for anio, (personas, altas) in CON_PERSONAS.items()
+        for firma in [{"fecha_de_firma": f"{anio}-06-10T09:00:00.000"}]
+        for fila in (
+            *_competitivos(DE_PERSONAS, personas, altas, **firma),
+            *_competitivos(DE_PERSONAS, 2, **UNA_EMPRESA, **firma),
+        )
+    ),
+    *_varios(4, DE_PERSONAS, fecha_de_firma="2018-06-10T09:00:00.000"),
+    *_varios(30, DE_PERSONAS, **UNA_EMPRESA, fecha_de_firma="2018-06-10T09:00:00.000"),
+]
+
+
 def _consultar(warehouse: Path, sql: str) -> list[tuple]:
     with duckdb.connect(str(warehouse), read_only=True) as con:
         return con.execute(sql).fetchall()
@@ -332,10 +400,19 @@ def base(correr_dbt, tmp_path_factory) -> Path:
             *CON_OFERENTES["contratos"],
             *_varios(1, EN_NOVIEMBRE, fecha_de_firma="2026-11-30T23:59:59.900"),
             *CON_Y_SIN_PROVEEDOR,
+            *CON_CUATRO_Y_UNA["contratos"],
+            *POR_ANIO,
         ],
         procesos=[*PROCESOS, *CON_CAMBIOS["procesos"], *CON_OFERENTES["procesos"]],
-        adiciones=[*CON_CAMBIOS["adiciones"], *CON_NEGATIVOS["adiciones"]],
-        modificaciones=[*CON_CAMBIOS["modificaciones"], *CON_NEGATIVOS["modificaciones"]],
+        **{
+            tabla: [
+                fila
+                for grupo in (CON_CAMBIOS, CON_NEGATIVOS, CON_CUATRO_Y_UNA)
+                for fila in grupo[tabla]
+            ]
+            for tabla in ("adiciones", "modificaciones")
+        },
+        proveedores=[SU_REGISTRO],
     )
 
 
@@ -403,7 +480,8 @@ def test_un_ipc_atrasado_avisa_y_no_detiene(base, correr_dbt, tmp_path):
 def test_un_hueco_en_el_ipc_detiene_el_build(base, correr_dbt, tmp_path, mes):
     """No se usa el índice de otro mes sin decirlo: eso es solo para los que no han salido."""
     warehouse = _copia(base, tmp_path, f"DELETE FROM main.ipc WHERE mes = DATE '{mes}'")
-    modelo = ("--select", "fct_contratos", "--indirect-selection", "cautious")
+    modelos = ("int_contratos__hechos", "fct_contratos")
+    modelo = ("--select", *modelos, "--indirect-selection", "cautious")
     resultado = correr_dbt(base.parent / "raw", warehouse, "build", *modelo)
     assert not resultado.success
     assert _estados(resultado)["fct_contratos_con_valor_constante"] == "fail"
@@ -610,7 +688,7 @@ def test_las_pruebas_de_participacion_detectan_el_dano(base, correr_dbt, dano, p
     assert _detecta(base, correr_dbt, prueba, dano)
 
 
-# --- La tabla por entidad y año: I01 a I08 e I10 -------------------------------------------------
+# --- La tabla por entidad y año: I01 a I08, I10 e I12 --------------------------------------------
 
 
 class Fila(NamedTuple):
@@ -694,7 +772,7 @@ def test_cada_medida_tiene_su_ficha(base):
 
 
 def test_hay_una_ficha_por_indicador():
-    """También la de los que no salen en esa tabla: I09, I11 e I12 dicen por qué."""
+    """También la de los que no salen en esa tabla: I09 e I11 dicen por qué."""
     assert list(_fichas()) == [f"I{numero:02}" for numero in range(1, 13)]
 
 
@@ -902,6 +980,71 @@ def test_i05_e_i06_no_traen_numerador(base):
         assert _fila(base, A_MANO, medida)[1:3] == (None, 100_000_000), medida
 
 
+def _altas(warehouse: Path, entidad: int) -> dict[str, int]:
+    """Cuántos contratos en prioridad Alta tiene una entidad, por grupo de modalidad."""
+    return dict(
+        _consultar(
+            warehouse,
+            "SELECT grupo_modalidad, count(*) FROM main.int_contratos__prioridad "
+            "JOIN main.int_contratos__firmados USING (id_contrato) "
+            "JOIN main.dim_entidad USING (entidad_key) "
+            f"WHERE codigo_entidad = '{70_000_000 + entidad}' AND prioridad = 'Alta' "
+            "GROUP BY grupo_modalidad",
+        )
+    )
+
+
+def test_i12_a_mano(base):
+    """Los competitivos y los directos van aparte: no los miran las mismas reglas. La Alta del
+    régimen especial no está en ninguno de los dos."""
+    assert _altas(base, CON_ALTAS) == {"Competitiva": 4, "Directa": 1, "Régimen especial": 1}
+    assert _fila(base, CON_ALTAS, "pct_competitivos_alta") == (0.1, 4, 40, 40, 91, None)
+    assert _fila(base, CON_ALTAS, "pct_directos_alta") == (0.02, 1, 50, 50, 91, None)
+
+
+def test_i12_cuenta_los_que_no_se_evaluaron_completos(base):
+    """A los 40 les falta su proceso, y con él dos reglas. Sin ellos no habría nada que dividir."""
+    incompletos = (
+        "SELECT count(*) FROM main.int_contratos__prioridad "
+        "JOIN main.int_contratos__firmados USING (id_contrato) "
+        "JOIN main.dim_entidad USING (entidad_key) "
+        f"WHERE codigo_entidad = '{70_000_000 + CON_ALTAS}' AND grupo_modalidad = 'Competitiva' "
+        "AND reglas_evaluadas < reglas_aplicables"
+    )
+    assert _consultar(base, incompletos) == [(40,)]
+    assert _fila(base, CON_ALTAS, "pct_competitivos_alta").denominador == 40
+
+
+@pytest.mark.parametrize("anio", CON_PERSONAS)
+def test_i12_por_privacidad(base, anio):
+    """Las Altas de las empresas se ven en ``fct_contratos``, así que una resta dice cuántas son de
+    personas. Se tapa si son de una a cuatro personas, o si más de la mitad está en Alta."""
+    personas, altas = CON_PERSONAS[anio]
+    todos = personas + 2
+    fila = _fila(base, DE_PERSONAS, "pct_competitivos_alta", anio=anio)
+    if anio in (2016, 2019, 2020):
+        assert fila == (None, altas, todos, todos, fila.n_total, "Menos de 30 contratos")
+    else:
+        # Sin los totales: con ellos, cualquiera haría la división.
+        assert fila == (None, None, None, todos, fila.n_total, "Por privacidad")
+
+
+def test_i12_se_tapa_aunque_haya_contratos_suficientes(base):
+    fila = _fila(base, DE_PERSONAS, "pct_directos_alta", anio=2018)
+    assert fila == (None, None, None, 34, 40, "Por privacidad")
+
+
+def test_i12_dice_que_no_hubo_contratos_de_un_grupo(base):
+    fila = _fila(base, DE_PERSONAS, "pct_directos_alta", anio=2016)
+    assert fila == (None, 0, 0, 0, 2, "Menos de 30 contratos")
+
+
+def test_i12_solo_cuenta_todos_los_contratos(base):
+    """En dos ámbitos, la resta entre los dos dejaría ver grupos más pequeños."""
+    sql = "SELECT DISTINCT ambito FROM main.ind_entidad_anual WHERE indicador = 'I12'"
+    assert _consultar(base, sql) == [(TODOS,)]
+
+
 def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
     """La foto llega con días de atraso: hasta el 10 de enero, a 2026 le pueden faltar firmas."""
     warehouse = _construir(
@@ -1040,6 +1183,45 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
             "ind_entidad_anual_con_entidad",
         ),
         ("UPDATE main.ind_entidad_anual SET fecha_anio_key = 1", "ind_entidad_anual_con_fecha"),
+        (
+            "UPDATE main.ind_entidad_anual SET numerador = 0 WHERE nota = 'Por privacidad'",
+            "ind_entidad_anual_se_explica",
+        ),
+        (
+            "INSERT INTO main.ind_entidad_anual SELECT * REPLACE ('Sin extremos' AS ambito) "
+            "FROM main.ind_entidad_anual WHERE indicador = 'I12' LIMIT 1",
+            "ind_entidad_anual_cuadra",
+        ),
+        (
+            "DELETE FROM main.ind_entidad_anual WHERE medida = 'pct_directos_alta' AND n_base = 0",
+            "ind_entidad_anual_cuadra",
+        ),
+        # Lo que se ve de una casilla que se debe tapar, y al revés.
+        (
+            "UPDATE main.ind_entidad_anual SET nota = 'Menos de 30 contratos', numerador = 0, "
+            "denominador = n_base WHERE nota = 'Por privacidad' AND n_base = 3",
+            "ind_entidad_anual_protege",
+        ),
+        (
+            "UPDATE main.ind_entidad_anual SET nota = 'Menos de 30 contratos', numerador = 4, "
+            "denominador = n_base WHERE nota = 'Por privacidad' AND n_base = 8",
+            "ind_entidad_anual_protege",
+        ),
+        (
+            "UPDATE main.ind_entidad_anual SET nota = 'Por privacidad', numerador = NULL, "
+            "denominador = NULL WHERE medida = 'pct_competitivos_alta' AND numerador = 3",
+            "ind_entidad_anual_protege",
+        ),
+        (
+            "UPDATE main.ind_entidad_anual SET numerador = 5 "
+            "WHERE medida = 'pct_competitivos_alta' AND numerador = 4",
+            "ind_entidad_anual_protege",
+        ),
+        (
+            "UPDATE main.ind_entidad_anual SET n_base = 49 "
+            "WHERE medida = 'pct_directos_alta' AND numerador = 1",
+            "ind_entidad_anual_protege",
+        ),
     ],
     ids=[
         "una fila repetida",
@@ -1063,6 +1245,14 @@ def test_la_primera_semana_de_enero(correr_dbt, tmp_path):
         "un valor que no es su cociente",
         "entidad",
         "fecha",
+        "un total en una casilla tapada",
+        "I12 en otro ámbito",
+        "una casilla sin directos que falta",
+        "un año con una persona",
+        "un año con cuatro Altas de seis personas",
+        "una casilla tapada de más",
+        "una Alta de más",
+        "un directo de menos",
     ],
 )
 def test_las_pruebas_de_ind_entidad_anual_detectan_el_dano(base, correr_dbt, dano, prueba):

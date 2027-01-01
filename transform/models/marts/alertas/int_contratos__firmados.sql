@@ -39,7 +39,7 @@ select
     -- Negativos si el proveedor se registró después de firmar.
     date_diff('day', cast(registro.fecha_creacion as date), hechos.fecha_firma)
         as dias_desde_registro
-from {{ ref('fct_contratos') }} as hechos
+from {{ ref('int_contratos__hechos') }} as hechos
 -- Las claves negativas de dim_fecha son «Sin información» y «Fuera del calendario»: sin firma.
 inner join {{ ref('dim_fecha') }} as fechas
     on hechos.fecha_firma_key = fechas.fecha_key and fechas.fecha_key > 0

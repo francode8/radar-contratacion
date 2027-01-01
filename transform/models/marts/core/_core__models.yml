@@ -160,7 +160,9 @@ models:
   - name: fct_contratos
     description: >-
       Grano: una fila por contrato de la foto más reciente, también los que no se han firmado. Con
-      id_contrato o con el enlace, cualquiera puede abrir el contrato en SECOP II.
+      id_contrato o con el enlace, cualquiera puede abrir el contrato en SECOP II. La prioridad dice
+      por dónde empezar a revisar, y no que haya algo mal; las alertas de las que sale están en
+      fct_alertas.
     columns:
       - name: id_contrato
         description: Contrato, en SECOP II.
@@ -271,6 +273,25 @@ models:
         description: >-
           Proveedores que respondieron a su proceso, o las respuestas si la fuente no dice de cuántos
           son. Nulo si no se conoce el proceso, o si dice cero en una modalidad sin competencia.
+      - name: puntaje_alerta
+        description: >-
+          La suma de los pesos de sus alertas, de 0 a 12. De cada familia de reglas cuenta solo la que
+          más pesa. Nulo en los que dicen «Sin firma» o «Solo en cifras».
+      - name: prioridad
+        description: >-
+          Por dónde empezar a revisar: «Alta», desde 4 puntos; «Media», con 3; «Baja», con menos, o
+          «Sin alerta», con cero, que no quiere decir que el contrato esté bien. «Sin firma» si no
+          tiene una en el calendario: no se evalúa. «Solo en cifras» si su proveedor está protegido
+          (ADR-005): tenga o no alertas, cuenta en las cifras de su entidad (I12) y no se señala.
+        data_tests: [not_null]
+      - name: reglas_aplicables
+        description: >-
+          Cuántas reglas con peso le aplican, según cómo se contrató y con quién. Nulo si no se dice su
+          puntaje.
+      - name: reglas_evaluadas
+        description: >-
+          De esas, cuántas se pudieron evaluar. A las demás les falta algún dato, y podrían ser otra
+          alerta. Nulo si no se dice su puntaje.
       - name: fecha_extraccion
         description: Fecha de la foto, la misma en todas las filas.
         data_tests: [not_null]
