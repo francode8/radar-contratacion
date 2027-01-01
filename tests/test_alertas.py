@@ -28,6 +28,8 @@ ESPECIAL, VENTA = "Contratación régimen especial", "Enajenación de bienes con
 REGLAS = {
     "R01": "alerta_r01_adicion_valor",
     "R02": "alerta_r02_plazo_extendido",
+    "R03": "alerta_r03_un_oferente",
+    "R04": "alerta_r04_ventana_corta",
 }
 MODELOS = (
     "+int_contratos__firmados",
@@ -234,7 +236,98 @@ PRORROGADOS = (
     _prorrogado(209, 1, 1234),
 )
 
-GRUPOS = (FIRMADOS, *ADICIONADOS, *PRORROGADOS)
+
+# --- R03 y R04: cómo se llegó al contrato --------------------------------------------------------
+
+
+def _concursado(numero: int, modalidad: str = MINIMA, **del_proceso: str | None) -> Filas:
+    """Un contrato y el proceso del que salió, en la misma modalidad."""
+    return {
+        "contratos": [contrato(numero, modalidad_de_contratacion=modalidad)],
+        "procesos": [proceso(numero, modalidad_de_contratacion=modalidad, **del_proceso)],
+    }
+
+
+def _con_ofertas(numero: int, cuantas: int, modalidad: str = MINIMA) -> Filas:
+    return _concursado(
+        numero,
+        modalidad,
+        respuestas_al_procedimiento=str(cuantas),
+        proveedores_unicos_con=str(cuantas),
+    )
+
+
+OFERTADOS = (
+    *(_con_ofertas(300 + cuantas, cuantas) for cuantas in range(4)),
+    {"contratos": [contrato(304, modalidad_de_contratacion=MINIMA)]},
+    _con_ofertas(305, 1, DIRECTA),
+    _con_ofertas(306, 1, ESPECIAL),
+)
+
+LICITACION, MENOR_CUANTIA = "Licitación pública", "Selección Abreviada de Menor Cuantía"
+CONCURSO = "Concurso de méritos abierto"
+
+
+def _ventana(
+    numero: int, publicado: str, cierre: str | None, modalidad: str = MINIMA, **del_proceso: str
+) -> Filas:
+    """Un contrato cuyo proceso se publicó a las nueve de la mañana y cerró a las cinco de la tarde
+    de esos días."""
+    return _concursado(
+        numero,
+        modalidad,
+        fecha_de_publicacion_del=f"{publicado}T09:00:00.000",
+        fecha_de_recepcion_de=cierre and f"{cierre}T17:00:00.000",
+        **del_proceso,
+    )
+
+
+def _otra_fase(numero: int, del_contrato: int, publicado: str | None) -> Filas:
+    """Otro proceso del portafolio de ``contrato(del_contrato)``, que no es el suyo."""
+    cuando = publicado and f"{publicado}T09:00:00.000"
+    portafolio = f"CO1.BDOS.{2_000_000 + del_contrato}"
+    return {
+        "procesos": [
+            proceso(numero, id_del_portafolio=portafolio, fecha_de_publicacion_del=cuando),
+        ]
+    }
+
+
+VENTANAS = (
+    # De un viernes a un lunes festivo, el de San José.
+    _ventana(400, "2025-03-21", "2025-03-24"),
+    # De lunes a martes, y de lunes a miércoles.
+    _ventana(401, "2025-03-10", "2025-03-11"),
+    _ventana(402, "2025-03-10", "2025-03-12"),
+    # El mínimo pasó de uno a dos días para lo que se publicó desde el 24 de marzo de 2022.
+    _ventana(403, "2022-03-23", "2022-03-24"),
+    _ventana(404, "2022-03-24", "2022-03-25"),
+    # Desde el lunes 7 de julio de 2025: nueve días hábiles y diez, cuatro y cinco.
+    _ventana(405, "2025-07-07", "2025-07-18", LICITACION),
+    _ventana(406, "2025-07-07", "2025-07-21", LICITACION),
+    _ventana(407, "2025-07-07", "2025-07-11", MENOR_CUANTIA),
+    _ventana(408, "2025-07-07", "2025-07-14", MENOR_CUANTIA),
+    _ventana(409, "2025-07-07", "2025-07-11", CONCURSO),
+    _ventana(410, "2025-07-07", "2025-07-14", CONCURSO),
+    # Su portafolio ya se había publicado una semana antes. Otra fase no dice cuándo.
+    _ventana(411, "2025-03-10", "2025-03-11"),
+    _otra_fase(1411, 411, "2025-03-03"),
+    _otra_fase(2411, 411, None),
+    # La primera publicación también decide qué mínimo vale.
+    _ventana(412, "2022-03-24", "2022-03-25"),
+    _otra_fase(1412, 412, "2022-03-23"),
+    # Una fase que se publicó después no la acorta.
+    _ventana(413, "2025-03-10", "2025-03-12"),
+    _otra_fase(1413, 413, "2025-03-11"),
+    # No se sabe cuándo cerró, o cerró antes de publicarse.
+    _ventana(414, "2025-03-10", None),
+    _ventana(415, "2025-03-10", "2025-03-07"),
+    {"contratos": [contrato(416, modalidad_de_contratacion=MINIMA)]},
+    _ventana(417, "2025-03-10", "2025-03-11", DIRECTA),
+    _ventana(418, "2025-03-10", "2025-03-11", ESPECIAL),
+)
+
+GRUPOS = (FIRMADOS, *ADICIONADOS, *PRORROGADOS, *OFERTADOS, *VENTANAS)
 
 
 def _consultar(warehouse: Path, sql: str) -> list[tuple]:
@@ -555,6 +648,61 @@ def test_r02_aplica_a_todos_y_dice_cuando_no_se_puede(base):
     assert r02.keys() == set(range(200, 210))
 
 
+def test_r03_con_cero_uno_dos_y_tres_oferentes(base):
+    """Cero no puede ser: hubo contrato."""
+    r03 = _evaluadas(base, "R03", 300)
+    assert r03[300] == SIN_EVALUAR
+    assert r03[301] == (1.0, True)
+    assert r03[302] == (2.0, False)
+    assert r03[303] == (3.0, False)
+
+
+def test_r03_solo_aplica_donde_hay_competencia(base):
+    r03 = _evaluadas(base, "R03", 300)
+    assert r03[304] == SIN_EVALUAR
+    assert r03.keys() == set(range(300, 305))
+
+
+def test_r04_cuenta_dias_habiles(base):
+    """Desde el día siguiente a la publicación, y con el del cierre."""
+    r04 = _evaluadas(base, "R04", 400)
+    assert r04[400] == (0.0, True)
+    assert r04[401] == (1.0, True)
+    assert r04[402] == (2.0, False)
+
+
+def test_r04_el_minimo_cambia_en_marzo_de_2022(base):
+    r04 = _evaluadas(base, "R04", 400)
+    assert r04[403] == (1.0, False)
+    assert r04[404] == (1.0, True)
+
+
+def test_r04_cada_modalidad_con_su_minimo(base):
+    r04 = _evaluadas(base, "R04", 400)
+    assert (r04[405], r04[406]) == ((9.0, True), (10.0, False))
+    assert (r04[407], r04[408]) == ((4.0, True), (5.0, False))
+    assert (r04[409], r04[410]) == ((4.0, True), (5.0, False))
+
+
+def test_r04_empieza_en_la_primera_fase(base):
+    r04 = _evaluadas(base, "R04", 400)
+    assert r04[411] == (6.0, False)
+    assert r04[412] == (2.0, False)
+    assert r04[413] == (2.0, False)
+    umbrales = _consultar(
+        base,
+        f"SELECT umbral FROM main.{REGLAS['R04']} WHERE id_contrato IN "
+        f"('{_id(411)}', '{_id(412)}') ORDER BY id_contrato",
+    )
+    assert umbrales == [(2.0,), (1.0,)]
+
+
+def test_r04_no_evaluable_y_a_quien_aplica(base):
+    r04 = _evaluadas(base, "R04", 400)
+    assert r04[414] == r04[415] == r04[416] == SIN_EVALUAR
+    assert r04.keys() == set(range(400, 417))
+
+
 @pytest.mark.parametrize(
     ("regla", "numero", "frase"),
     [
@@ -577,10 +725,27 @@ def test_r02_aplica_a_todos_y_dice_cuando_no_se_puede(base):
             "Su plazo se alargó 1.234 días, el 123.400,0 % del que tenía al firmarse (1 día); se "
             "revisa desde el 50 % y 30 días.",
         ),
+        ("R03", 301, "Solo se presentó un proveedor, en un proceso abierto a competencia."),
+        (
+            "R04",
+            400,
+            "Según las fechas de SECOP II, entre la primera publicación y el cierre de ofertas "
+            "hubo 0 días hábiles; el mínimo general de esta modalidad es 2.",
+        ),
+        (
+            "R04",
+            401,
+            "Según las fechas de SECOP II, entre la primera publicación y el cierre de ofertas "
+            "hubo 1 día hábil; el mínimo general de esta modalidad es 2.",
+        ),
         ("R01", 102, None),
         ("R01", 112, None),
         ("R02", 203, None),
         ("R02", 206, None),
+        ("R03", 302, None),
+        ("R03", 300, None),
+        ("R04", 402, None),
+        ("R04", 414, None),
     ],
 )
 def test_cada_alerta_se_explica_en_una_frase(base, regla, numero, frase):

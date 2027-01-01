@@ -152,3 +152,16 @@ models:
     description: >-
       Grano: una fila por contrato firmado. A todos les aplica R02, «Plazo muy extendido».
     columns: *columnas_de_una_regla
+
+  - name: alerta_r03_un_oferente
+    description: >-
+      Grano: una fila por contrato al que le aplica R03, «Un solo oferente»: los firmados en una
+      modalidad competitiva.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r04_ventana_corta
+    description: >-
+      Grano: una fila por contrato al que le aplica R04, «Ventana de ofertas corta»: los firmados en
+      una modalidad competitiva. Se activa por debajo del umbral, que cambia con la modalidad y con
+      la fecha.
+    columns: *columnas_de_una_regla
