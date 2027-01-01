@@ -7,6 +7,7 @@
     'contratos_fuente': ['n01'],
     'proveedores_fuente': ['n03'],
     'procesos': ['n04'],
+    'procesos_competitivos': ['n19', 'n20'],
     'modificaciones': ['e02', 'n06', 'n09'],
     'adiciones': ['n08', 'n12'],
     'proveedores': ['n13'],
@@ -64,6 +65,14 @@ procesos as (
     from {{ ref('stg_secop__procesos') }} as procesos
     left join {{ ref('mapa_modalidades') }} as modalidades
         on procesos.modalidad_de_contratacion = modalidades.modalidad
+),
+
+-- Los de los indicadores I04 e I09: solo los que terminaron en contrato.
+procesos_competitivos as (
+    select
+        n_oferentes is null as n19,
+        ventana_dias is null as n20
+    from {{ ref('ind_proceso') }}
 ),
 
 modificaciones as (

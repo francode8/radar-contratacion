@@ -34,7 +34,7 @@ CONTEOS_DE_LA_MUESTRA = {
     "N01": (1, 23),
     "N02": (1, 23),
     "N03": (1, 6),
-    "N04": (18, 24),
+    "N04": (17, 24),
     "N06": (3, 6),
     "N07": (2, 23),
     "N08": (2, 6),
@@ -48,6 +48,8 @@ CONTEOS_DE_LA_MUESTRA = {
     "N16": (1, 23),
     "N17": (3, 23),
     "N18": (1, 23),
+    "N19": (1, 2),
+    "N20": (1, 2),
 }
 
 
@@ -270,7 +272,8 @@ def test_una_tabla_vacia_no_rompe_la_calidad(correr_dbt, tmp_path):
         "WHERE tabla <> 'contratos' ORDER BY regla",
     )
     assert filas == [
-        (regla, 0, 0, 0) for regla in ("E02", "N03", "N04", "N06", "N08", "N09", "N12", "N13")
+        (regla, 0, 0, 0)
+        for regla in ("E02", "N03", "N04", "N06", "N08", "N09", "N12", "N13", "N19", "N20")
     ]
 
 
@@ -327,10 +330,12 @@ def test_el_documento_dice_que_prueba_avisa_y_cual_detiene(build_sintetico):
     def nombradas(columna: str) -> set[str]:
         return {n for fila in _tabla(documento, columna) for n in re.findall(r"`(\w+)`", fila[1])}
 
-    # La muestra trae un caso de cada aviso (test_lo_que_avisa_no_detiene).
+    # La muestra trae un caso de cada aviso (test_lo_que_avisa_no_detiene), menos el del IPC, que
+    # depende de la fecha y se prueba en test_indicadores.
     estados = build_sintetico.estados
     avisan = nombradas("Avisa")
-    assert avisan == {prueba for prueba, estado in estados.items() if estado == "warn"}
+    en_la_muestra = {prueba for prueba, estado in estados.items() if estado == "warn"}
+    assert avisan == en_la_muestra | {"ipc_al_dia"}
     for nombre in nombradas("Detiene"):
         # `unique`, `convierte` y las otras genéricas llevan la tabla y la columna en su nombre.
         pruebas = {p for p in estados if re.match(rf"(source_)?{nombre}(_|$)", p)}

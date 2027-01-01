@@ -9,7 +9,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from muestra_sintetica import contrato, escribir_raw
+from muestra_sintetica import contrato, escribir_raw, proceso
 from radar import resumen as modulo
 from radar.alcance import cargar_alcance
 from radar.resumen import AYUDAS, resumen
@@ -59,6 +59,29 @@ def test_dice_que_prueba_detuvo_el_build_y_que_hacer(correr_dbt, tmp_path):
     assert filas == "1"
     assert "mapa_modalidades.csv" in que_hacer
     assert "`contratos_modalidad_conocida`" in _filas(texto, "Prueba")  # la que solo avisa
+    assert "Trueque" not in texto
+
+
+def test_una_modalidad_nueva_solo_en_un_proceso_tambien_detiene_y_dice_que_hacer(
+    correr_dbt, tmp_path
+):
+    """El contrato trae una que se conoce, y el mart mensual no lo nota. Sin detenerse, el proceso
+    desaparecería de los indicadores con un aviso."""
+    escribir_raw(
+        tmp_path / "raw",
+        {
+            "contratos": [contrato(1, modalidad_de_contratacion="Mínima cuantía")],
+            "procesos": [proceso(1, modalidad_de_contratacion="Trueque ficticio")],
+        },
+    )
+    assert not correr_dbt(tmp_path / "raw", tmp_path / "radar.duckdb").success
+    texto = resumen(correr_dbt.artefactos / "target", tmp_path / "radar.duckdb")
+    detuvo = _filas(texto, "Qué lo detuvo")
+    assert list(detuvo) == ["`ind_proceso_esta_completo`"]
+    filas, que_hacer = detuvo["`ind_proceso_esta_completo`"]
+    assert filas == "1"
+    assert "mapa_modalidades.csv" in que_hacer
+    assert "`procesos_modalidad_conocida`" in _filas(texto, "Prueba")
     assert "Trueque" not in texto
 
 
@@ -117,6 +140,20 @@ def test_cuenta_lo_que_paso(tmp_path):
     texto = resumen(target, SIN_BASE)
     assert "2 pasaron, 1 avisó, 2 detuvieron el build y 1 no alcanzó a correr" in texto
     assert _filas(texto, "Prueba") == {"`tres`": ["7"]}
+
+
+def test_el_aviso_que_pide_hacer_algo_queda_a_la_vista(tmp_path):
+    """Plegado entre los demás, nadie vería que falta un mes del IPC."""
+    target = _corrida(
+        tmp_path,
+        _resultado("test", "ipc_al_dia", "warn", 1),
+        _resultado("test", "otra", "warn", 2),
+    )
+    a_la_vista, plegado = resumen(target, SIN_BASE).split("<details>", 1)
+    filas, que_hacer = _filas(a_la_vista, "Avisó")["`ipc_al_dia`"]
+    assert filas == "1"
+    assert "`transform/seeds/ipc.csv`" in que_hacer
+    assert _filas(plegado, "Prueba") == {"`otra`": ["2"]}
 
 
 def test_un_build_bueno_no_dice_que_hacer(tmp_path):

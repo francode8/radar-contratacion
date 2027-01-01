@@ -14,6 +14,84 @@ Formato fijo:
 
 ---
 
+## 2026-12-23 · F7 Indicadores
+
+**Qué hice:**
+- Nueve indicadores de cada entidad, por año, en una sola tabla: `ind_entidad_anual` (41.861 filas). Cada fila es una medida, con su numerador, su denominador y sobre cuántos contratos se calculó. Si no se puede mostrar el valor, una nota dice por qué.
+- `ind_proceso` (9.563 filas) dice cuántos proveedores se presentaron a cada proceso competitivo y cuántos días hubo para ofertar.
+- Cada contrato trae ahora su valor en pesos de diciembre de 2025 y si es un valor extremo.
+- Las [fichas](indicadores.md) dicen qué mide cada indicador, cómo se lee y qué límites tiene. El ejemplo se repite con cuatro consultas sobre los archivos crudos, sin usar el SQL del proyecto: las 22 cifras dan igual, salvo un centavo de redondeo.
+- También rehíce desde el crudo la cuenta de las 562 casillas (una entidad en un año). Los contratos, el valor, la directa y el régimen especial dan igual en todas. Diciembre y la víspera, en los años en que la tabla los trae.
+- Escribí [tres hallazgos preliminares](hallazgos_preliminares.md), cada uno con una explicación legítima y lo que no dice.
+- La ejecución financiera (I11) no se publica: el 23 % de los contratos no tiene nada facturado. Por entidad, diría quién registra sus pagos, no quién paga.
+- Dos reglas de calidad nuevas. Ya son 27.
+- Las pruebas corren en cuatro procesos a la vez. En GitHub tardaban entre siete y nueve minutos; en la primera corrida tardaron menos de cuatro y medio, y eso que son más. El CI completo tardó poco más de cinco, y su límite es quince. En mi Mac tardan unos dos minutos y medio.
+- Codex revisó toda la rama: 1 hallazgo crítico, 19 importantes y 12 menores, con 4 repetidos. De los 28 distintos se corrigieron 18, y cada prueba nueva falla con el código anterior o al dañarlo a propósito. Los otros 10 quedan como están, con el motivo en el PR. En la tabla real solo cambiaron 12 filas que no muestran valor: su total pasó de vacío a cero.
+- Otra sesión de Claude la revisó después. Rehízo las dos tablas completas en Python, desde el crudo: dan igual, salvo un centavo en diez sumas. También dañó el código 113 veces, de a un daño, y las pruebas no notaron 15. Con cuatro de ellos cambiaban cifras publicadas y el build terminaba en verde. Doce ya tienen prueba; los otros tres no cambian ninguna cifra.
+
+**Qué aprendí:**
+- Un total puede ser una sola entidad. Las 25 que contratan todos los años firmaban 65 % más, y ya tenía escrito que todas contrataban más. Al mirarlas una por una, el aumento era de una. Las otras 24 firman lo mismo.
+- Repetir la cuenta por otro camino encuentra lo que las pruebas no buscan. Mi primera consulta a mano daba 48 procesos y no 47, porque contaba una venta como si fuera una compra. Y daba 36 días de más, porque esas fechas vienen en hora UTC.
+- Los porcentajes no se promedian. Para juntar dos entidades se suman los numeradores, se suman los denominadores y se divide. Por eso la tabla trae los dos.
+- Pero no todo se puede juntar. Al sumar todos los años, la víspera de la Ley de Garantías daba 15,9 % y no 45,4 %: contaba los contratos de años que no tuvieron restricción. Ahora esas filas no traen totales.
+- Un cero puede ser un dato que falta. En 230 procesos la fuente dice que nadie ofertó, pero terminaron en contrato.
+- Un vacío sin explicación confunde. Puede ser que haya pocos contratos, que el año no haya terminado o que ese año no hubiera restricción. Son cosas distintas, y ahora cada fila lo dice.
+- Los cortes del HHI que cita todo el mundo, 1.500 y 2.500, son de una guía de fusiones de empresas de Estados Unidos. Allá ya los cambiaron. No sirven para decir si una entidad está «muy concentrada».
+- Una mediana no dice qué pasa en cada caso. Había escrito que la directa bajaba «entidad por entidad» al separar los servicios, porque la mediana bajaba. Al contar, baja en 74 casillas de 132, y en 24 sube.
+- Una guarda puede fallar por su propia excepción. La de datos personales dejaba pasar todo lo que tuviera forma de etiqueta, y «Persona natural · » con las diez cifras de una cédula la tiene. Ahora esas diez tienen que salir de la clave del proveedor. En la foto real no había pasado.
+- El mismo NIT puede venir escrito de dos maneras. Al comparar por NIT cruzaban 511 de las 562 casillas; por el código de la entidad, todas.
+- Una prueba solo mira los casos que uno le pone. Mis procesos inventados tenían uno o tres oferentes, y ninguno tenía dos. Contar dos como si fueran uno habría cambiado 285 filas publicadas sin que nada avisara.
+- Un número muy grande no siempre cabe. Multiplicar un valor por el índice de precios se desborda en `DECIMAL(18,2)`, y DuckDB detiene el build. Hay que convertirlo antes.
+
+**Qué decidí y por qué:** (el detalle está en el [plan](planes/2026-12-23-f7-indicadores.md))
+- Una tabla larga, con una fila por medida, y no una columna por indicador. Así cada valor trae su nota, y la F8 agrega el suyo sin cambiar las columnas. A cambio, la columna `valor` nunca se suma.
+- Mínimo 30 contratos. Con tres, un proveedor siempre pesa al menos un tercio, y eso no dice nada de la entidad.
+- Los pesos constantes son siempre de diciembre de 2025. Si el mes base se moviera solo, todas las cifras publicadas cambiarían cada semana.
+- Todo se calcula con y sin prestación de servicios, y con y sin extremos: 187 contratos suman el 41,5 % del valor.
+- Ninguna etiqueta de «alto» o «malo», y ninguna lista ordenada. Un indicador describe, no acusa.
+
+**Con mis palabras:**
+
+*¿Qué mide el HHI y por qué eleva al cuadrado la participación de cada proveedor?*
+
+El HHI, o índice de Herfindahl-Hirschman, mide el nivel de concentración de un mercado o de la contratación entre diferentes proveedores. Permite identificar si los recursos se distribuyen entre muchos proveedores o si están concentrados en unos pocos.
+
+Se eleva al cuadrado la participación de cada proveedor para dar mayor peso a aquellos que tienen una participación más alta. De esta manera, el indicador es más sensible a situaciones de concentración. Un HHI elevado no prueba ninguna irregularidad, pero sí puede indicar un patrón que merece ser analizado.
+
+*¿Por qué hay que mirar la contratación directa con y sin prestación de servicios?*
+
+Porque los contratos de prestación de servicios representan una parte importante de la contratación directa y responden a dinámicas particulares de funcionamiento de las entidades públicas.
+
+Si analizamos toda la contratación directa sin hacer esta distinción, podríamos obtener porcentajes elevados que no necesariamente reflejan una falta de competencia en otros tipos de contratación.
+
+Calcular el indicador con y sin prestación de servicios permite entender mejor la composición de la contratación directa y realizar comparaciones más contextualizadas entre entidades y períodos.
+
+*¿Qué diferencia hay entre pesos corrientes y constantes, y cuándo usas cada uno?*
+
+Los pesos corrientes representan el valor monetario de un contrato en el momento en que fue registrado, sin realizar ajustes por inflación. Los pesos constantes ajustan esos valores utilizando un período de referencia para que sean comparables en términos de poder adquisitivo.
+
+Utilizaría pesos corrientes para conocer el valor nominal de los contratos y los recursos comprometidos en un período específico. Utilizaría pesos constantes para comparar la contratación entre diferentes años y determinar si realmente aumentó o disminuyó, descontando el efecto de la inflación.
+
+*¿Qué es el sesgo de adopción de SECOP II y cómo puede engañar al comparar años?*
+
+Es una distorsión que se produce porque las entidades públicas no comenzaron a utilizar SECOP II al mismo tiempo ni con el mismo nivel de cobertura.
+
+Un aumento en la cantidad de contratos registrados entre dos años podría deberse a que más entidades comenzaron a utilizar la plataforma o trasladaron sus procesos desde SECOP I, y no necesariamente a un crecimiento real de la contratación pública.
+
+Por eso, antes de interpretar una tendencia, es importante revisar la cobertura de la información, identificar qué entidades están presentes en cada período y realizar comparaciones entre grupos equivalentes cuando sea posible.
+
+*De entrevista: dame un hallazgo que te sorprendió y cómo lo validaste.*
+
+Uno de los hallazgos que más me sorprendió fue que una sola entidad explicaba más de la mitad del aumento en la cantidad de contratos registrados entre los períodos analizados.
+
+Esto demuestra que una tendencia agregada puede ocultar comportamientos muy particulares. Inicialmente, el crecimiento total podría interpretarse como un aumento generalizado de la contratación, cuando en realidad una parte importante está explicada por una sola entidad.
+
+Para validar este hallazgo, revisaría la variación de contratos desagregada por entidad, calcularía la contribución individual al crecimiento total y repetiría la comparación excluyendo esa entidad. También revisaría si el comportamiento puede estar relacionado con cambios en la adopción de SECOP II.
+
+Este hallazgo demuestra la importancia de no limitarse a observar los indicadores agregados, sino de comprender qué factores explican sus resultados.
+
+---
+
 ## 2026-12-23 · F6 Actualización semanal
 
 **Qué hice:**

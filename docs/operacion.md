@@ -6,13 +6,15 @@ Cada lunes, GitHub corre el flujo [Actualización semanal](https://github.com/fr
 
 1. **¿Hace falta?** Mira si esta semana ya tiene datos. Si los tiene, termina ahí.
 2. **Bajar, construir y comparar.** Corre los mismos pasos de `make pipeline` y compara el resultado con los datos publicados.
-3. **Publicar el release.** Compara otra vez, sube los ocho Parquet a un borrador, comprueba que llegaron iguales y lo hace visible. Desde ese momento, `latest` lleva a ellos.
+3. **Publicar el release.** Compara otra vez, sube todos los Parquet a un borrador, comprueba que llegaron iguales y lo hace visible. Desde ese momento, `latest` lleva a ellos.
 
-Tarda entre 20 y 35 minutos, casi todo en bajar la foto.
+Tarda entre 20 minutos y una hora, casi todo en bajar la foto.
 
 **Está programada tres veces,** en hora de Bogotá: el lunes a las 06:17, el lunes a las 12:17 y el martes a las 06:17. La primera que lo logra publica. Las demás ven que la semana ya tiene datos y terminan en segundos.
 
 **GitHub no promete la hora.** Puede empezar muchas horas después, o perder alguna. Lanzarla a mano sí empieza en segundos.
+
+**Un cambio que agrega un archivo a los que se publican no se fusiona un lunes.** Si entra después del release de ese día, al release le falta el archivo: la siguiente corrida de ese lunes falla y propone borrarlo. Si pasa, no lo borres. Sus datos están bien, y la corrida del martes publica todos los archivos.
 
 **Si algo falla antes de publicar, no cambia nada.** Los datos anteriores siguen en `latest`, y GitHub te manda un correo. Si GitHub deja de responder justo al publicar, el error dice qué mirar.
 
@@ -46,6 +48,7 @@ La página de la corrida dice qué la detuvo:
 | Qué dice | Qué pasó | Qué hacer |
 |---|---|---|
 | `mart_modalidad_conocida` | La fuente trae una modalidad nueva | Agregarla, con su grupo, a [`mapa_modalidades.csv`](../transform/seeds/mapa_modalidades.csv) en un PR, y lanzar una corrida nueva |
+| `ind_proceso_esta_completo` | Falta o sobra un proceso en los indicadores. Casi siempre es una modalidad nueva en los procesos, y entonces también avisa `procesos_modalidad_conocida` | Lo mismo: agregarla a [`mapa_modalidades.csv`](../transform/seeds/mapa_modalidades.csv) |
 | `dq_resultados_bajo_su_tope` | Un problema de calidad toca más registros de lo esperado | Ver cuál en la tabla de calidad. Si es un error pasajero de la fuente, esperar. Si es permanente, subir su tope en [`reglas_calidad.csv`](../transform/seeds/reglas_calidad.csv) y explicar por qué |
 | `source_convierte_…` | La fuente cambió el formato de una columna | Ajustar su macro en [`limpieza.sql`](../transform/macros/limpieza.sql) |
 | Otra prueba | Algo que no se esperaba | Correr `make pipeline` en el computador y mirar la prueba: ahí sí se ven las filas |
@@ -56,6 +59,7 @@ La página de la corrida dice qué la detuvo:
 | «Ya no están … contratos» | La fuente estaba a medias, o los retiró | Repetir al día siguiente. Si siguen faltando, ver [abajo](#si-de-verdad-faltan-contratos) |
 | «Rechazó el token» | El secreto `SOCRATA_APP_TOKEN` no sirve | Volver a guardarlo |
 | «respondió 500» o «503», «falló la conexión» o «has timed out» | La fuente o GitHub están caídos, o muy lentos | Nada: la siguiente programada lo intenta otra vez. Si tampoco puede, repetir al día siguiente |
+| «ya está publicado, pero le falta …» | Casi siempre, un cambio que agrega un archivo entró a `main` después del release de ese día | No borrarlo, aunque el mensaje lo proponga: sus datos están bien, y una corrida de otro día publica todos los archivos. Solo si alguien quitó un archivo a mano, hacer lo que dice el mensaje |
 | «ya está publicado, pero no se pudo comprobar» | Los datos salieron, pero `latest` tardó en cambiar | No repetir. El mensaje dice qué mirar |
 | «no se sabe si … quedó publicado» | GitHub dejó de responder justo al publicar | Mirar en los [releases](https://github.com/francode8/radar-contratacion/releases) cuál dice «Latest» antes de repetir |
 | «latest lleva a …» | Los datos de la semana salieron, pero alguien marcó otro release como *latest* | Si no fue a propósito, correr el comando del mensaje |
@@ -110,12 +114,13 @@ Lo que alguien ya descargó no se puede recuperar.
 - El correo le llega a la cuenta que cambió por última vez el horario. Se activa en GitHub, en *Settings → Notifications → Actions*.
 - Los secretos están en *Settings → Secrets and variables → Actions* del repositorio. `gh secret set SAL_SEUDONIMOS` pide el valor y no lo muestra.
 - Si la página de una corrida avisa «Sin SOCRATA_APP_TOKEN», ese secreto quedó vacío. La corrida funciona igual, con menos cuota.
-- Los registros, los resúmenes y los artefactos los ve cualquiera con cuenta de GitHub. Por eso solo llevan conteos y los ocho Parquet que se publican.
+- Los registros, los resúmenes y los artefactos los ve cualquiera con cuenta de GitHub. Por eso solo llevan conteos y los Parquet que se publican.
 
 ## Qué viene
 
 | Cuándo | Qué hacer | Por qué |
 |---|---|---|
+| Cada mes, después del boletín del IPC | Agregar una línea a [`ipc.csv`](../transform/seeds/ipc.csv), en un PR: el primer día del mes y su índice. Está en [dane.gov.co](https://www.dane.gov.co), en «Índices, serie de empalme». Lo haces tú: nada lo trae solo. El de diciembre sale hacia el 8 de enero | Los pesos constantes lo necesitan. Si se olvida, nada se detiene: ese mes usa el último índice, las filas dicen «IPC provisional» y la página de la corrida lo recuerda (`ipc_al_dia`) |
 | Antes de octubre de 2027 | Agregar los festivos de 2028 a [`festivos.csv`](../transform/seeds/festivos.csv) y mover `calendario_hasta` en [`dbt_project.yml`](../transform/dbt_project.yml) | Cuando más del 1 % de los contratos termina después del calendario, el build se detiene. En 2025, eso habría pasado en octubre |
 | Al cumplir 60 días sin commits | Comprobar que el flujo siga activo | GitHub apaga los horarios de un repositorio sin actividad. Publicar un release parece contar, pero no está escrito |
 | Cada mes | Fusionar el PR de Dependabot, si el CI pasa | Mantiene al día las acciones que usan los flujos |

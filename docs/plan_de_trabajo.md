@@ -279,9 +279,10 @@ Dos decisiones de orden que vale la pena entender:
 
 **Objetivo:** el catálogo I01–I12 calculado, probado y documentado.
 
-- [ ] `ind_entidad_anual`, `ind_concentracion` (top-k y HHI) e `ind_proceso` (ventana de ofertas).
+- [ ] `ind_entidad_anual` (una fila por medida, también la concentración) e `ind_proceso` (oferentes y ventana de ofertas). `ind_concentracion` ya no hace falta ([plan de la F7](planes/2026-12-23-f7-indicadores.md), decisión 1).
+- [ ] I11 no se publica, y la ficha dice por qué. I12 llega con las alertas, en la F8.
 - [ ] Valores en pesos constantes con el IPC.
-- [ ] Mínimo de contratos para mostrar un indicador (nada de conclusiones con n pequeño).
+- [ ] Mínimo de 30 contratos para mostrar un indicador (nada de conclusiones con n pequeño).
 - [ ] Pruebas: HHI entre 0 y 10.000; porcentajes entre 0 y 1; las participaciones suman 1.
 - [ ] Ficha de cada indicador en `docs/indicadores.md`: definición, fórmula, interpretación, límites.
 - [ ] Tres hallazgos preliminares escritos (borrador del informe).

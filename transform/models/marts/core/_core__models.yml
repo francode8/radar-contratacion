@@ -233,6 +233,19 @@ models:
       - name: valor_contrato
         description: Valor actual, con sus adiciones, en pesos corrientes.
         data_tests: [not_null]
+      - name: valor_contrato_constante
+        description: >-
+          El mismo valor en pesos de diciembre de 2025, para comparar años. Usa el IPC del mes de la
+          firma o, si todavía no ha salido, el último publicado. Nulo si no se ha firmado.
+        data_tests:
+          - not_null:
+              name: fct_contratos_con_valor_constante
+              config: {where: "fecha_firma_key > 0"}
+      - name: valor_extremo
+        description: >-
+          Verdadero si vale $100 mil millones o más, o está entre el 0,1 % más alto (regla Q05). No
+          quiere decir que esté mal: pesa tanto que conviene ver las cifras también sin él.
+        data_tests: [not_null]
       - name: valor_inicial_estimado
         description: Valor al firmarse, en pesos corrientes. Es una estimación; nulo si no se puede.
       - name: metodo_valor_inicial

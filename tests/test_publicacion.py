@@ -91,7 +91,7 @@ def foto(foto_anterior, tmp_path):
 # --- Sale completo -----------------------------------------------------------------------------
 
 
-def test_publica_los_ocho_y_quedan_como_latest(github, cliente, foto):
+def test_publica_todos_y_quedan_como_latest(github, cliente, foto):
     dice = publicar(cliente, foto, commit=COMMIT, borrador=False)
     assert ETIQUETA in dice
     assert github.etiqueta_latest == ETIQUETA
@@ -100,14 +100,14 @@ def test_publica_los_ocho_y_quedan_como_latest(github, cliente, foto):
     release = github.releases[github.latest]
     assert {n: contenido for n, (_, contenido) in release["archivos"].items()} == leer(foto)
     assert sorted(release["archivos"]) == sorted(ARCHIVOS)
-    assert len(ARCHIVOS) == 8
+    assert len(ARCHIVOS) == 10
     assert release["target_commitish"] == COMMIT
 
 
 def test_primero_es_un_borrador_y_se_hace_visible_de_una_vez(github, cliente, foto):
     publicar(cliente, foto, commit=COMMIT, borrador=False)
     metodos = [pedido.split()[0] for pedido in github.escrituras]
-    assert metodos == ["POST", *["POST"] * 8, "PATCH"]
+    assert metodos == ["POST", *["POST"] * len(ARCHIVOS), "PATCH"]
 
 
 def test_las_notas_dicen_que_cambio_de_donde_sale_y_con_que_licencia(github, cliente, foto):
@@ -128,11 +128,39 @@ def test_los_enlaces_de_las_notas_llevan_a_archivos_que_existen(github, cliente,
     assert [enlace for enlace in enlaces if not (RAIZ / enlace).is_file()] == []
 
 
-def test_una_tabla_nueva_no_impide_publicar(github, cliente, foto):
-    """El día que se agregue una, el release anterior no la trae. Para comparar bastan dos."""
-    del github.releases[github.latest]["archivos"]["dim_fecha.parquet"]
+def _sin_indicadores(archivos: dict) -> dict:
+    """Los ocho archivos de un release de antes de la F7."""
+    de_antes = {nombre: a for nombre, a in archivos.items() if not nombre.startswith("ind_")}
+    assert len(de_antes) == 8
+    return de_antes
+
+
+def test_despues_de_un_release_de_ocho_salen_los_diez(github, cliente, foto):
+    """El anterior no trae los indicadores. Para comparar bastan los dos que sí trae."""
+    anterior_ = github.releases[github.latest]
+    anterior_["archivos"] = _sin_indicadores(anterior_["archivos"])
     publicar(cliente, foto, commit=COMMIT, borrador=False)
-    assert "dim_fecha.parquet" in github.releases[github.latest]["archivos"]
+    assert github.etiqueta_latest == ETIQUETA
+    nuevos = set(github.releases[github.latest]["archivos"]) - set(anterior_["archivos"])
+    assert nuevos == {"ind_proceso.parquet", "ind_entidad_anual.parquet"}
+
+
+def test_el_respaldo_de_esa_semana_trae_las_tablas_nuevas(github, cliente, foto, tmp_path):
+    """Si la F7 entra a main entre la corrida del lunes y su respaldo del martes, al release de la
+    semana le faltan los indicadores: el respaldo corre y publica la foto del martes."""
+    martes = date(2026, 12, 29)
+    github.agregar(ETIQUETA, _sin_indicadores(leer(foto)), latest=True)
+    assert hace_falta(cliente, "schedule", martes)
+    del_martes = escribir_foto(
+        tmp_path / "martes",
+        martes,
+        [contrato(n) for n in range(12)],
+        [modificacion(n) for n in range(6)],
+    )
+    publicar(cliente, del_martes, commit=COMMIT, borrador=False)
+    assert github.etiqueta_latest == "datos-2026-12-29"
+    assert sorted(github.releases[github.latest]["archivos"]) == sorted(ARCHIVOS)
+    assert not hace_falta(cliente, "schedule", martes)
 
 
 # --- O no sale ---------------------------------------------------------------------------------
@@ -318,7 +346,7 @@ def test_si_no_se_puede_comprobar_dice_que_ya_esta_publicado(github, cliente, fo
 
 
 def test_comprueba_lo_que_baja_cualquiera(github, cliente, foto):
-    """Baja los ocho desde latest y sin sesión, como Power BI."""
+    """Baja todos desde latest y sin sesión, como Power BI."""
     publicar(cliente, foto, commit=COMMIT, borrador=False)
     bajados = [p.rsplit("/", 1)[1] for p in github.pedidos if "/latest/download/" in p]
     assert sorted(bajados) == sorted(ARCHIVOS)
@@ -360,7 +388,7 @@ def test_el_modo_borrador_no_publica(github, cliente, foto):
     assert github.etiqueta_latest == "v0.3.0"
     assert not any(pedido.startswith("PATCH") for pedido in github.pedidos)
     (borrador,) = [r for r in github.releases.values() if r["draft"]]
-    assert len(borrador["archivos"]) == 8
+    assert len(borrador["archivos"]) == len(ARCHIVOS)
     # Sin commit, GitHub usa main. Con el de una rama que cambia un flujo, no deja crearlo.
     assert "target_commitish" not in borrador
 

@@ -223,6 +223,7 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         # cero, y el contrato 1 tiene una modificación: se usa el precio base.
         proceso(1, adjudicado="Si", valor_total_adjudicacion="150000000"),
         # Sin precio: el contrato 2 tiene modificaciones, y no se sabe cuánto valía al firmarse.
+        # Tampoco dice cuándo se cerró.
         proceso(
             2,
             modalidad_de_contratacion="Licitación pública Obra Publica",
@@ -236,7 +237,13 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         proceso(32, id_del_portafolio="CO1.BDOS.2000012"),
         # La modalidad y la fase que los mapas no conocen.
         proceso(19, modalidad_de_contratacion="Una modalidad nueva", fase="Una fase nueva"),
-        *(proceso(numero) for numero in (*range(3, 9), *range(10, 13), *range(14, 19))),
+        # Competitivo y con contrato, pero dice que nadie ofertó.
+        proceso(
+            8,
+            modalidad_de_contratacion="Mínima cuantía",
+            fecha_de_recepcion_de="2025-02-25T17:00:00.000",
+        ),
+        *(proceso(numero) for numero in (*range(3, 8), *range(10, 13), *range(14, 19))),
         *(proceso(numero) for numero in range(20, 25)),
     ],
     "adiciones": [

@@ -13,7 +13,14 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from fotos_inventadas import AHORA, ANTES, contrato, escribir_foto, modificacion
+from fotos_inventadas import (
+    AHORA,
+    ANTES,
+    contrato,
+    escribir_foto,
+    exportar_tabla,
+    modificacion,
+)
 from radar.publicacion import novedades as modulo
 from radar.publicacion.novedades import (
     ErrorDeNovedades,
@@ -92,6 +99,20 @@ def test_la_misma_foto_no_trae_novedades(dos_fotos):
     assert novedades.modificaciones_nuevas == novedades.modificaciones_desaparecidas == 0
     assert novedades.estados == ()
     assert impedimentos(novedades) == []
+
+
+def test_una_columna_nueva_no_cambia_las_novedades(dos_fotos):
+    """La primera foto con pesos constantes se compara con una que no los trae."""
+    anterior, nueva = dos_fotos
+    esperadas = comparar(anterior, nueva)
+    with duckdb.connect() as con:
+        con.execute(
+            "CREATE TABLE fct_contratos AS SELECT 1.5 AS valor_contrato_constante, "
+            "false AS valor_extremo, * FROM read_parquet(?)",
+            [str(nueva / "fct_contratos.parquet")],
+        )
+        exportar_tabla(con, "fct_contratos", nueva, AHORA)
+    assert comparar(anterior, nueva) == esperadas
 
 
 def test_una_foto_sin_modificaciones_se_compara_igual(tmp_path):

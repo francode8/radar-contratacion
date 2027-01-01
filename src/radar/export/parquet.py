@@ -53,6 +53,7 @@ ADICIONES = "SECOP II - Adiciones (cb9c-h8sn)"
 MODIFICACIONES = "SECOP II - Modificaciones a contratos (u8cx-r425)"
 PROVEEDORES = "SECOP II - Proveedores Registrados (qmzu-gj57)"
 NOMBRES_UNSPSC = "SECOP I - Procesos de Compra Pública (f789-7hwg)"
+PRECIOS = "Índice de Precios al Consumidor (DANE)"
 
 
 class ErrorDeExportacion(RuntimeError):
@@ -181,6 +182,8 @@ EXPORTABLES: tuple[Exportable, ...] = (
             ("tipo_de_contrato", "VARCHAR"),
             ("es_prestacion_servicios", "BOOLEAN"),
             ("valor_contrato", "DECIMAL(18,2)"),
+            ("valor_contrato_constante", "DECIMAL(18,2)"),
+            ("valor_extremo", "BOOLEAN"),
             ("valor_inicial_estimado", "DECIMAL(18,2)"),
             ("metodo_valor_inicial", "VARCHAR"),
             ("valor_adicionado", "DECIMAL(18,2)"),
@@ -193,7 +196,7 @@ EXPORTABLES: tuple[Exportable, ...] = (
             ("fecha_extraccion", "DATE"),
         ),
         orden=("fecha_firma_key", "id_contrato"),
-        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co",
+        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co; {PRECIOS}",
     ),
     Exportable(
         tabla="fct_modificaciones",
@@ -216,6 +219,45 @@ EXPORTABLES: tuple[Exportable, ...] = (
         # Los contratos de un solo año (ANIO=2016) pueden no tener ninguna.
         puede_estar_vacia=True,
     ),
+    Exportable(
+        tabla="ind_proceso",
+        columnas=(
+            ("id_del_proceso", "VARCHAR"),
+            ("url_proceso", "VARCHAR"),
+            ("entidad_key", "VARCHAR"),
+            ("modalidad_key", "VARCHAR"),
+            ("fecha_publicacion_key", "INTEGER"),
+            ("fecha_publicacion", "DATE"),
+            ("fecha_cierre_ofertas", "DATE"),
+            ("ventana_dias", "INTEGER"),
+            ("n_oferentes", "INTEGER"),
+        ),
+        orden=("id_del_proceso",),
+        fuente=f"{PROCESOS}, {CONTRATOS}, datos.gov.co",
+        # Con los contratos de un solo año puede no haber ningún proceso competitivo.
+        puede_estar_vacia=True,
+    ),
+    Exportable(
+        tabla="ind_entidad_anual",
+        columnas=(
+            ("entidad_key", "VARCHAR"),
+            ("anio", "INTEGER"),
+            ("fecha_anio_key", "INTEGER"),
+            ("anio_completo", "BOOLEAN"),
+            ("ambito", "VARCHAR"),
+            ("indicador", "VARCHAR"),
+            ("medida", "VARCHAR"),
+            ("unidad", "VARCHAR"),
+            ("numerador", "DECIMAL(18,2)"),
+            ("denominador", "DECIMAL(18,2)"),
+            ("valor", "DOUBLE"),
+            ("n_base", "INTEGER"),
+            ("n_total", "INTEGER"),
+            ("nota", "VARCHAR"),
+        ),
+        orden=("entidad_key", "anio", "ambito", "medida"),
+        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co; {PRECIOS}",
+    ),
 )
 
 
@@ -224,8 +266,8 @@ SIN_DATO = ("Sin información", "Sin nombre", "Sin clasificar", "No Definido")
 
 TIPOS_DE_PROVEEDOR = "Persona jurídica|Persona natural|Consorcio o unión temporal|Sin clasificar"
 
-# La forma exacta de las columnas que no traen texto libre. Donde solo cabe un código, uno igual al
-# documento de alguien no es una fuga.
+# La forma exacta de las columnas que no traen texto libre: ahí no cabe nada más, ni un relleno.
+# Donde solo cabe un código, uno igual al documento de alguien no es una fuga.
 _CLAVE = "-1|[0-9a-f]{32}"
 _ESTIMACION = "sin cambios|primera versión|adjudicado|precio base"
 _PARAMETRO = (
@@ -243,11 +285,12 @@ FORMAS: dict[str, str] = {
         "https://community[.]secop[.]gov[.]co/Public/Tendering"
         rf"/(OpportunityDetail|ContractNoticeManagement)/Index\?({_PARAMETRO})(&({_PARAMETRO}))*"
     ),
-    "clase": "[0-9]{6}",
-    "familia": "[0-9]{4}",
-    "nit_entidad": "[0-9]{1,15}",
-    "codigo_entidad": "[0-9]+",
-    "tipo_proveedor": TIPOS_DE_PROVEEDOR,
+    # Las dimensiones tienen una fila para cuando no se sabe.
+    "clase": "[0-9]{6}|Sin información",
+    "familia": "[0-9]{4}|Sin información",
+    "nit_entidad": "[0-9]{1,15}|Sin información",
+    "codigo_entidad": "[0-9]+|Sin información",
+    "tipo_proveedor": f"{TIPOS_DE_PROVEEDOR}|Sin información",
     # Los que hay en todo el país (22-dic-2026). Las novedades de la semana los escriben tal cual.
     "estado_contrato": (
         "En ejecución|Cerrado|Modificado|Terminado|Aprobado|Enviado Proveedor|Cedido|En aprobación"
@@ -255,6 +298,28 @@ FORMAS: dict[str, str] = {
     ),
     "metodo_valor_inicial": _ESTIMACION,
     "metodo_plazo_inicial": _ESTIMACION,
+    "id_del_proceso": "CO1[.]REQ[.][0-9]+",
+    # Los textos de ind_entidad_anual los escribe el modelo: son estos y ninguno más.
+    "ambito": (
+        "Todos|Sin prestación de servicios|Sin extremos|Sin prestación de servicios ni extremos"
+    ),
+    "indicador": "I01|I02|I03|I04|I05|I06|I07|I08|I10",
+    "medida": (
+        "contratos|valor|valor_constante"
+        "|pct_contratos_directa|pct_valor_directa"
+        "|pct_contratos_regimen_especial|pct_valor_regimen_especial"
+        "|oferentes_promedio|pct_un_oferente"
+        "|pct_mayor_proveedor|pct_cinco_mayores|hhi"
+        "|pct_contratos_con_adicion|razon_adiciones|razon_reducciones"
+        "|pct_contratos_con_dias|razon_dias"
+        "|pct_contratos_diciembre|pct_valor_diciembre"
+        "|pct_contratos_vispera_garantias|pct_valor_vispera_garantias"
+    ),
+    "unidad": "contratos|pesos|oferentes|participación|razón|puntos",
+    "nota": (
+        "Año sin restricción|Año incompleto|Menos de 30 contratos|Menos de 30 procesos"
+        "|El denominador es cero|IPC provisional"
+    ),
 }
 
 # De dónde salen los textos que son públicos sin importar quién contrata: columna exportada → tabla
@@ -448,16 +513,20 @@ def _buscar_protegidos(
     for columna, tipo in exportable.columnas:
         if tipo != "VARCHAR":
             continue
-        # La etiqueta de un protegido trae parte de su clave, que puede tener seis dígitos seguidos.
-        filtros = [
-            f"{columna} NOT IN ({', '.join(map(_literal, SIN_DATO))})",
-            f"NOT regexp_full_match({columna}, '({TIPOS_DE_PROVEEDOR}) · [0-9A-F]{{10}}')",
-        ]
+        if columna in FORMAS:
+            filtros = [f"NOT regexp_full_match({columna}, {_literal(FORMAS[columna])}, 'i')"]
+        else:
+            filtros = [f"{columna} NOT IN ({', '.join(map(_literal, SIN_DATO))})"]
         if columna in PUBLICOS:
             origen, texto = PUBLICOS[columna]
             filtros.append(f"{columna} NOT IN (SELECT {texto} FROM main.{origen})")
-        if columna in FORMAS:
-            filtros.append(f"NOT regexp_full_match({columna}, {_literal(FORMAS[columna])}, 'i')")
+        if columna == "proveedor_nombre_publico":
+            # La etiqueta de un protegido trae parte de su clave, que puede tener seis dígitos
+            # seguidos. Si no es la suya, se mira como cualquier texto: podría ser un documento.
+            filtros.append(
+                f"NOT coalesce(regexp_full_match({columna}, '({TIPOS_DE_PROVEEDOR}) · .{{10}}') "
+                f"AND right({columna}, 10) = upper(left(proveedor_key, 10)), false)"
+            )
         textos = con.execute(
             f"SELECT {columna}, {_simple(columna)}, count(*) FROM read_parquet(?) "
             f"WHERE {' AND '.join(filtros)} GROUP BY ALL",
