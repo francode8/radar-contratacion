@@ -36,6 +36,7 @@ Formato fijo:
 - Un vacío también habla. Si la prioridad faltara solo en los contratos de personas que tienen una alerta, el vacío los señalaría. Una cifra por entidad también puede: con una resta se sabe de quién es. Por eso 194 casillas del I12 dicen «Por privacidad».
 - Un umbral que se recalcula solo cambia alertas viejas. Entre los de hace un año y los de hoy, 28 contratos ganaban o perdían la suya sin haber cambiado. Ahora están fijos, y moverlos es otra versión de la regla.
 - Un nulo en una lista lo deja pasar todo. En SQL, si la lista trae un vacío, ningún texto «no está» en ella. La guarda de datos personales iba a comparar con una lista así. Ahora los quita, y una prueba lo cuida.
+- Un dato de prueba demasiado parejo esconde errores. El código se dañó a propósito 396 veces, de a un daño, y ninguna prueba notó 29. Uno cambiaba la mediana por el promedio: en los treinta contratos inventados daban lo mismo. A 22 les faltaba un caso, y ya lo tienen; los otros 7 no cambian ningún valor.
 - Un commit que no se sube no está a salvo. Casi toda esta fase estaba solo en mi computador. Para seguir en la nube hubo que rehacerla, paso por paso, y ahora cada paso se sube apenas termina. La foto cruda no se sube nunca: en la nube solo se pudieron repetir cinco reglas, con los datos ya publicados, y los conteos dieron iguales.
 
 **Qué decidí y por qué:** (el detalle está en el [plan](planes/2026-12-23-f8-reglas.md) y en el [ADR-007](decisiones/ADR-007-que-alertas-se-publican.md))
