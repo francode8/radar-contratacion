@@ -462,8 +462,13 @@ cross join al_firmarse
 with persona as (
     -- Por su documento o por su tipo en el registro de proveedores.
     select
-        coalesce(bool_or(contrato.tipodocproveedor <> 'NIT'), false)
-        or coalesce(bool_or(proveedores.tipo_empresa ilike 'persona natural%'), false) as es_persona
+        coalesce(
+            bool_or(
+                contrato.tipodocproveedor ilike 'cédula%'
+                or proveedores.tipo_empresa ilike 'persona natural%'
+            ),
+            false
+        ) as es_persona
     from contrato
     left join proveedores on contrato.codigo_proveedor = proveedores.codigo
 )
