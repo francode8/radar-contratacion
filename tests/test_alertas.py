@@ -25,6 +25,7 @@ from muestra_sintetica import (
     proceso,
     proveedor,
 )
+from radar import validacion
 from radar.semillas import umbrales
 
 SEED_UMBRALES = RAIZ / "transform" / "seeds" / "umbrales_valor.csv"
@@ -1487,6 +1488,25 @@ def test_fct_alertas_tiene_sus_columnas_y_tipos(base):
         ("umbral", "DOUBLE"),
         ("explicacion", "VARCHAR"),
     ]
+
+
+def test_la_hoja_de_validacion_lee_las_tablas_de_dbt(base):
+    """Sus pruebas (``tests/test_validacion.py``) usan unas inventadas, con las mismas columnas."""
+    casos = {caso.contrato: caso for caso in validacion.candidatos(base, "una semilla")}
+    prorroga = casos[_id(1200)]
+    assert (prorroga.alta, prorroga.reglas, prorroga.protegido) == (True, ("R02", "R03"), True)
+    assert (prorroga.anio, prorroga.servicios, prorroga.datos_del) == (2025, True, "21/12/2026")
+    assert prorroga.datos == {
+        "valor": "$15.000.000, igual que al firmarse",
+        "plazo": "del 05/03/2025 al 03/06/2025; días adicionados: 30 (terminaba el 04/05/2025)",
+        "oferentes": "1",
+        "fechas": "publicado el 20/02/2025; cierre, sin dato",
+        "modalidad": "Mínima cuantía: Servicios profesionales y apoyo a la gestión",
+        "pago": "no tiene",
+    }
+    assert casos[_id(106)].datos["valor"] == "$14.500.000; al firmarse, $10.000.000"
+    assert casos[_id(902)].datos["pago"] == "$4.500.000"
+    assert (casos[_id(700)].protegido, casos[_id(700)].datos["fechas"]) == (False, "no aplica")
 
 
 UNA_ALERTA = f"id_contrato = '{_id(702)}'"

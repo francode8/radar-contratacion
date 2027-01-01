@@ -64,10 +64,11 @@ make pipeline             # la foto completa del Atlántico, unos 40 minutos
 3. `make build` corre dbt: los modelos y sus pruebas, en `data/warehouse/radar.duckdb`. Si una prueba que detiene falla, la cadena para ahí.
 4. `make export` deja en `data/export/` el mart mensual, las tablas de la estrella y las de indicadores: todas o ninguna. Exige que el último `make build` haya terminado bien, que cada tabla traiga solo las columnas previstas y que ninguna celda sea el nombre o el documento de una persona protegida.
 
-Después hay cuatro atajos para mirar el resultado:
+Después hay cinco atajos para mirar el resultado:
 
 - `make resumen` dice qué pruebas pasaron y qué hacer con la que detuvo el build.
 - `make calidad` muestra cuántos registros toca cada regla de calidad.
+- `make validacion` escribe una hoja con 80 contratos para comprobar las alertas a mano en SECOP II y, ya empezada, dice cómo va.
 - `make novedades` compara la foto con la publicada: qué cambió y si se podría publicar. No publica nada.
 - `make docs` arma en `data/docs/index.html` la documentación de cada modelo, con su SQL y de dónde sale.
 
