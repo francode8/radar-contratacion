@@ -287,7 +287,7 @@ están en la pestaña «Información general» del contrato. Podrían estar en o
 - La conversación está en los 584 contratos directos que no son de servicios. Son el 2,3 % de la contratación directa y casi la mitad de su valor.
 - Dentro de ellos hay una alerta para revisión: la causal se llama «valor cero» y suma $1,0 billón. 224 de sus 285 contratos tienen un valor mayor que 0.
   - Puede tener una explicación en cómo se registran los convenios.
-  - Se revisa al calibrar R05 (F8), que ya cuenta con los convenios interadministrativos como falso positivo conocido.
+  - En la F8 se decidió que la regla R05 no mira los convenios: entre dos entidades no hay con quién competir ([alertas](alertas.md#r05--contratación-directa-de-alto-valor)).
 
 Por eso el indicador de contratación directa se muestra siempre segmentado: prestación de servicios por un lado, y los demás tipos por causal.
 
@@ -381,4 +381,4 @@ Estos cambios ya están en el [diseño técnico](diseno_tecnico.md):
 **Para las fases siguientes:**
 
 - La F4 implementa los tratamientos de §7 en el staging.
-- La F8 revisa la causal «valor cero» al calibrar R05.
+- La F8 revisó la causal «valor cero»: R05 no mira los convenios entre entidades.

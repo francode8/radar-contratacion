@@ -1,6 +1,6 @@
 # Las alertas para revisión
 
-> **Estado:** F8 · 23-dic-2026. Todavía no se publican: antes se comprueba una muestra a mano, en SECOP II.
+> **Estado:** F8 · 23-dic-2026. Antes de publicarlas se compara una muestra con SECOP II, a mano ([validación](validacion_alertas.md)).
 > **Cifras:** la foto del 22-dic-2026, con los 191.548 contratos firmados del Atlántico, de todos los años.
 > **Normas:** se leyeron en su texto oficial. No las revisó un experto.
 > **Aviso:** Las alertas son señales calculadas con reglas sobre datos públicos de SECOP II. No constituyen prueba ni indicio de irregularidad: pueden tener causas legítimas o deberse a errores de captura en la fuente. Verifique siempre el expediente en SECOP II antes de sacar conclusiones. Fuente: Colombia Compra Eficiente, datos.gov.co (CC BY-SA 4.0).
@@ -45,9 +45,27 @@ El corte de Alta pide dos señales distintas y cabe en lo que una persona alcanz
 
 ### Con quién se firmó
 
-Las alertas se listan una por una solo si el proveedor es una empresa cuyo nombre se publica ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)). Las de personas, consorcios y proveedores sin clasificar se calculan igual, pero solo salen en las cifras de cada entidad. Son 173.101 contratos, con 263 de las 1.272 Altas.
+Las alertas se listan una por una solo si el proveedor es una empresa cuyo nombre se publica ([ADR-007](decisiones/ADR-007-que-alertas-se-publican.md)). Las de personas, consorcios y proveedores sin clasificar se calculan igual, pero solo salen en las cifras de cada entidad. Son 173.101 contratos, con 263 de las 1.272 Altas.
 
 Con el identificador de un contrato cualquiera llega en SECOP II al nombre de quien lo firmó, y una alerta al lado de ese nombre pesa más que el contrato solo. No señalar no es ocultar: el código y los datos son abiertos, y quien repita el cálculo llega a lo mismo. Lo que se decide es que este proyecto no lo publique.
+
+### Dónde están
+
+Salen cada semana, con los demás [datos](https://github.com/francode8/radar-contratacion/releases/latest):
+
+| Archivo | Trae |
+|---|---|
+| `fct_alertas` | Cada alerta de un contrato con una empresa: qué midió, el umbral y la frase |
+| `dim_regla` | Cada regla, con su versión, su familia, su peso y su norma |
+| `fct_contratos` | De cada contrato, el puntaje, la prioridad y cuántas reglas le aplican y se evaluaron |
+| `ind_entidad_anual` | De cada entidad, qué parte de sus contratos competitivos y directos está en Alta ([I12](indicadores.md#i12--exposición-a-alertas)) |
+
+En `fct_contratos`, la prioridad puede decir dos cosas más, y ninguna es una alerta:
+
+- **«Solo en cifras»:** es con una persona, un consorcio o un proveedor sin clasificar. Lo dicen todos, tengan alertas o no. Si no, el vacío señalaría a los que tienen.
+- **«Sin firma»:** todavía no se ha firmado, y no se evalúa.
+
+Para revisar conviene empezar por los que siguen en plazo, después por puntaje y después por valor. Cómo armar esa lista está en la [guía de Power BI](../powerbi/README.md#la-lista-de-revisión).
 
 ## Las reglas
 

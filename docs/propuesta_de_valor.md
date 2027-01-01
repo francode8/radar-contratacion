@@ -60,7 +60,7 @@ Cliente principal: un analista de riesgo, auditoría o cumplimiento.
 |---|---|---|
 | Datos crudos y sucios | Limpieza automática y calidad medida, no supuesta | Página "Calidad y metodología" |
 | Trabajo manual que no se puede repetir | Pipeline reproducible que se actualiza solo cada lunes | Releases semanales e insignia de estado |
-| No saber qué es "normal" | Percentiles por modalidad y categoría; comparación con entidades pares | Fichas de entidad |
+| No saber qué es "normal" | Umbrales que salen de la norma, o de los contratos parecidos; comparación con entidades pares | Fichas de regla y de entidad |
 | Riesgo reputacional de señalar sin base | Lenguaje de alertas, explicación por regla, enlace al expediente y validación documentada | Radar de alertas y aviso en cada página |
 | Poco tiempo | Puntaje y prioridad: primero lo que acumula varias señales | Lista priorizada |
 
@@ -103,7 +103,7 @@ Cliente principal: un analista de riesgo, auditoría o cumplimiento.
 
 | Habilidad | Evidencia en el repositorio | Cómo lo cuentas en una frase |
 |---|---|---|
-| SQL | Modelos dbt con CTE, funciones de ventana, percentiles | "Detecté contratos agrupados en ventanas de 30 días con funciones de ventana" |
+| SQL | Modelos dbt con CTE, funciones de ventana, medianas | "Encontré compras seguidas al mismo proveedor en ventanas de 30 días, uniendo la tabla consigo misma" |
 | Modelado dimensional | `fct_contratos` y sus dimensiones, grano documentado, fechas con rol | "Diseñé una estrella con grano de contrato y tres roles de fecha" |
 | ETL / ingeniería de datos | Extractor con paginación, reintentos, idempotencia y manifiesto | "La extracción es idempotente y concilia conteos con la fuente" |
 | Calidad de datos | Pruebas dbt, `dq_resultados`, página de calidad | "Ningún registro se excluye sin quedar contado y explicado" |

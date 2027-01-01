@@ -26,7 +26,7 @@ GitHub avisa cuando una corrida falla, pero no cuando nunca empieza. Por eso val
 2. **Si no,** abre el [flujo](https://github.com/francode8/radar-contratacion/actions/workflows/actualizacion_semanal.yml):
    - si hay una corrida de hoy en rojo, ábrela: dice qué la detuvo;
    - si no hay ninguna, GitHub no la ha disparado. Puedes esperarla o [lanzarla a mano](#cómo-lanzarla-a-mano) con `hasta=publicar`: si después llega la programada, ve que la semana ya tiene datos y termina. Revisa también que el flujo no aparezca desactivado.
-3. **Las novedades,** en la página de la corrida o en el [último release](https://github.com/francode8/radar-contratacion/releases/latest). Un salto grande no es un error, pero merece una mirada.
+3. **Las novedades,** en la página de la corrida o en el [último release](https://github.com/francode8/radar-contratacion/releases/latest). Un salto grande no es un error, pero merece una mirada. Si dicen en negrita que cambiaron los contratos en prioridad Alta, sigue [estos pasos](#si-los-contratos-en-prioridad-alta-cambian-mucho).
 
 ## Qué hacer si falla
 
@@ -75,6 +75,30 @@ La descarga ya compara sus filas con el conteo de la fuente. Si faltan contratos
 4. Publica y vuelve a dejarlo en 1.
 
 Los otros dos topes no se tocan. El de `claves` es el que nota si la sal cambió.
+
+### Si los contratos en prioridad Alta cambian mucho
+
+Si cambian más de un 30 %, las novedades lo dicen en negrita, y los datos salen igual. El conteo es de todos los años, así que de una semana a otra casi no se mueve: un cambio así suele venir de una regla o de la fuente, y no de los contratos. Mira, en este orden:
+
+1. **¿Entró a `main` otra versión de una regla, un umbral o un seed?** El PR dice cuántas alertas iban a cambiar. Si coincide, no hay nada que hacer.
+2. **¿Cambió la fuente?** Compara la tabla de calidad de las dos corridas. Si faltan modificaciones, por ejemplo, R01 y R02 no se pueden evaluar, y las Altas bajan.
+3. **¿Qué regla fue?** Baja las alertas de la semana anterior y las de esta, y cuéntalas:
+
+   ```bash
+   gh release download datos-AAAA-MM-DD --pattern fct_alertas.parquet --output data/antes.parquet
+   ```
+
+   ```bash
+   gh release download --pattern fct_alertas.parquet --output data/ahora.parquet
+   ```
+
+   ```bash
+   uv run --locked python -c "import duckdb; duckdb.sql(\"select regla_key, count(*) filter (filename like '%antes%') as antes, count(*) filter (filename like '%ahora%') as ahora from read_parquet(['data/antes.parquet', 'data/ahora.parquet'], filename = true) group by regla_key order by regla_key\").show()"
+   ```
+
+4. **Abre en SECOP II cinco de las que aparecieron o se fueron.** Si el expediente dice lo mismo que la alerta, el cambio es real. Si no, [devuelve la publicación](#cómo-pausarla-cortarla-o-devolver-una-publicación) y corrige la regla.
+
+Si alguien avisa que una alerta está mal, es lo mismo: se mira el expediente y, si tiene razón, se corrige la regla y no solo ese contrato.
 
 ## Cómo lanzarla a mano
 

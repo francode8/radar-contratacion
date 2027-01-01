@@ -14,6 +14,39 @@ Formato fijo:
 
 ---
 
+## 2027-01-01 · F8 Alertas
+
+**Qué hice:**
+- Diez [reglas](alertas.md) miran los 191.548 contratos firmados. Cada una dice si se activa, si no, si no se puede evaluar o si no aplica. Al activarse guarda qué midió, desde cuánto se revisa y una frase que lo explica.
+- De ahí salen un puntaje y una prioridad de revisión: 1.272 contratos quedan en Alta, 6.852 en Media y 8.188 en Baja. En 2025 fueron 18 Altas al mes, que una persona alcanza a revisar.
+- Cada regla tiene su ficha: de qué norma sale, a quién no le aplica, qué explicaciones legítimas tiene y una consulta para repetirla desde el archivo crudo.
+- Solo se listan las alertas de contratos con empresas: 7.476, de 5.739 contratos. Los demás dicen «Solo en cifras», tengan alertas o no, y cuentan en un indicador nuevo de su entidad, el I12.
+- `make validacion` escoge 80 contratos, la mitad en Alta y la mitad sin alertas, y arma una hoja para compararlos con SECOP II sin saber cuál es cuál. Está hecha y falta llenarla. Mientras tanto, una prueba queda en rojo a propósito: esta rama no se puede fusionar sin [validar](validacion_alertas.md).
+- Las novedades de cada semana avisan si los contratos en Alta cambian más de 30 %.
+- Tres reglas de calidad nuevas. Ya son 30.
+- Todas las reglas se volvieron a calcular en Python, desde el crudo y sin usar el SQL del proyecto: 1.125.186 resultados, y ninguno distinto.
+- El salario mínimo de 2027 ya está en su tabla de referencia. Las reglas que miden en salarios mínimos lo necesitan desde el primer contrato del año.
+
+**Qué aprendí:**
+- Un percentil siempre encuentra a alguien. Si se marca el 10 % con menos días para ofertar, sale un 10 % aunque todos cumplan. Con el mínimo de la norma quedaron 31 contratos, y no 570.
+- Una regla tiene que saber a quién no le aplica. El tope del 50 % en las adiciones es de la Ley 80: el régimen especial y la interventoría no lo tienen, y en la primera versión salían igual.
+- Para comparar con los parecidos, tienen que parecerse. Los honorarios de una persona se comparaban con los contratos de empresas. Al separarlos, los valores atípicos pasaron de 1.890 a 130.
+- Dos señales pueden ser un solo hecho. Alargar un contrato y subirle el valor suele ser la misma decisión. Por eso las reglas van en familias, y de cada una cuenta solo la que más pesa.
+- «No se pudo evaluar» no es «sin alerta». A 39.466 contratos les falta algún dato, y eso no quiere decir que estén bien.
+- Un vacío también habla. Si la prioridad faltara solo en los contratos de personas que tienen una alerta, el vacío los señalaría. Una cifra por entidad también puede: con una resta se sabe de quién es. Por eso 194 casillas del I12 dicen «Por privacidad».
+- Un umbral que se recalcula solo cambia alertas viejas. Entre los de hace un año y los de hoy, 28 contratos ganaban o perdían la suya sin haber cambiado. Ahora están fijos, y moverlos es otra versión de la regla.
+- Un nulo en una lista lo deja pasar todo. En SQL, si la lista trae un vacío, ningún texto «no está» en ella. La guarda de datos personales iba a comparar con una lista así. Ahora los quita, y una prueba lo cuida.
+- Un commit que no se sube no está a salvo. Casi toda esta fase estaba solo en mi computador. Para seguir en la nube hubo que rehacerla, paso por paso, y ahora cada paso se sube apenas termina. La foto cruda no se sube nunca: en la nube solo se pudieron repetir cinco reglas, con los datos ya publicados, y los conteos dieron iguales.
+
+**Qué decidí y por qué:** (el detalle está en el [plan](planes/2026-12-23-f8-reglas.md) y en el [ADR-007](decisiones/ADR-007-que-alertas-se-publican.md))
+- Nada se publica antes de validar, y el criterio quedó escrito antes de mirar: en 9 de cada 10 Altas que se puedan comprobar, SECOP II muestra los mismos datos.
+- Listar solo los contratos con empresas. Agregar un nombre después es fácil; retirarlo cuando alguien ya lo descargó, imposible.
+- Reglas, y no un modelo que aprende. Un modelo necesita casos en los que ya se sepa qué pasó, y no los hay. Una regla dice qué midió, y cualquiera la puede discutir.
+- La contratación directa de alto valor cuenta también los servicios. Sin ellos serían 36 contratos, y no 1.093.
+- Firmar en un día no hábil pesa cero. Esos contratos no tienen más alertas de otro tipo que los demás, sino menos. Se mide, y no suma.
+
+---
+
 ## 2026-12-23 · F7 Indicadores
 
 **Qué hice:**
