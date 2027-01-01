@@ -177,9 +177,12 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         contrato(4, duraci_n_del_contrato="Dia(s)", codigo_proveedor="700000004"),
         contrato(5, duraci_n_del_contrato="No definido"),
         # El mismo mes, con dos modalidades, y dos contratos del mismo valor en una de ellas.
-        # Uno de ellos dice que no habilita el pago adelantado, y trae un valor.
+        # Uno de ellos dice que no habilita el pago adelantado, y trae un valor. El otro también lo
+        # trae, pero lo habilita: ahí no hay nada que contar.
         contrato(6, **FIRMADO_EN_JUNIO, valor_de_pago_adelantado="3000000"),
-        contrato(7, **FIRMADO_EN_JUNIO),
+        contrato(
+            7, **FIRMADO_EN_JUNIO, habilita_pago_adelantado="Si", valor_de_pago_adelantado="3000000"
+        ),
         contrato(8, **FIRMADO_EN_JUNIO, modalidad_de_contratacion="Mínima cuantía"),
         # La entidad con otro nombre. Es también la primera de las cuatro formas en que un contrato
         # encuentra, o no, su proceso: por el aviso, porque es el único de su portafolio, sin poder

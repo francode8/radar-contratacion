@@ -200,8 +200,8 @@ ADICIONADOS = (
     # Bajó, pero antes se registró una adición de la que falta el detalle: no se sabe cuánto subió.
     _cambiado(114, 10_000_000, (8_000_000, EN_MAYO)),
     _sin_detalle(114, "2025-04-01T17:00:00.000"),
-    # Con lo que se conoce ya llega: la adición que falta solo puede subirlo más.
-    _cambiado(115, *SUBE_45, hoy=16_000_000),
+    # Con lo que se conoce ya llega, justo: la adición que falta solo puede subirlo más.
+    _cambiado(115, 19_000_000, (26_600_000, EN_MAYO), hoy=30_000_000),
     _sin_detalle(115, "2026-12-01T17:00:00.000"),
     # Con lo que se conoce no llega, y hoy vale más de lo que dice su última versión.
     _cambiado(116, 10_000_000, (11_000_000, EN_MAYO), hoy=15_000_000),
@@ -214,8 +214,12 @@ ADICIONADOS = (
     _cambiado(
         119, *(10_000_000, (14_500_000, "2027-01-05T17:00:00.000")), **_firmado("2026-03-04")
     ),
-    # Subió, y la fecha en que se aprobó no puede ser: no hay con qué salario mínimo medirlo.
-    _cambiado(120, 10_000_000, (14_500_000, "2014-12-31T17:00:00.000")),
+    # Subió, y la fecha en que se aprobó no puede ser: no hay con qué salario mínimo medirlo. Hoy
+    # vale lo mismo que al firmarse, así que la diferencia no lo delata.
+    _cambiado(120, 10_000_000, (14_500_000, "2014-12-31T17:00:00.000"), hoy=10_000_000),
+    # Sube 10 %, vuelve a bajar y hoy vale más que en su última versión: falta un aumento, aunque
+    # sea más pequeño que los que se conocen.
+    _cambiado(121, 10_000_000, (11_000_000, EN_MAYO), (10_000_000, EN_JUNIO), hoy=10_500_000),
 )
 
 
@@ -424,6 +428,8 @@ SEGUIDOS = (
     _compras(611, 65, "2025-03-03", "2025-03-10", "2025-04-02"),
     # Una cadena: el primero solo alcanza al segundo, y los otros tres caben en 30 días.
     _compras(614, 66, "2025-03-03", "2025-04-01", "2025-04-12", "2025-04-30"),
+    # A los 30 días del primero firmaron otros tres, y él ya no cabe con ellos.
+    _compras(649, 82, "2025-03-03", "2025-04-02", "2025-04-02", "2025-04-02"),
     # Otra entidad, otro proveedor u otra familia no suman. Otra clase de la misma familia, sí.
     *(_compras(618 + i, 67 + i, dia) for i, dia in enumerate(UN_MES)),
     *(
@@ -440,6 +446,9 @@ SEGUIDOS = (
         _compras(627 + i, 72, dia, codigo_de_categoria_principal=f"V1.72141{i}00")
         for i, dia in enumerate(UN_MES)
     ),
+    # Tres de una familia, y uno de otra en los mismos días.
+    _compras(653, 83, *UN_MES),
+    _compras(656, 83, "2025-03-20", codigo_de_categoria_principal="V1.72151100"),
     _compras(630, 73, *UN_MES, **SIN_NADIE),
     _compras(633, 74, "2025-03-03", codigo_de_categoria_principal="UNSPECIFIED"),
     _compras(634, 75, *UN_MES, tipo_de_contrato="Prestación de servicios"),
@@ -556,8 +565,8 @@ def _adelantado(numero: int, valor: str, pago: str | None, **cambios: str) -> Fi
 
 
 ADELANTADOS = (
-    # Justo 40 %. En coma flotante, 7,6 ÷ 19 da 0,39999999999999997.
-    _adelantado(900, "19000000", "7600000"),
+    # Justo 40 %. En coma flotante y con centavos, la división da 0,39999999999999997.
+    _adelantado(900, "19000000.25", "7600000.10"),
     _adelantado(901, "10000000", "3999000"),
     _adelantado(902, "10000000", "4500000", modalidad_de_contratacion=MINIMA),
     _adelantado(903, "10000000", "0"),
@@ -953,7 +962,7 @@ def test_r01_a_quien_aplica(base):
     r01 = _evaluadas(base, "R01", 100)
     assert r01[106] == r01[111] == (0.45, True)
     assert not {107, 108, 109, 110} & r01.keys()
-    assert len(r01) == 17
+    assert len(r01) == 18
 
 
 def test_r01_no_evaluable(base):
@@ -964,8 +973,8 @@ def test_r01_no_evaluable(base):
 def test_r01_con_una_modificacion_que_todavia_no_llega(base):
     """La fuente las publica tarde. Lo que se conoce es un mínimo: puede alcanzar, o no."""
     r01 = _evaluadas(base, "R01", 100)
-    assert r01[115] == (0.45, True)
-    assert r01[116] == SIN_EVALUAR
+    assert r01[115] == (0.4, True)
+    assert r01[116] == r01[121] == SIN_EVALUAR
     assert r01[117] == (0.1, False)
 
 
@@ -1036,6 +1045,20 @@ def test_r04_empieza_en_la_primera_fase(base):
     assert umbrales == [(2.0,), (1.0,)]
 
 
+def test_r04_con_un_minimo_que_baja(correr_dbt, base, tmp_path):
+    """Vale el último que empezó antes de la publicación, aunque el de antes fuera más largo."""
+    warehouse = _copia(
+        base,
+        tmp_path,
+        "INSERT INTO main.plazos_minimos "
+        "SELECT * REPLACE (DATE '2025-01-01' AS desde, 1 AS dias_habiles) "
+        f"FROM main.plazos_minimos WHERE modalidad = '{MINIMA}' AND desde = DATE '2022-03-24'",
+    )
+    assert correr_dbt(base.parent / "raw", warehouse, "run", "--select", REGLAS["R04"]).success
+    assert _evaluadas(base, "R04", 400)[401] == (1.0, True)
+    assert _evaluadas(warehouse, "R04", 400)[401] == (1.0, False)
+
+
 def test_r04_no_evaluable_y_a_quien_aplica(base):
     r04 = _evaluadas(base, "R04", 400)
     assert r04[414] == r04[415] == r04[416] == SIN_EVALUAR
@@ -1083,11 +1106,14 @@ def test_r06_la_ventana_es_de_30_dias(base):
     assert r06[611] == r06[612] == r06[613] == (2.0, False)
     assert r06[614] == (2.0, False)
     assert r06[615] == r06[616] == r06[617] == (3.0, True)
+    assert r06[649] == (1.0, False)
+    assert r06[650] == r06[651] == r06[652] == (3.0, True)
 
 
 def test_r06_no_mezcla(base):
     r06 = _evaluadas(base, "R06", 600)
     assert {r06[numero] for numero in range(618, 627)} == {(1.0, False)}
+    assert (r06[655], r06[656]) == ((3.0, True), (1.0, False))
     assert r06[627] == r06[628] == r06[629] == (3.0, True)
 
 
@@ -1241,13 +1267,13 @@ def test_unos_umbrales_viejos_avisan_y_no_detienen(correr_dbt, base, tmp_path):
 
 
 def test_otra_base_del_ipc_detiene_el_build(correr_dbt, base, tmp_path):
-    """Los umbrales están en pesos de un mes: si ese mes cambia, no se pueden comparar."""
-    cambio = "UPDATE main.umbrales_valor SET ipc_base = DATE '2026-12-01' WHERE es_persona"
-    warehouse = _copia(base, tmp_path, cambio)
+    """Los umbrales están en pesos de un mes: si no es ese, antes o después, no se comparan."""
+    otros = "if(es_persona, DATE '2026-12-01', DATE '2024-12-01')"
+    warehouse = _copia(base, tmp_path, f"UPDATE main.umbrales_valor SET ipc_base = {otros}")
     raw, prueba = base.parent / "raw", "umbrales_valor_con_su_base"
     assert correr_dbt(raw, base, "test", "--select", prueba).success
     resultado = correr_dbt(raw, warehouse, "test", "--select", prueba)
-    assert (resultado.success, _estados(resultado)) == (False, {prueba: "fail"})
+    assert [(str(r.status), r.failures) for r in resultado.result] == [("fail", 2)]
 
 
 @pytest.mark.parametrize(

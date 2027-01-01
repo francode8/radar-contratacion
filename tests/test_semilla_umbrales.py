@@ -1,5 +1,6 @@
 """Generador del seed ``umbrales_valor``: copia de la base los umbrales de la regla R08."""
 
+import csv
 from pathlib import Path
 
 import duckdb
@@ -71,4 +72,10 @@ def test_sin_grupos_no_borra_los_que_hay(base, archivo, capsys, dano):
         con.execute(dano)
     assert _correr(base, archivo) == 1
     assert "no tiene grupos" in capsys.readouterr().err
+    assert archivo.read_text(encoding="utf-8") == "lo que había\n"
+
+
+def test_si_falla_a_la_mitad_queda_el_de_antes(archivo):
+    with pytest.raises(csv.Error):
+        umbrales.escribir(archivo, [("721411", "Obra"), None])
     assert archivo.read_text(encoding="utf-8") == "lo que había\n"

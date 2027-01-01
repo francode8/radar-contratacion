@@ -191,6 +191,29 @@ def test_q01_y_q05_en_su_limite(correr_dbt, tmp_path):
     assert _marcados(warehouse, "q05") == {"1000003", "1000004"}
 
 
+def test_n21_y_n22_en_su_limite(build_sintetico, correr_dbt, tmp_path):
+    """Registrarse el mismo día de la firma no es un problema, ni valer justo el umbral de R08."""
+    warehouse = tmp_path / build_sintetico.warehouse.name
+    shutil.copy2(build_sintetico.warehouse, warehouse)
+    uno, otro = "id_contrato WHEN 'CO1.PCCNTR.1000001' THEN", "WHEN 'CO1.PCCNTR.1000002' THEN"
+    with duckdb.connect(str(warehouse)) as con:
+        con.execute(
+            "UPDATE main.int_contratos__firmados "
+            f"SET dias_desde_registro = CASE {uno} 0 {otro} -1 END"
+        )
+        con.execute(
+            "UPDATE main.alerta_r08_valor_atipico "
+            f"SET valor_observado = CASE {uno} -umbral {otro} -umbral - 0.0001 END"
+        )
+    resultado = correr_dbt(build_sintetico.raw, warehouse, "run", "--select", "dq_resultados")
+    assert resultado.success, _estados(resultado)
+    conteos = _consultar(
+        warehouse,
+        "SELECT regla, registros FROM main.dq_resultados WHERE regla IN ('N21', 'N22')",
+    )
+    assert dict(conteos) == {"N21": 1, "N22": 1}
+
+
 def test_una_regla_sobre_su_tope_detiene_el_build(build_sintetico, mil_contratos):
     """Once de mil sin modalidad son el 1,1 %, y el tope de Q04 es 1 %: algo cambió en la fuente."""
     fallidas = {n for n, estado in mil_contratos.estados.items() if estado in {"fail", "error"}}

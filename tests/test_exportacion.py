@@ -211,6 +211,11 @@ def test_cada_dimension_dice_de_que_foto_y_de_que_fuentes_sale(tmp_path):
     # Los pesos constantes salen del índice de precios.
     for con_precios in ("fct_contratos.parquet", "ind_entidad_anual.parquet"):
         assert "DANE" in todos[con_precios]["fuente"]
+    # Una alerta puede salir de cualquiera de los cinco conjuntos de SECOP II.
+    conjuntos = ("jbjy-vk9h", "p6dx-8zbt", "cb9c-h8sn", "u8cx-r425", "qmzu-gj57")
+    for con_alertas in ("fct_alertas", "fct_contratos", "ind_entidad_anual"):
+        fuente = todos[f"{con_alertas}.parquet"]["fuente"]
+        assert [conjunto for conjunto in conjuntos if conjunto not in fuente] == []
     # El calendario es propio: no se le atribuye a nadie más.
     assert "Colombia Compra Eficiente" not in todos["dim_fecha.parquet"]["atribucion"]
 
@@ -422,6 +427,14 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
     assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
 
 
+def test_una_regla_con_un_documento_no_sale(tmp_path):
+    """Su código lleva dos cifras: ahí tampoco cabe una cédula."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), "UPDATE main.fct_alertas SET regla_key = 'R1000000001-1'")
+    with pytest.raises(ErrorDeExportacion, match=r"fct_alertas\.regla_key no tiene la forma"):
+        exportar(base, carpeta / "export")
+
+
 @pytest.mark.parametrize(
     "explicacion",
     [
@@ -443,6 +456,27 @@ def test_una_explicacion_con_un_nombre_no_sale(tmp_path, explicacion):
     base = _cambiar(_base(carpeta), f"UPDATE main.fct_alertas SET explicacion = '{explicacion}'")
     with pytest.raises(ErrorDeExportacion, match=r"fct_alertas\.explicacion no tiene la forma"):
         exportar(base, carpeta / "export")
+
+
+@pytest.mark.parametrize(
+    ("numero", "sale"),
+    [
+        ("7", True),
+        ("999,9", True),
+        ("1.000", True),
+        ("999.999.999,9", True),
+        ("1.000.000.000", False),
+        ("1000", False),
+        ("1,1000000001", False),
+    ],
+)
+def test_que_numeros_lleva_una_explicacion(numero, sale):
+    """Hasta nueve cifras, con sus puntos, y un decimal. Un documento va sin puntos."""
+    frase = (
+        f"Vale {numero} veces la mediana de los contratos parecidos: la misma clase, el mismo tipo "
+        "de contrato y el mismo tipo de proveedor."
+    )
+    assert bool(re.fullmatch(parquet.FORMAS["explicacion"], frase)) is sale
 
 
 @pytest.mark.parametrize(
@@ -568,7 +602,8 @@ def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
 
 def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
     """Hay entidades que también son proveedoras, y en la fuente hay 52 personas con el nombre
-    «Persona natural». Un documento de seis dígitos puede ser igual al código de una clase."""
+    «Persona natural». Un documento de seis dígitos puede ser igual al código de una clase, y un
+    nombre, a lo que dice una regla."""
     carpeta = _carpeta(tmp_path)
     base = _cambiar(
         _base(carpeta),
@@ -578,7 +613,11 @@ def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
             ('PERSONA NATURAL', '1000000002', true),
             ('Sin Información', '1000000003', true),
             ('Animales de granja', '101015', true),
-            ('De la', '1000000004', true);
+            ('De la', '1000000004', true),
+            ('Un Solo Oferente', '1000000005', true),
+            ('Contrato de Alto Valor', '1000000006', true);
+        DELETE FROM main.dim_regla;
+        INSERT INTO main.dim_regla SELECT regla || '-' || version, * FROM main.reglas_alerta;
         UPDATE main.dim_categoria SET clase = '101015', nombre_clase = 'Animales de granja';
         UPDATE main.dim_entidad
         SET nombre_entidad = 'ALCALDIA FICTICIA', nit_entidad = '890000001';
