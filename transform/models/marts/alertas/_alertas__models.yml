@@ -165,3 +165,16 @@ models:
       una modalidad competitiva. Se activa por debajo del umbral, que cambia con la modalidad y con
       la fecha.
     columns: *columnas_de_una_regla
+
+  - name: alerta_r05_directa_alto_valor
+    description: >-
+      Grano: una fila por contrato al que le aplica R05, «Contratación directa de alto valor»: los
+      directos, menos los de las causales en las que no hay con quién competir.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r06_procesos_seguidos
+    description: >-
+      Grano: una fila por contrato al que le aplica R06, «Procesos seguidos con el mismo proveedor»:
+      los que siguen la Ley 80, menos los de las causales en las que no hay con quién competir y los
+      servicios contratados de forma directa.
+    columns: *columnas_de_una_regla

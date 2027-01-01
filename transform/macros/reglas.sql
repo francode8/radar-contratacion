@@ -29,3 +29,8 @@
 {% macro cuantos(x, singular, plural) -%}
     {{ numero(x) }} || if({{ x }} = 1, ' {{ singular }}', ' {{ plural }}')
 {%- endmacro %}
+
+{#- «$1.424 millones». -#}
+{% macro millones(pesos) -%}
+    '$' || {{ numero(pesos ~ ' / 1000000') }} || ' millones'
+{%- endmacro %}

@@ -13,6 +13,7 @@ import duckdb
 import pytest
 
 from muestra_sintetica import (
+    AVISO,
     DIA,
     SIN_FIRMA,
     adicion,
@@ -30,6 +31,8 @@ REGLAS = {
     "R02": "alerta_r02_plazo_extendido",
     "R03": "alerta_r03_un_oferente",
     "R04": "alerta_r04_ventana_corta",
+    "R05": "alerta_r05_directa_alto_valor",
+    "R06": "alerta_r06_procesos_seguidos",
 }
 MODELOS = (
     "+int_contratos__firmados",
@@ -327,7 +330,124 @@ VENTANAS = (
     _ventana(418, "2025-03-10", "2025-03-11", ESPECIAL),
 )
 
-GRUPOS = (FIRMADOS, *ADICIONADOS, *PRORROGADOS, *OFERTADOS, *VENTANAS)
+
+# --- R05: contratación directa de alto valor -----------------------------------------------------
+# En 2025, mil salarios mínimos son $1.423.500.000.
+
+SIN_MERCADO = (
+    "Contratos o convenios Interadministrativos (valor cero)",
+    "Contratos o convenios Interadministrativos (con valor)",
+    "Arrendamiento de inmuebles",
+    "Adquisición de inmuebles",
+    "Prestamo de uso",
+    "Operaciones de Crédito Público",
+)
+DOS_MIL_MILLONES = "2000000000"
+
+
+def _directo(numero: int, valor: str = DOS_MIL_MILLONES, **cambios: str) -> Filas:
+    return {"contratos": [contrato(numero, valor_del_contrato=valor, **cambios)]}
+
+
+DIRECTOS = (
+    _directo(500, "15000000"),
+    _directo(501, "1423500000"),
+    _directo(502, "1423500100"),
+    # Pasa del límite solo con la adición.
+    _cambiado(503, 1_400_000_000, (1_500_000_000, EN_MAYO)),
+    _directo(504, "0"),
+    _directo(505, tipo_de_contrato="Suministros"),
+    _directo(506),
+    # No se sabe cuánto valía al firmarse: se mira lo que vale hoy.
+    _cambiado(507, 1_000, (2_000_000_000, EN_MAYO)),
+    _directo(508, justificacion_modalidad_de="No Definido"),
+    _directo(509, justificacion_modalidad_de="Una causal nueva"),
+    *(_directo(510 + i, justificacion_modalidad_de=c) for i, c in enumerate(SIN_MERCADO)),
+    _directo(516, modalidad_de_contratacion=MINIMA),
+    _directo(517, modalidad_de_contratacion=ESPECIAL),
+)
+
+# --- R06: procesos seguidos con el mismo proveedor -----------------------------------------------
+
+
+def _compras(desde: int, entidad: int, *dias: str, **cambios: str) -> Filas:
+    """Contratos seguidos de una entidad con el mismo proveedor y la misma familia de productos.
+    Ninguno trae su proceso, así que cada uno cuenta como otro."""
+    partes = {
+        "nit_entidad": str(890_000_000 + entidad),
+        "codigo_entidad": str(70_000_000 + entidad),
+        "tipo_de_contrato": "Suministros",
+        "codigo_de_categoria_principal": "V1.72141100",
+    }
+    return {
+        "contratos": [
+            contrato(desde + i, **partes | _firmado(dia) | cambios) for i, dia in enumerate(dias)
+        ]
+    }
+
+
+UN_MES = ("2025-03-03", "2025-03-10", "2025-03-20")
+SIN_NADIE = {
+    "tipodocproveedor": "No Definido",
+    "documento_proveedor": "No Definido",
+    "codigo_proveedor": "No Definido",
+}
+
+SEGUIDOS = (
+    _compras(600, 61, "2025-03-03", "2025-03-10"),
+    _compras(602, 62, *UN_MES),
+    # Los tres salieron del mismo proceso.
+    _compras(
+        605, 63, *UN_MES, proceso_de_compra="CO1.BDOS.2000605", urlproceso=f"{AVISO}CO1.NTC.605"
+    ),
+    {"procesos": [proceso(605)]},
+    # Del primero al tercero hay 29 días, y en el otro caso, 30.
+    _compras(608, 64, "2025-03-03", "2025-03-10", "2025-04-01"),
+    _compras(611, 65, "2025-03-03", "2025-03-10", "2025-04-02"),
+    # Una cadena: el primero solo alcanza al segundo, y los otros tres caben en 30 días.
+    _compras(614, 66, "2025-03-03", "2025-04-01", "2025-04-12", "2025-04-30"),
+    # Otra entidad, otro proveedor u otra familia no suman. Otra clase de la misma familia, sí.
+    *(_compras(618 + i, 67 + i, dia) for i, dia in enumerate(UN_MES)),
+    *(
+        _compras(
+            621 + i, 70, dia, documento_proveedor=f"100000001{i}", codigo_proveedor=f"70000001{i}"
+        )
+        for i, dia in enumerate(UN_MES)
+    ),
+    *(
+        _compras(624 + i, 71, dia, codigo_de_categoria_principal=f"V1.721{5 + i}1100")
+        for i, dia in enumerate(UN_MES)
+    ),
+    *(
+        _compras(627 + i, 72, dia, codigo_de_categoria_principal=f"V1.72141{i}00")
+        for i, dia in enumerate(UN_MES)
+    ),
+    _compras(630, 73, *UN_MES, **SIN_NADIE),
+    _compras(633, 74, "2025-03-03", codigo_de_categoria_principal="UNSPECIFIED"),
+    _compras(634, 75, *UN_MES, tipo_de_contrato="Prestación de servicios"),
+    _compras(
+        637,
+        76,
+        *UN_MES,
+        tipo_de_contrato="Prestación de servicios",
+        modalidad_de_contratacion=MINIMA,
+    ),
+    _compras(640, 77, *UN_MES, modalidad_de_contratacion=ESPECIAL),
+    _compras(643, 78, *UN_MES, justificacion_modalidad_de="Arrendamiento de inmuebles"),
+    # Dos que cuentan, y uno del régimen especial que no.
+    _compras(646, 79, "2025-03-03", "2025-03-10"),
+    _compras(648, 79, "2025-03-20", modalidad_de_contratacion=ESPECIAL),
+)
+
+GRUPOS = (
+    FIRMADOS,
+    *ADICIONADOS,
+    *PRORROGADOS,
+    *OFERTADOS,
+    *VENTANAS,
+    *DIRECTOS,
+    *SEGUIDOS,
+)
 
 
 def _consultar(warehouse: Path, sql: str) -> list[tuple]:
@@ -703,6 +823,68 @@ def test_r04_no_evaluable_y_a_quien_aplica(base):
     assert r04.keys() == set(range(400, 417))
 
 
+def test_r05_en_su_limite(base):
+    """Más de mil salarios mínimos, con lo que valía al firmarse."""
+    r05 = _evaluadas(base, "R05", 500)
+    assert r05[500] == (10.5374, False)
+    assert r05[501] == (1000.0, False)
+    assert r05[502] == (1000.0001, True)
+    assert r05[503] == (983.4914, False)
+    assert r05[507] == (1404.9877, True)
+    assert r05[504] == SIN_EVALUAR
+
+
+def test_r05_incluye_los_servicios(base):
+    r05 = _evaluadas(base, "R05", 500)
+    assert r05[505] == r05[506] == (1404.9877, True)
+
+
+def test_r05_las_causales_sin_mercado_no_aplican(base):
+    """Si no dice su causal, o es nueva, sí se mira."""
+    r05 = _evaluadas(base, "R05", 500)
+    assert r05[508] == r05[509] == (1404.9877, True)
+    assert r05.keys() == set(range(500, 510))
+
+
+def test_r06_dos_no_tres_si(base):
+    """Y marca a los tres: también al primero, que al firmarse estaba solo."""
+    r06 = _evaluadas(base, "R06", 600)
+    assert r06[600] == r06[601] == (2.0, False)
+    assert r06[602] == r06[603] == r06[604] == (3.0, True)
+
+
+def test_r06_cuenta_procesos_y_no_contratos(base):
+    r06 = _evaluadas(base, "R06", 600)
+    assert r06[605] == r06[606] == r06[607] == (1.0, False)
+
+
+def test_r06_la_ventana_es_de_30_dias(base):
+    r06 = _evaluadas(base, "R06", 600)
+    assert r06[608] == r06[609] == r06[610] == (3.0, True)
+    assert r06[611] == r06[612] == r06[613] == (2.0, False)
+    assert r06[614] == (2.0, False)
+    assert r06[615] == r06[616] == r06[617] == (3.0, True)
+
+
+def test_r06_no_mezcla(base):
+    r06 = _evaluadas(base, "R06", 600)
+    assert {r06[numero] for numero in range(618, 627)} == {(1.0, False)}
+    assert r06[627] == r06[628] == r06[629] == (3.0, True)
+
+
+def test_sin_proveedor_no_hay_grupo(base):
+    """Tres contratos que no dicen con quién no son tres del mismo."""
+    r06 = _evaluadas(base, "R06", 600)
+    assert r06[630] == r06[631] == r06[632] == r06[633] == SIN_EVALUAR
+
+
+def test_r06_a_quien_aplica(base):
+    r06 = _evaluadas(base, "R06", 600)
+    assert r06[637] == r06[638] == r06[639] == (3.0, True)
+    assert r06[646] == r06[647] == (2.0, False)
+    assert not {634, 635, 636, *range(640, 646), 648} & r06.keys()
+
+
 @pytest.mark.parametrize(
     ("regla", "numero", "frase"),
     [
@@ -738,6 +920,18 @@ def test_r04_no_evaluable_y_a_quien_aplica(base):
             "Según las fechas de SECOP II, entre la primera publicación y el cierre de ofertas "
             "hubo 1 día hábil; el mínimo general de esta modalidad es 2.",
         ),
+        (
+            "R05",
+            502,
+            "Se firmó por contratación directa, por $1.424 millones; se revisa por encima de 1.000 "
+            "salarios mínimos, la menor cuantía más alta que permite la ley.",
+        ),
+        (
+            "R06",
+            602,
+            "Es parte de 3 procesos de la misma entidad con el mismo proveedor y la misma familia "
+            "de productos, firmados en 30 días; se revisa desde 3.",
+        ),
         ("R01", 102, None),
         ("R01", 112, None),
         ("R02", 203, None),
@@ -746,6 +940,10 @@ def test_r04_no_evaluable_y_a_quien_aplica(base):
         ("R03", 300, None),
         ("R04", 402, None),
         ("R04", 414, None),
+        ("R05", 501, None),
+        ("R05", 504, None),
+        ("R06", 600, None),
+        ("R06", 630, None),
     ],
 )
 def test_cada_alerta_se_explica_en_una_frase(base, regla, numero, frase):
