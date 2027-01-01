@@ -1,10 +1,5 @@
 -- Los contratos firmados, cada uno con lo que miran las reglas de alerta: una fila por contrato.
 -- Lo que falta queda nulo, y la regla que lo necesite dirá que no se puede evaluar.
-with ultimo_salario as (
-    select max(anio) as anio
-    from {{ ref('smmlv') }}
-)
-
 select
     hechos.id_contrato,
     hechos.entidad_key,
@@ -45,13 +40,11 @@ select
     date_diff('day', cast(registro.fecha_creacion as date), hechos.fecha_firma)
         as dias_desde_registro
 from {{ ref('fct_contratos') }} as hechos
-cross join ultimo_salario
 -- Las claves negativas de dim_fecha son «Sin información» y «Fuera del calendario»: sin firma.
 inner join {{ ref('dim_fecha') }} as fechas
     on hechos.fecha_firma_key = fechas.fecha_key and fechas.fecha_key > 0
--- El salario mínimo del año de la firma o, si no ha salido, el último.
 left join {{ ref('smmlv') }} as salarios
-    on least(fechas.anio, ultimo_salario.anio) = salarios.anio
+    on {{ anio_del_salario('hechos.fecha_firma') }} = salarios.anio
 left join {{ ref('dim_modalidad') }} as modalidades
     on hechos.modalidad_key = modalidades.modalidad_key
 left join {{ ref('dim_categoria') }} as categorias

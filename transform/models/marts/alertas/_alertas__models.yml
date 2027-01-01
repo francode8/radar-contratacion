@@ -121,3 +121,34 @@ models:
         description: >-
           Cuántos días llevaba el proveedor registrado en SECOP II cuando firmó. Negativo si se
           registró después (N21) y nulo si no está en el registro (N02).
+
+  # Las diez reglas. Cada una mira los contratos a los que les aplica, y todas traen las mismas
+  # columnas: así int_reglas__evaluacion las une sin traducir nada.
+  - name: alerta_r01_adicion_valor
+    description: >-
+      Grano: una fila por contrato al que le aplica R01, «Adición cercana al tope». Son los firmados
+      con la Ley 80, menos la interventoría.
+    columns: &columnas_de_una_regla
+      - name: id_contrato
+        description: El contrato.
+        data_tests: [unique, not_null]
+      - name: regla
+        description: Código de la regla, en dim_regla.
+      - name: valor_observado
+        description: >-
+          Lo que mide la regla, en su unidad, con cuatro decimales. Nulo si falta un dato y no se
+          puede evaluar.
+      - name: umbral
+        description: Desde qué valor se activa en ese contrato.
+      - name: activa
+        description: >-
+          Verdadero si hay alerta, falso si no la hay y nulo si no se puede evaluar. Nulo no quiere
+          decir que esté bien.
+      - name: explicacion
+        description: >-
+          Por qué se activó, en una frase. Nunca lleva el nombre ni el documento de nadie.
+
+  - name: alerta_r02_plazo_extendido
+    description: >-
+      Grano: una fila por contrato firmado. A todos les aplica R02, «Plazo muy extendido».
+    columns: *columnas_de_una_regla

@@ -5,7 +5,7 @@ Los casos comparten una sola base, porque construirla es lo que más tarda.
 """
 
 import shutil
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -25,7 +25,18 @@ from muestra_sintetica import (
 
 MINIMA, DIRECTA = "Mínima cuantía", "Contratación directa"
 ESPECIAL, VENTA = "Contratación régimen especial", "Enajenación de bienes con subasta"
-MODELOS = ("+int_contratos__firmados", "+dim_regla", "dim_entidad")
+REGLAS = {
+    "R01": "alerta_r01_adicion_valor",
+    "R02": "alerta_r02_plazo_extendido",
+}
+MODELOS = (
+    "+int_contratos__firmados",
+    "+dim_regla",
+    "dim_entidad",
+    *(f"+{m}" for m in REGLAS.values()),
+)
+
+Filas = dict[str, list[dict[str, str]]]
 
 
 def _firmado(dia: str) -> dict[str, str]:
@@ -116,7 +127,114 @@ FIRMADOS = {
     "proveedores": [proveedor(1), _registrada(2, "2018-10-04T03:00:00.000")],
 }
 
-GRUPOS = (FIRMADOS,)
+# --- R01 y R02: lo que cambió después de la firma ------------------------------------------------
+# Todos se firman en 2025, cuando el salario mínimo era de $1.423.500. En 2026 es de $1.750.905.
+
+
+def _cambiado(
+    numero: int, inicial: int, *versiones: tuple[int, str], hoy: int | None = None, **cambios: str
+) -> Filas:
+    """Un contrato que se firmó por ``inicial``, y sus versiones: cuánto vale en cada una y cuándo
+    se aprobó, en UTC. Hoy vale lo que dice la última, si no se dice otra cosa."""
+    codigos = [10 * numero + i for i in range(len(versiones))]
+    hoy = hoy if hoy is not None else versiones[-1][0]
+    return {
+        "contratos": [contrato(numero, valor_del_contrato=str(hoy), **cambios)],
+        "procesos": [proceso(numero, precio_base=str(inicial))],
+        "adiciones": [adicion(codigo, numero) for codigo in codigos],
+        "modificaciones": [
+            modificacion(codigo, numero, valor_modificacion=str(v), fecha_de_aprobacion=aprobada)
+            for codigo, (v, aprobada) in zip(codigos, versiones, strict=True)
+        ],
+    }
+
+
+def _sin_detalle(numero: int, registrada: str) -> Filas:
+    """Una adición de ``contrato(numero)`` que todavía no trae su detalle."""
+    return {"adiciones": [adicion(10 * numero + 9, numero, fecharegistro=registrada)]}
+
+
+EN_MAYO, EN_JUNIO = "2025-05-29T17:00:00.000", "2025-06-30T17:00:00.000"
+EN_2026 = "2026-05-29T17:00:00.000"
+SUBE_45 = (10_000_000, (14_500_000, EN_MAYO))
+
+ADICIONADOS = (
+    {"contratos": [contrato(100)]},
+    # Justo 40 %. En coma flotante, 7,6 ÷ 19 da 0,39999999999999997.
+    _cambiado(101, 19_000_000, (26_600_000, EN_MAYO)),
+    _cambiado(102, 10_000_000, (13_999_000, EN_MAYO)),
+    # 40 % en pesos, y 32,5 % en salarios mínimos: 4 ÷ 1.750.905 frente a 10 ÷ 1.423.500.
+    _cambiado(103, 10_000_000, (14_000_000, EN_2026)),
+    # Sube 45 % y vuelve a bajar.
+    _cambiado(104, 10_000_000, (14_500_000, EN_MAYO), (10_000_000, EN_JUNIO)),
+    # Sube 25 %, y después 20 % más.
+    _cambiado(105, 10_000_000, (12_500_000, EN_MAYO), (14_500_000, EN_JUNIO)),
+    _cambiado(106, *SUBE_45, modalidad_de_contratacion=MINIMA),
+    _cambiado(107, *SUBE_45, modalidad_de_contratacion=ESPECIAL),
+    _cambiado(108, *SUBE_45, modalidad_de_contratacion=VENTA),
+    _cambiado(109, *SUBE_45, modalidad_de_contratacion="No Definido"),
+    _cambiado(110, *SUBE_45, tipo_de_contrato="Interventoría"),
+    _cambiado(111, *SUBE_45, tipo_de_contrato="No Definido"),
+    # Nada dice cuánto valía al firmarse: el precio de su proceso no es creíble.
+    _cambiado(112, 1_000, (14_500_000, EN_MAYO)),
+    {"contratos": [contrato(113, valor_del_contrato="0")]},
+    # Bajó, pero antes se registró una adición de la que falta el detalle: no se sabe cuánto subió.
+    _cambiado(114, 10_000_000, (8_000_000, EN_MAYO)),
+    _sin_detalle(114, "2025-04-01T17:00:00.000"),
+    # Con lo que se conoce ya llega: la adición que falta solo puede subirlo más.
+    _cambiado(115, *SUBE_45, hoy=16_000_000),
+    _sin_detalle(115, "2026-12-01T17:00:00.000"),
+    # Con lo que se conoce no llega, y hoy vale más de lo que dice su última versión.
+    _cambiado(116, 10_000_000, (11_000_000, EN_MAYO), hoy=15_000_000),
+    _sin_detalle(116, "2026-12-01T17:00:00.000"),
+    # Lo que falta es una reducción, y esa no cuenta.
+    _cambiado(117, 10_000_000, (11_000_000, EN_MAYO), hoy=9_000_000),
+    # Se aprobó a las diez de la noche del 31 de diciembre de 2025, hora de Colombia.
+    _cambiado(118, 19_000_000, (26_600_000, "2026-01-01T03:00:00.000")),
+    # Todavía no se conoce el salario mínimo del año en que se aprobó.
+    _cambiado(
+        119, *(10_000_000, (14_500_000, "2027-01-05T17:00:00.000")), **_firmado("2026-03-04")
+    ),
+)
+
+
+def _prorrogado(numero: int, plazo: int, dias: int, **cambios: str | None) -> Filas:
+    """Un contrato que se firmó para durar ``plazo`` días, y después se corrió ``dias``."""
+    inicio = date(2025, 3, 5)
+    fin = inicio + timedelta(days=plazo + dias)
+    fechas = {
+        "fecha_de_inicio_del_contrato": f"{inicio}T00:00:00.000",
+        "fecha_de_fin_del_contrato": f"{fin}T00:00:00.000",
+    }
+    version = modificacion(
+        10 * numero,
+        numero,
+        fecha_inicio_contrato=f"{inicio}T05:00:00.000",
+        fecha_fin_contrato=f"{fin}T05:00:00.000",
+        dias_extendidos=str(dias),
+    )
+    return {
+        "contratos": [contrato(numero, **fechas | cambios)],
+        "adiciones": [adicion(10 * numero, numero)],
+        "modificaciones": [version],
+    }
+
+
+PRORROGADOS = (
+    {"contratos": [contrato(200)]},
+    _prorrogado(201, 181, 90),
+    _prorrogado(202, 60, 30),
+    _prorrogado(203, 58, 29),
+    _prorrogado(204, 100, -40),
+    _prorrogado(205, 60, 30, modalidad_de_contratacion=ESPECIAL),
+    # Sin la fecha de inicio no se sabe cuánto duraba, y sin la de fin, cuánto se corrió.
+    {"contratos": [contrato(206, fecha_de_inicio_del_contrato=None)]},
+    _prorrogado(207, 60, 30, fecha_de_fin_del_contrato=None),
+    _prorrogado(208, 182, 200),
+    _prorrogado(209, 1, 1234),
+)
+
+GRUPOS = (FIRMADOS, *ADICIONADOS, *PRORROGADOS)
 
 
 def _consultar(warehouse: Path, sql: str) -> list[tuple]:
@@ -353,3 +471,118 @@ def test_numero_en_espanol(correr_dbt, tmp_path):
     assert resultado.success, resultado.exception
     (fila,) = resultado.result.results[0].agate_table.rows
     assert dict(zip(casos, fila, strict=True)) == casos
+
+
+# --- Cada regla ----------------------------------------------------------------------------------
+
+
+def _evaluadas(
+    warehouse: Path, regla: str, desde: int
+) -> dict[int, tuple[float | None, bool | None]]:
+    """Los casos de una regla, que van de cien en cien: a cuáles les aplica, y qué dio cada uno."""
+    filas = _consultar(
+        warehouse, f"SELECT id_contrato, valor_observado, activa FROM main.{REGLAS[regla]}"
+    )
+    assert len({fila[0] for fila in filas}) == len(filas), "hay contratos repetidos"
+    casos = {int(id_.removeprefix("CO1.PCCNTR.")) - 1_000_000: resto for id_, *resto in filas}
+    return {n: tuple(resto) for n, resto in sorted(casos.items()) if desde <= n < desde + 100}
+
+
+def _dice(warehouse: Path, regla: str, numero: int) -> str | None:
+    ((explicacion,),) = _consultar(
+        warehouse,
+        f"SELECT explicacion FROM main.{REGLAS[regla]} WHERE id_contrato = '{_id(numero)}'",
+    )
+    return explicacion
+
+
+SIN_EVALUAR = (None, None)
+
+
+def test_r01_en_su_limite(base):
+    """En salarios mínimos: los de la firma y los del año en que se aprobó cada aumento."""
+    r01 = _evaluadas(base, "R01", 100)
+    assert r01[100] == (0.0, False)
+    assert r01[101] == (0.4, True)
+    assert r01[102] == (0.3999, False)
+    assert r01[103] == (0.3252, False)
+    assert r01[118] == (0.4, True)
+    assert r01[119] == (0.45, True)
+
+
+def test_r01_suma_los_aumentos_y_no_los_borra_una_reduccion(base):
+    r01 = _evaluadas(base, "R01", 100)
+    assert r01[104] == (0.45, True)
+    assert r01[105] == (0.45, True)
+
+
+def test_r01_a_quien_aplica(base):
+    """El tope es de la Ley 80, y no vale para la interventoría."""
+    r01 = _evaluadas(base, "R01", 100)
+    assert r01[106] == r01[111] == (0.45, True)
+    assert not {107, 108, 109, 110} & r01.keys()
+    assert len(r01) == 16
+
+
+def test_r01_no_evaluable(base):
+    r01 = _evaluadas(base, "R01", 100)
+    assert r01[112] == r01[113] == r01[114] == SIN_EVALUAR
+
+
+def test_r01_con_una_modificacion_que_todavia_no_llega(base):
+    """La fuente las publica tarde. Lo que se conoce es un mínimo: puede alcanzar, o no."""
+    r01 = _evaluadas(base, "R01", 100)
+    assert r01[115] == (0.45, True)
+    assert r01[116] == SIN_EVALUAR
+    assert r01[117] == (0.1, False)
+
+
+def test_r02_en_su_limite(base):
+    """Las dos cosas: la mitad de su plazo, y 30 días."""
+    r02 = _evaluadas(base, "R02", 200)
+    assert r02[200] == (0.0, False)
+    assert r02[201] == (0.4972, False)
+    assert r02[202] == (0.5, True)
+    assert r02[203] == (0.5, False)
+    assert r02[204] == (-0.4, False)
+    assert r02[208] == (1.0989, True)
+
+
+def test_r02_aplica_a_todos_y_dice_cuando_no_se_puede(base):
+    r02 = _evaluadas(base, "R02", 200)
+    assert r02[205] == (0.5, True)
+    assert r02[206] == r02[207] == SIN_EVALUAR
+    assert r02.keys() == set(range(200, 210))
+
+
+@pytest.mark.parametrize(
+    ("regla", "numero", "frase"),
+    [
+        (
+            "R01",
+            101,
+            "Sus aumentos de valor suman el 40,0 % de lo que valía al firmarse, medidos en "
+            "salarios mínimos; se revisa desde el 40 %, porque el tope general de la Ley 80 es el "
+            "50 %.",
+        ),
+        (
+            "R02",
+            208,
+            "Su plazo se alargó 200 días, el 109,9 % del que tenía al firmarse (182 días); se "
+            "revisa desde el 50 % y 30 días.",
+        ),
+        (
+            "R02",
+            209,
+            "Su plazo se alargó 1.234 días, el 123.400,0 % del que tenía al firmarse (1 día); se "
+            "revisa desde el 50 % y 30 días.",
+        ),
+        ("R01", 102, None),
+        ("R01", 112, None),
+        ("R02", 203, None),
+        ("R02", 206, None),
+    ],
+)
+def test_cada_alerta_se_explica_en_una_frase(base, regla, numero, frase):
+    """Solo si está activa."""
+    assert _dice(base, regla, numero) == frase
