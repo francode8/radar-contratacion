@@ -121,6 +121,7 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un proveedor que se conoce, pero quedó sin su clave | `proveedores_con_su_clave` |
 | Un mart mensual distinto del que se calcula con la estrella. También pasa si un contrato llega sin su entidad: la estrella no sabría en qué departamento va | `mart_contratos_mensual_sale_de_la_estrella` |
 | Un contrato firmado sin su valor en pesos constantes: falta un mes en medio del seed `ipc` | `fct_contratos_con_valor_constante` |
+| Un contrato firmado sin salario mínimo: falta un año en medio del seed `smmlv` | `firmados_con_salario_minimo` |
 | Un proceso competitivo que falta en `ind_proceso`, sobra, o no lleva a su entidad, su modalidad o su fecha. También uno con un contrato firmado y una modalidad sin clasificar: podría ser competitivo | `ind_proceso_esta_completo`, `ind_proceso_con_entidad`, `ind_proceso_con_modalidad`, `ind_proceso_con_fecha` |
 | Proveedores cuyas partes del valor de una entidad no suman uno | `participaciones_suman_uno` |
 | Un indicador que falta o se repite, que no suma los mismos contratos que la estrella o que no lleva a su entidad o a su año | `ind_entidad_anual_grano_unico`, `ind_entidad_anual_cuadra`, `ind_entidad_anual_con_entidad`, `ind_entidad_anual_con_fecha` |
@@ -131,12 +132,13 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 
 | Avisa | Prueba |
 |---|---|
-| Una modalidad, un estado, un tipo de documento, una fase, un tipo de adición o un tipo de empresa que el proyecto no conoce | `contratos_modalidad_conocida`, `contratos_estado_conocido`, `contratos_tipo_de_documento_conocido`, `procesos_modalidad_conocida`, `procesos_fase_conocida`, `adiciones_tipo_conocido`, `modificaciones_estado_conocido`, `proveedores_tipo_conocido` |
+| Una modalidad, una causal de la contratación directa, un estado, un tipo de documento, una fase, un tipo de adición o un tipo de empresa que el proyecto no conoce | `contratos_modalidad_conocida`, `contratos_causal_conocida`, `contratos_estado_conocido`, `contratos_tipo_de_documento_conocido`, `procesos_modalidad_conocida`, `procesos_fase_conocida`, `adiciones_tipo_conocido`, `modificaciones_estado_conocido`, `proveedores_tipo_conocido` |
 | Una clase UNSPSC sin nombre | `contratos_clase_con_nombre` |
 | Una entidad que cambia de NIT, nombre, departamento, ciudad, orden, sector o rama. Si cambia el departamento, además se detiene: el mart mensual y la estrella ya no darían lo mismo | `entidades_sin_cambios` |
 | Un contrato sin su proveedor en el registro o sin su proceso | `contratos_proveedor_registrado`, `contratos_con_proceso` |
 | Un valor cero o negativo, o una fecha fuera de rango (antes de 2015, o más de diez años después de la foto) | `contratos_valor_positivo`, `contratos_fechas_en_rango` |
 | Un mes que el DANE ya publicó y que falta en el seed `ipc` | `ipc_al_dia` |
+| Un año que ya empezó y que falta en el seed `smmlv` | `smmlv_al_dia` |
 | Una tabla con más de diez días sin datos nuevos | `make frescura` |
 
 Hoy `make build` da cinco avisos: 2.943 contratos sin su proveedor en el registro (N02), 654 con valor cero (Q02), 41 sin proceso (N07), 10 con una fecha fuera de rango y 6 con una clase UNSPSC sin nombre.
@@ -151,13 +153,16 @@ Un *seed* es un CSV pequeño que se versiona con el código (`transform/seeds/`)
 
 | Seed | Qué trae | Fuente | Cuándo se actualiza |
 |---|---|---|---|
-| `smmlv` | Salario mínimo por año, 2015–2026 | El decreto de cada año, con su enlace | Al salir el decreto del año siguiente |
+| `smmlv` | Salario mínimo por año, 2015–2026 | El decreto de cada año, con su enlace | Al salir el decreto del año siguiente ([cómo](operacion.md#qué-viene)) |
 | `ipc` | Índice de precios por mes, desde enero de 2015 | DANE, serie de empalme (base diciembre de 2018 = 100) | Con cada boletín mensual ([cómo](operacion.md#qué-viene)) |
 | `festivos` | Festivos de 2015 a 2027 | Ley 51 de 1983 y Ley 2578 de 2026 | Si cambia la ley o hacen falta más años |
 | `ley_garantias` | Periodos en que se restringe la contratación por elecciones | Ley 996 de 2005 y las fechas de cada elección | Al fijarse una elección |
 | `mapa_modalidades` | El grupo de cada modalidad | Propia | Si `make build` avisa de una modalidad nueva, o se detiene por ella |
+| `mapa_causales` | Las causales de la contratación directa, y en cuáles hay con quién competir | Propia | Si `make build` avisa de una causal nueva |
 | `mapa_fases` | La fase de cada proceso, en español | Propia | Si `make build` avisa de una fase nueva |
 | `mapa_tipos_empresa` | Los tipos de empresa del registro, y cuáles muestran su nombre ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)) | Propia | Si `make build` avisa de un tipo nuevo |
+| `plazos_minimos` | Cuántos días hábiles hay, como mínimo, para presentar ofertas en cada modalidad | Decreto 1082 de 2015, Ley 1474 de 2011 y Decreto 1860 de 2021 | Si cambia la norma |
+| `reglas_alerta` | Las reglas de alerta, con su peso, su umbral y su norma | Propia | Al cambiar una regla: se agrega otra versión |
 | `reglas_calidad` | Estas reglas, con su tratamiento y su tope | Propia | Al cambiar una regla |
 | `unspsc` | Nombre de cada clase UNSPSC, su familia y su grupo | SECOP I ([`f789-7hwg`](https://www.datos.gov.co/d/f789-7hwg)), CC BY-SA 4.0 | Con `make unspsc`, si `make build` avisa de una clase nueva |
 
@@ -171,7 +176,7 @@ Los enlaces a cada norma están en los propios CSV y en [`_seeds.yml`](../transf
 - **No se compara con los documentos.** El radar lee los datos abiertos, no el expediente. Para sacar una conclusión sobre un contrato hay que abrirlo en SECOP II.
 - **El mart mensual suma todo**, también los valores extremos y los ceros. Los [indicadores](indicadores.md) dicen qué contratos usa cada uno.
 - **Los montos se guardan con centavos.** En 29 contratos el pago adelantado trae más de dos decimales, y se redondea.
-- **Dos fechas no tienen zona horaria verificada:** `fecha_de_carga` en modificaciones y `fecha_creacion` en proveedores. Pueden correrse unas horas.
+- **Una fecha no tiene zona horaria verificada:** `fecha_de_carga` en modificaciones. Puede correrse unas horas.
 - **Once documentos de once dígitos quedan como vienen** (17 contratos). Una cédula tiene máximo diez, así que sobra uno, pero no se sabe cuál. En otros 8 sí se supo: el último era su dígito de verificación, y se quitó. También quedan como vienen los 6 que empiezan por cero (12 contratos).
 - **Dos seeds dependen de una decisión judicial.** Hay un proceso de nulidad contra el decreto del salario mínimo de 2026 ([Consejo de Estado, 2026-00004](https://normograma.mintic.gov.co/mintic/compilacion/docs/decreto_0159_2026.htm)). Y la ley que creó el festivo del 9 de julio está [demandada ante la Corte Constitucional](https://www.lasillavacia.com/en-vivo/demanda-pide-a-la-corte-constitucional-tumbar-el-festivo-del-9-de-julio/) desde junio de 2026, según la prensa. Al 22 de diciembre de 2026 no encontré un fallo en ninguno de los dos. Si uno cae, se corrige la fila de 2026 de `smmlv` o se quita la de 2027 de `festivos`.
 - **El percentil de Q05 depende de la foto.** Si llegan contratos más grandes, un contrato marcado hoy puede no estarlo mañana.

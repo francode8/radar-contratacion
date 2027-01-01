@@ -308,7 +308,7 @@ Las reglas Q no son alertas sobre el contrato: marcan un dato que hay que revisa
 | Código repetido en el registro de proveedores | 1 código, N03 | Staging | Se deduplica |
 | Contratación directa con `adjudicado` = No aunque es el proceso de un contrato | 14.002 procesos, N04 | Modelo | `adjudicado` no se usa en la contratación directa |
 | Modificación cancelada, rechazada o en edición con fecha de aprobación | 1.518 modificaciones (6,07 %), N06 | Modelo | Solo se usan las modificaciones publicadas |
-| Fechas de adiciones y modificaciones en UTC | 6 columnas ([diccionario](diccionario_datos.md), «Horas») | Staging | Se les restan 5 horas. `fecha_de_carga` y `proveedores.fecha_creacion` no se verificaron y no se convierten |
+| Fechas de adiciones y modificaciones en UTC | 6 columnas ([diccionario](diccionario_datos.md), «Horas») | Staging | Se les restan 5 horas. `fecha_de_carga` no se verificó y no se convierte. `proveedores.fecha_creacion` quedó pendiente aquí y se verificó en la F8: también viene en UTC |
 | Adiciones sin detalle en modificaciones | 1.450 adiciones (5,48 %) | Reporte de calidad | Es casi siempre el retraso de la fuente: 1.443 son de 2026, pero 7 son de 2025 y siguen sin detalle. Se reportan cada semana |
 | Relleno («No Definido», «No Provisto», «Sin Descripción») | `ciudad` 7,17 %; `adiciones.tipo` 18,16 %; `proveedores.departamento` 20,89 % («No Provisto») | Staging | Pasa a nulo (diseño técnico §7) |
 | El mismo dato escrito de dos formas | `espyme` (SI/NO) frente a `es_pyme` (Si/No); «día(s)» frente a «Dia(s)»; `fase` en tres idiomas | Staging | Se normaliza con un mapa |

@@ -44,7 +44,7 @@ def contrato(numero: int, **cambios: str | None) -> dict[str, str]:
         "codigo_de_categoria_principal": "V1.80111600",
         "tipo_de_contrato": "Prestación de servicios",
         "modalidad_de_contratacion": "Contratación directa",
-        "justificacion_modalidad_de": "ServiciosProfesionales",
+        "justificacion_modalidad_de": "Servicios profesionales y apoyo a la gestión",
         "fecha_de_firma": "2025-03-04T10:15:00.000",
         "fecha_de_inicio_del_contrato": "2025-03-05T00:00:00.000",
         "fecha_de_fin_del_contrato": "2025-09-04T00:00:00.000",
@@ -206,12 +206,13 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
             modalidad_de_contratacion="Una modalidad nueva",
         ),
         contrato(20, **SIN_FIRMA, estado_contrato="Modificado"),
-        # Una fecha imposible, y tres valores que las listas no conocen. El estado existe en otros
+        # Una fecha imposible, y cuatro valores que las listas no conocen. El estado existe en otros
         # departamentos: dbt avisa y la exportación lo deja pasar.
         contrato(21, fecha_de_fin_del_contrato="2206-01-31T00:00:00.000"),
         contrato(
             22,
             estado_contrato="Prorrogado",
+            justificacion_modalidad_de="Una causal nueva",
             tipodocproveedor="Un documento nuevo",
             codigo_de_categoria_principal="V1.99999900",
         ),

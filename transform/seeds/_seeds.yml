@@ -9,7 +9,8 @@ seeds:
     description: >-
       Salario mínimo legal mensual vigente: una fila por año, con el decreto que lo fijó. Permite
       comparar en salarios mínimos valores de años distintos. Se agrega una fila cuando sale el
-      decreto del año siguiente.
+      decreto del año siguiente. Si falta, las reglas de alerta usan el último y la prueba
+      smmlv_al_dia lo avisa.
     config:
       column_types:
         anio: integer
@@ -135,6 +136,65 @@ seeds:
               arguments:
                 values: [Competitiva, Directa, Régimen especial, Otra]
 
+  - name: mapa_causales
+    description: >-
+      Las causales de la contratación directa, escritas como en la fuente, y si en ellas hay con
+      quién competir. Las reglas de alerta R05 y R06 no miran las que no lo tienen
+      (docs/alertas.md). Una causal que no esté aquí avisa en el staging y cuenta como si tuviera
+      mercado: así no deja de mirarse.
+    config:
+      column_types:
+        causal: varchar
+        sin_mercado: boolean
+    columns:
+      - name: causal
+        description: Causal, tal como la escribe la fuente.
+        data_tests: [unique, not_null]
+      - name: sin_mercado
+        description: >-
+          Verdadero si la otra parte no se escoge entre varias: es otra entidad pública, el dueño de
+          un inmueble o quien presta el dinero.
+        data_tests: [not_null]
+
+  - name: plazos_minimos
+    description: >-
+      Cuántos días hábiles hay, como mínimo, entre la primera publicación de un proceso y el cierre
+      de sus ofertas: el umbral de la regla R04. Una fila por modalidad y por cada vez que cambió la
+      norma. Son los mínimos generales. Comprar bienes en grandes almacenes pide un solo día hábil
+      (Decreto 1082 de 2015, art. 2.2.1.2.1.5.3), y la fuente no dice cuáles procesos son de esos.
+    config:
+      column_types:
+        modalidad: varchar
+        desde: date
+        dias_habiles: integer
+        norma: varchar
+        fuente_url: varchar
+    columns:
+      - name: modalidad
+        description: Modalidad competitiva, tal como la escribe la fuente.
+        data_tests:
+          - not_null
+          - relationships:
+              name: plazos_minimos_con_modalidad
+              arguments: {to: ref('mapa_modalidades'), field: modalidad}
+      - name: desde
+        description: >-
+          Primer día en que vale. El 1 de enero de 2015 es el comienzo del calendario, no el de la
+          norma, que es de antes.
+        data_tests: [not_null]
+      - name: dias_habiles
+        description: >-
+          Días hábiles. En la licitación, la selección abreviada y el concurso son los del plazo para
+          comentar el proyecto de pliego. En la mínima cuantía, desde 2022, uno para las
+          observaciones y otro para las ofertas.
+        data_tests: [not_null]
+      - name: norma
+        description: Artículo que lo fija.
+        data_tests: [not_null]
+      - name: fuente_url
+        description: Página oficial donde se leyó.
+        data_tests: [not_null]
+
   - name: mapa_fases
     description: >-
       Nombre en español de cada fase de un proceso. La fuente mezcla idiomas y mayúsculas. Solo
@@ -179,6 +239,72 @@ seeds:
       - name: muestra_nombre
         description: Falso si el nombre puede ser el de una persona, o si no se sabe qué es.
         data_tests: [not_null]
+
+  - name: reglas_alerta
+    description: >-
+      Las reglas de alerta, con su peso y su umbral: una fila por versión de cada una. Cambiar un
+      umbral, un peso o a quién aplica una regla es agregar una versión, no editar la que hay: así
+      siempre se sabe con cuál salió una alerta. docs/alertas.md las explica una por una.
+    config:
+      column_types:
+        regla: varchar
+        version: integer
+        vigente: boolean
+        nombre: varchar
+        familia: varchar
+        peso: integer
+        umbral: double
+        segundo_umbral: double
+        unidad: varchar
+        descripcion: varchar
+        fuente: varchar
+        fuente_url: varchar
+    columns:
+      - name: regla
+        description: Código de la regla, de R01 a R10.
+        data_tests: [not_null]
+      - name: version
+        description: Número de la versión. Empieza en 1.
+        data_tests: [not_null]
+      - name: vigente
+        description: Verdadero en la que se usa hoy. Hay una sola por regla, la más reciente.
+        data_tests: [not_null]
+      - name: nombre
+        description: Nombre corto. Dice qué se ve, no por qué pasó.
+        data_tests: [not_null]
+      - name: familia
+        description: >-
+          De qué hecho habla. Varias alertas de una familia suelen ser el mismo hecho visto de dos
+          formas, y en el puntaje cuenta solo la que más pesa.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Cambios, Competencia, Proveedor, Valor, Pago, Calendario]
+      - name: peso
+        description: Cuánto suma al puntaje. Cero si la regla se mide, pero no es una alerta.
+        data_tests: [not_null]
+      - name: umbral
+        description: >-
+          Desde qué valor se activa. Vacío en R04, que usa el de plazos_minimos, y en R10, que solo
+          mira si el día es hábil.
+      - name: segundo_umbral
+        description: >-
+          Lo otro que hace falta, si la regla pide dos cosas: 30 días en R02, una ventana de 30 días
+          en R06, 1.000 salarios mínimos en R07 y un grupo de 30 contratos en R08.
+      - name: unidad
+        description: En qué se miden el umbral y el valor observado.
+        data_tests: [not_null]
+      - name: descripcion
+        description: Qué mira, en una frase.
+        data_tests: [not_null]
+      - name: fuente
+        description: >-
+          La norma o el método de donde sale el umbral, o «Criterio del proyecto». Las normas se
+          leyeron en su texto oficial; no las revisó un experto.
+        data_tests: [not_null]
+      - name: fuente_url
+        description: Dónde se leyó. Vacía si es un criterio del proyecto.
 
   - name: reglas_calidad
     description: >-

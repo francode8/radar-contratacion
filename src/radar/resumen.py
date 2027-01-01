@@ -42,6 +42,9 @@ AYUDAS = {
     "ipc_al_dia": "Falta el índice de algún mes: agrega su línea a `transform/seeds/ipc.csv`. Está "
     "en el boletín del IPC, en www.dane.gov.co. Mientras tanto, los pesos constantes de ese mes "
     "son provisionales.",
+    "smmlv_al_dia": "Falta el salario mínimo de un año: agrega su línea a "
+    "`transform/seeds/smmlv.csv`, con el decreto que lo fija. Mientras tanto, las reglas de alerta "
+    "miden los contratos de ese año con el último que haya.",
     "source_convierte_": "La fuente cambió el formato de una columna: ajusta su macro en "
     "`transform/macros/limpieza.sql`.",
 }

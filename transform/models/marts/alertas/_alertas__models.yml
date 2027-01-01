@@ -1,0 +1,123 @@
+version: 2
+
+# Las alertas para revisión. Cada una es una señal que sale de una regla sobre datos públicos, y no
+# prueba ninguna irregularidad: puede tener una causa legítima o venir de un error de captura.
+# docs/alertas.md explica cada regla y sus falsos positivos.
+models:
+  - name: dim_regla
+    description: >-
+      Grano: una fila por versión de una regla de alerta. Trae qué mira, desde qué valor se activa,
+      cuánto suma al puntaje y de qué norma o método sale. docs/alertas.md las explica una por una.
+    columns:
+      - name: regla_key
+        description: La regla y su versión, «R01-1».
+        data_tests: [unique, not_null]
+      - name: regla
+        description: Código de la regla, de R01 a R10.
+      - name: version
+        description: >-
+          Número de la versión. Cambiar un umbral, un peso o a quién aplica la regla es otra versión.
+      - name: vigente
+        description: Verdadero en la que se usa hoy.
+      - name: nombre
+        description: Nombre corto. Dice qué se ve, no por qué pasó.
+      - name: familia
+        description: >-
+          De qué hecho habla. En el puntaje, de cada familia cuenta solo la alerta que más pesa.
+      - name: peso
+        description: Cuánto suma al puntaje. Cero en R10, que se mide y no es una alerta.
+      - name: umbral
+        description: >-
+          Desde qué valor se activa. Vacío en R04, que tiene un mínimo por modalidad, y en R10.
+      - name: segundo_umbral
+        description: >-
+          Lo otro que hace falta: 30 días en R02, una ventana de 30 días en R06, 1.000 salarios
+          mínimos en R07 y un grupo de 30 contratos en R08.
+      - name: unidad
+        description: En qué se miden el umbral y el valor observado.
+      - name: descripcion
+        description: Qué mira, en una frase.
+      - name: fuente
+        description: >-
+          La norma o el método de donde sale el umbral, o «Criterio del proyecto». Las normas no las
+          revisó un experto.
+      - name: fuente_url
+        description: Dónde se leyó.
+
+  - name: int_contratos__firmados
+    description: >-
+      Grano: una fila por contrato firmado, con lo que miran las reglas de alerta. Los que no tienen
+      firma, o la tienen fuera del calendario, no se evalúan.
+    columns:
+      - name: id_contrato
+        description: Identificador del contrato en SECOP II.
+        data_tests: [unique, not_null]
+      - name: entidad_key
+        description: Quién contrata, en dim_entidad.
+      - name: proveedor_key
+        description: Con quién, en dim_proveedor.
+      - name: protegido
+        description: >-
+          Verdadero si el nombre del proveedor no se publica (ADR-005). Sus alertas cuentan en las
+          cifras de la entidad y no se listan.
+        data_tests: [not_null]
+      - name: es_persona
+        description: Verdadero si el proveedor es una persona natural.
+        data_tests: [not_null]
+      - name: grupo_modalidad
+        description: El grupo de su modalidad, en dim_modalidad.
+        data_tests: [not_null]
+      - name: con_ley_80
+        description: >-
+          Verdadero en las modalidades competitivas y en la contratación directa, que siguen los
+          topes de la Ley 80 de 1993. El régimen especial tiene los suyos.
+      - name: sin_mercado
+        description: >-
+          Verdadero si es una contratación directa por una causal en la que no hay con quién competir
+          (seed mapa_causales).
+      - name: tipo_de_contrato
+        description: Tipo del contrato, tal como lo escribe la fuente.
+      - name: es_prestacion_servicios
+        description: Verdadero si es de prestación de servicios.
+      - name: clase
+        description: Clase UNSPSC de lo que se contrata. Nula si la fuente no la dice.
+      - name: familia
+        description: Familia UNSPSC, los cuatro primeros dígitos de la clase.
+      - name: id_del_proceso
+        description: El proceso del que salió, si se conoce.
+      - name: fecha_firma
+        description: Cuándo se firmó.
+        data_tests: [not_null]
+      - name: es_dia_habil
+        description: Verdadero si se firmó de lunes a viernes, en un día que no es festivo.
+      - name: nombre_dia
+        description: Día de la semana de la firma.
+      - name: es_festivo
+        description: Verdadero si se firmó en un festivo.
+      - name: smmlv
+        description: >-
+          Salario mínimo mensual del año de la firma o, si todavía no está en el seed, el último. La
+          prueba smmlv_al_dia avisa cuando falta uno.
+        data_tests:
+          - not_null:
+              name: firmados_con_salario_minimo
+      - name: valor_contrato
+        description: Su valor de hoy, con las adiciones.
+      - name: valor_contrato_constante
+        description: Ese valor, en pesos de diciembre de 2025.
+      - name: valor_inicial_estimado
+        description: Cuánto valía al firmarse. Nulo si no se conoce (N16).
+      - name: valor_al_firmarse
+        description: El valor inicial o, si no se conoce, el de hoy. Lo usan R05 y R07.
+      - name: plazo_inicial_dias
+        description: Cuántos días duraba al firmarse. Nulo si no se conoce (N17).
+      - name: dias_adicionados
+        description: Cuántos días se corrió su fin.
+      - name: n_oferentes
+        description: Cuántos proveedores se presentaron a su proceso.
+      - name: valor_de_pago_adelantado
+        description: Cuánto se paga por adelantado, según el contrato.
+      - name: dias_desde_registro
+        description: >-
+          Cuántos días llevaba el proveedor registrado en SECOP II cuando firmó. Negativo si se
+          registró después (N21) y nulo si no está en el registro (N02).

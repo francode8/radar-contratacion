@@ -42,6 +42,28 @@ TIPOS = {
         "tipo_proveedor": "VARCHAR",
         "muestra_nombre": "BOOLEAN",
     },
+    "mapa_causales": {"causal": "VARCHAR", "sin_mercado": "BOOLEAN"},
+    "plazos_minimos": {
+        "modalidad": "VARCHAR",
+        "desde": "DATE",
+        "dias_habiles": "INTEGER",
+        "norma": "VARCHAR",
+        "fuente_url": "VARCHAR",
+    },
+    "reglas_alerta": {
+        "regla": "VARCHAR",
+        "version": "INTEGER",
+        "vigente": "BOOLEAN",
+        "nombre": "VARCHAR",
+        "familia": "VARCHAR",
+        "peso": "INTEGER",
+        "umbral": "DOUBLE",
+        "segundo_umbral": "DOUBLE",
+        "unidad": "VARCHAR",
+        "descripcion": "VARCHAR",
+        "fuente": "VARCHAR",
+        "fuente_url": "VARCHAR",
+    },
     "reglas_calidad": {
         "regla": "VARCHAR",
         "tabla": "VARCHAR",
@@ -260,6 +282,73 @@ def test_mapa_de_modalidades():
     for fila in filas:
         por_grupo.setdefault(fila["grupo_modalidad"], set()).add(fila["modalidad"])
     assert por_grupo == grupos
+
+
+def test_mapa_de_causales():
+    """En seis no hay con quién competir: la otra parte es otra entidad, un inmueble o un banco."""
+    filas = {fila["causal"]: fila["sin_mercado"] for fila in _leer("mapa_causales")}
+    assert set(filas.values()) == {"true", "false"}
+    assert {causal for causal, sin_mercado in filas.items() if sin_mercado == "true"} == {
+        "Contratos o convenios Interadministrativos (valor cero)",
+        "Contratos o convenios Interadministrativos (con valor)",
+        "Arrendamiento de inmuebles",
+        "Adquisición de inmuebles",
+        "Prestamo de uso",
+        "Operaciones de Crédito Público",
+    }
+    assert "Servicios profesionales y apoyo a la gestión" in filas
+    assert len(filas) == len(_leer("mapa_causales")) == 16
+
+
+def test_cada_regla_tiene_una_version_vigente():
+    """Los pesos y los umbrales que se aprobaron. Cambiar uno pide una versión nueva y un PR."""
+    filas = _leer("reglas_alerta")
+    vigentes = {fila["regla"]: fila for fila in filas if fila["vigente"] == "true"}
+    assert {
+        regla: (f["familia"], f["peso"], f["umbral"], f["segundo_umbral"], f["unidad"])
+        for regla, f in vigentes.items()
+    } == {
+        "R01": ("Cambios", "3", "0.4", "", "razón"),
+        "R02": ("Cambios", "2", "0.5", "30", "razón"),
+        "R03": ("Competencia", "2", "1", "", "oferentes"),
+        "R04": ("Competencia", "3", "", "", "días hábiles"),
+        "R05": ("Competencia", "3", "1000", "", "salarios mínimos"),
+        "R06": ("Competencia", "3", "3", "30", "procesos"),
+        "R07": ("Proveedor", "2", "30", "1000", "días"),
+        "R08": ("Valor", "2", "3.5", "30", "z robusto"),
+        "R09": ("Pago", "2", "0.4", "", "razón"),
+        "R10": ("Calendario", "0", "", "", "día"),
+    }
+    versiones: dict[str, list[int]] = {}
+    for fila in filas:
+        versiones.setdefault(fila["regla"], []).append(int(fila["version"]))
+    for regla, numeros in versiones.items():
+        assert numeros == list(range(1, len(numeros) + 1)), regla
+        assert int(vigentes[regla]["version"]) == max(numeros), regla
+        assert sum(f["vigente"] == "true" for f in filas if f["regla"] == regla) == 1, regla
+
+
+def test_los_plazos_minimos_son_los_de_la_norma():
+    """Decreto 1082 de 2015, Ley 1474 de 2011 y Decreto 1860 de 2021, que rige tres meses después de
+    su expedición."""
+    filas = _leer("plazos_minimos")
+    plazos = {(f["modalidad"], f["desde"]): int(f["dias_habiles"]) for f in filas}
+    assert len(plazos) == len(filas)
+    assert plazos == {
+        ("Licitación pública", "2015-01-01"): 10,
+        ("Licitación pública Obra Publica", "2015-01-01"): 10,
+        ("Selección Abreviada de Menor Cuantía", "2015-01-01"): 5,
+        ("Seleccion Abreviada Menor Cuantia Sin Manifestacion Interes", "2015-01-01"): 5,
+        ("Selección abreviada subasta inversa", "2015-01-01"): 5,
+        ("Concurso de méritos abierto", "2015-01-01"): 5,
+        ("Mínima cuantía", "2015-01-01"): 1,
+        ("Mínima cuantía", "2022-03-24"): 2,
+    }
+    # Una modalidad competitiva sin plazo dejaría a todos sus contratos sin evaluar.
+    competitivas = {
+        f["modalidad"] for f in _leer("mapa_modalidades") if f["grupo_modalidad"] == "Competitiva"
+    }
+    assert {modalidad for modalidad, _ in plazos} == competitivas
 
 
 def test_mapa_de_fases_no_junta_fases_distintas():

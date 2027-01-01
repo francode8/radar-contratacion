@@ -420,6 +420,7 @@ def test_lo_que_avisa_no_detiene(build_sintetico):
     avisos = {nodo for nodo, estado in build_sintetico.estados.items() if estado == "warn"}
     assert avisos == {
         "contratos_modalidad_conocida",
+        "contratos_causal_conocida",
         "contratos_estado_conocido",
         "contratos_tipo_de_documento_conocido",
         "contratos_clase_con_nombre",
