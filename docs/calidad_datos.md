@@ -1,6 +1,6 @@
 # Calidad de los datos
 
-> **Estado:** F7 · 23-dic-2026.
+> **Estado:** F8 · 23-dic-2026.
 > **Cifras:** la foto del 22-dic-2026, con los contratos del Atlántico de todos los años (193.681). Se vuelven a calcular con `make build` y `make calidad`.
 
 SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico), y trae errores. El radar no borra ningún registro en silencio: lo marca, lo cuenta y lo explica aquí. Una regla de calidad dice que un **dato** se debe revisar antes de usarlo. No dice nada malo del contrato, de la entidad ni del proveedor.
@@ -32,6 +32,9 @@ SECOP II lo llenan los funcionarios de cada entidad (unas 150 en el Atlántico),
 | N18 | contratos | El precio de su proceso no es creíble: está a diez veces o más de lo que valía | Se marca | 72 | 193.681 | 0,04 | 1 % |
 | N19 | procesos | Competitivo y con contrato, pero dice que nadie ofertó | Queda nulo | 230 | 9.563 | 2,41 | 5 % |
 | N20 | procesos | Competitivo y con contrato, pero sin una ventana de ofertas que se pueda medir | Queda nulo | 3 | 9.563 | 0,03 | 1 % |
+| N21 | contratos | Se firmó antes de que su proveedor se registrara | Se cuenta | 901 | 191.548 | 0,47 | 2 % |
+| N22 | contratos | Vale mucho menos que los contratos parecidos | Se cuenta | 419 | 191.548 | 0,22 | 1 % |
+| N23 | contratos | No habilita el pago adelantado, pero trae un valor | Se cuenta | 13 | 193.681 | 0,01 | 1 % |
 | Q01 | contratos | Termina antes de empezar | Se marca | 23 | 193.681 | 0,01 | 1 % |
 | Q02 | contratos | Valor cero o negativo | Se marca | 654 | 193.681 | 0,34 | 2 % |
 | Q03 | contratos | Sin fecha de firma en un estado que debería tenerla | Se marca | 0 | 193.681 | 0,00 | 1 % |
@@ -80,6 +83,9 @@ La prueba `exclusiones_contadas` hace la resta en cada corrida: las filas de la 
 - **N16 · No se sabe cuánto valía al firmarse.** La fuente solo trae el valor actual. Si el contrato cambió, se usa el de su primera versión, cuando ese primer cambio es de los que casi nunca tocan el valor, o el precio de su proceso. Los que quedan nulos no tienen ninguno de los dos: 24.983 comparten el proceso con otros contratos, en 169 el proceso no trae precio, en 51 el precio no es creíble (N18), 21 no tienen proceso y en 5 el proceso dice que es de otro contrato.
 - **N17 · No se sabe cuánto duraba al firmarse.** 4.009 no traen la fecha de inicio (a uno le falta en su primera versión). 2.750 tienen una adición sin su detalle y ninguna versión anterior a ella: algo cambió y no se sabe qué. En 843 el plazo da cero o menos, y en 65 la fuente dice que se agregaron días, pero no hay ninguna modificación publicada.
 - **N18 · El precio de su proceso no es creíble.** Hacía falta para estimar el valor inicial, pero está a diez veces o más de lo que valía el contrato: en 42 por encima y en 30 por debajo. En 13 de los 72 el contrato dice que valía cero. No se usa: 51 quedan sin valor inicial y en los otros 21, donde el raro era el adjudicado, sirve el precio base. La marca es `precio_no_creible`, en `int_contratos__inicial`.
+- **N21 · Se firmó antes de que su proveedor se registrara.** Lo mira la regla de alerta R07, y con esos contratos no se puede evaluar. 892 de los 901 son de personas naturales. La mitad de los proveedores se registró 79 días o más después de la firma, así que no es un desfase de horas. Se miden solo los contratos firmados.
+- **N22 · Vale mucho menos que los contratos parecidos.** Es el otro lado de la regla de alerta R08, que solo se activa por lo alto: los de la misma clase, el mismo tipo de contrato y el mismo tipo de proveedor, y un z robusto menor que −3,5. 50 valen menos de un millón de pesos, y esos sí parecen errores al escribir el valor. Los demás no: 273 son de una sola clase, la 861017 (capacitación), donde los valores se parecen tanto que basta con valer menos de la tercera parte. También se miden solo los firmados.
+- **N23 · No habilita el pago adelantado, pero trae un valor.** Son trece, y el pago va del 15 % al 50 % del contrato: parece que el error está en la casilla y no en el monto. La regla de alerta R09 mira el monto.
 
 ### Procesos
 
@@ -122,6 +128,7 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un mart mensual distinto del que se calcula con la estrella. También pasa si un contrato llega sin su entidad: la estrella no sabría en qué departamento va | `mart_contratos_mensual_sale_de_la_estrella` |
 | Un contrato firmado sin su valor en pesos constantes: falta un mes en medio del seed `ipc` | `fct_contratos_con_valor_constante` |
 | Un contrato firmado sin salario mínimo: falta un año en medio del seed `smmlv` | `firmados_con_salario_minimo` |
+| Unos umbrales de la regla de alerta R08 en pesos de otro mes, o sin una MAD con la que dividir | `umbrales_valor_con_su_base`, `umbrales_valor_con_mad` |
 | Un proceso competitivo que falta en `ind_proceso`, sobra, o no lleva a su entidad, su modalidad o su fecha. También uno con un contrato firmado y una modalidad sin clasificar: podría ser competitivo | `ind_proceso_esta_completo`, `ind_proceso_con_entidad`, `ind_proceso_con_modalidad`, `ind_proceso_con_fecha` |
 | Proveedores cuyas partes del valor de una entidad no suman uno | `participaciones_suman_uno` |
 | Un indicador que falta o se repite, que no suma los mismos contratos que la estrella o que no lleva a su entidad o a su año | `ind_entidad_anual_grano_unico`, `ind_entidad_anual_cuadra`, `ind_entidad_anual_con_entidad`, `ind_entidad_anual_con_fecha` |
@@ -139,6 +146,7 @@ Una prueba **detiene** si, con ese dato, las cifras saldrían mal: `dbt build` t
 | Un valor cero o negativo, o una fecha fuera de rango (antes de 2015, o más de diez años después de la foto) | `contratos_valor_positivo`, `contratos_fechas_en_rango` |
 | Un mes que el DANE ya publicó y que falta en el seed `ipc` | `ipc_al_dia` |
 | Un año que ya empezó y que falta en el seed `smmlv` | `smmlv_al_dia` |
+| Unos umbrales de la regla de alerta R08 con más de un año, o a los que les falta el grupo de más del 1 % de los contratos | `umbrales_valor_al_dia` |
 | Una tabla con más de diez días sin datos nuevos | `make frescura` |
 
 Hoy `make build` da cinco avisos: 2.943 contratos sin su proveedor en el registro (N02), 654 con valor cero (Q02), 41 sin proceso (N07), 10 con una fecha fuera de rango y 6 con una clase UNSPSC sin nombre.
@@ -164,6 +172,7 @@ Un *seed* es un CSV pequeño que se versiona con el código (`transform/seeds/`)
 | `plazos_minimos` | Cuántos días hábiles hay, como mínimo, para presentar ofertas en cada modalidad | Decreto 1082 de 2015, Ley 1474 de 2011 y Decreto 1860 de 2021 | Si cambia la norma |
 | `reglas_alerta` | Las reglas de alerta, con su peso, su umbral y su norma | Propia | Al cambiar una regla: se agrega otra versión |
 | `reglas_calidad` | Estas reglas, con su tratamiento y su tope | Propia | Al cambiar una regla |
+| `umbrales_valor` | Cuánto suelen valer los contratos parecidos, para la regla de alerta R08 | Propia, con los contratos de la foto | Con `make umbrales`, si `make build` avisa ([cómo](operacion.md#qué-viene)) |
 | `unspsc` | Nombre de cada clase UNSPSC, su familia y su grupo | SECOP I ([`f789-7hwg`](https://www.datos.gov.co/d/f789-7hwg)), CC BY-SA 4.0 | Con `make unspsc`, si `make build` avisa de una clase nueva |
 
 `unspsc` trae 1.088 de las 1.091 clases que usan los contratos: SECOP I tampoco les pone nombre a las otras tres.

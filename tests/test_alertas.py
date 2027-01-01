@@ -12,6 +12,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from conftest import RAIZ
 from muestra_sintetica import (
     AVISO,
     DIA,
@@ -23,7 +24,9 @@ from muestra_sintetica import (
     proceso,
     proveedor,
 )
+from radar.semillas import umbrales
 
+SEED_UMBRALES = RAIZ / "transform" / "seeds" / "umbrales_valor.csv"
 MINIMA, DIRECTA = "Mínima cuantía", "Contratación directa"
 ESPECIAL, VENTA = "Contratación régimen especial", "Enajenación de bienes con subasta"
 REGLAS = {
@@ -33,11 +36,16 @@ REGLAS = {
     "R04": "alerta_r04_ventana_corta",
     "R05": "alerta_r05_directa_alto_valor",
     "R06": "alerta_r06_procesos_seguidos",
+    "R07": "alerta_r07_proveedor_nuevo",
+    "R08": "alerta_r08_valor_atipico",
+    "R09": "alerta_r09_pago_adelantado",
+    "R10": "alerta_r10_dia_no_habil",
 }
 MODELOS = (
     "+int_contratos__firmados",
     "+dim_regla",
     "dim_entidad",
+    "int_grupos__umbrales",
     *(f"+{m}" for m in REGLAS.values()),
 )
 
@@ -58,7 +66,7 @@ def _empresa(numero: int) -> dict[str, str]:
     }
 
 
-def _registrada(numero: int, cuando: str) -> dict[str, str]:
+def _registrada(numero: int, cuando: str | None) -> dict[str, str]:
     """El registro de ``_empresa(numero)``. La fuente escribe la hora en UTC."""
     return proveedor(
         numero, fecha_creacion=cuando, tipo_empresa="Sociedad por acciones simplificada"
@@ -439,6 +447,150 @@ SEGUIDOS = (
     _compras(648, 79, "2025-03-20", modalidad_de_contratacion=ESPECIAL),
 )
 
+# --- R07: proveedores recién registrados ---------------------------------------------------------
+
+
+def _estrenado(
+    numero: int, registrado: str | None, valor: str = DOS_MIL_MILLONES, **cambios: str
+) -> Filas:
+    """Un contrato del 4 de marzo de 2025 con una empresa que se registró ese día en SECOP II."""
+    cuando = f"{registrado}T12:00:00.000" if registrado else None
+    return {
+        "contratos": [contrato(numero, valor_del_contrato=valor, **_empresa(numero), **cambios)],
+        "proveedores": [_registrada(numero, cuando)],
+    }
+
+
+DIEZ_DIAS_ANTES = "2025-02-22"
+
+ESTRENADOS = (
+    _estrenado(700, "2025-03-04"),
+    _estrenado(701, "2025-02-03"),
+    _estrenado(702, "2025-02-02"),
+    _estrenado(703, DIEZ_DIAS_ANTES, "1423500000"),
+    _estrenado(704, DIEZ_DIAS_ANTES, "1423500100"),
+    # Pasa del límite solo con la adición.
+    _cambiado(705, 1_400_000_000, (1_500_000_000, EN_MAYO), **_empresa(705)),
+    {"proveedores": [_registrada(705, f"{DIEZ_DIAS_ANTES}T12:00:00.000")]},
+    # Firmó un día antes de registrarse, el registro no dice cuándo, y no se sabe por cuánto.
+    _estrenado(706, "2025-03-05"),
+    _estrenado(707, None),
+    _estrenado(708, DIEZ_DIAS_ANTES, "0"),
+    # Lo mismo, con una persona.
+    {
+        "contratos": [
+            contrato(
+                709,
+                valor_del_contrato=DOS_MIL_MILLONES,
+                documento_proveedor="1000000709",
+                codigo_proveedor="700000709",
+            )
+        ],
+        "proveedores": [proveedor(709, fecha_creacion=f"{DIEZ_DIAS_ANTES}T12:00:00.000")],
+    },
+)
+
+# --- R08: valores atípicos -----------------------------------------------------------------------
+# Dos grupos inventados, que reemplazan a los del seed: suministros de la clase 432115 con empresas,
+# con una mediana de un millón, y con personas, con una de cien millones. Con esta MAD, el z es la
+# mitad del logaritmo de cuántas veces vale la mediana.
+
+UMBRALES = """
+    INSERT INTO main.umbrales_valor
+        (clase, tipo_de_contrato, es_persona, mediana_log, mad_log, contratos, foto, ipc_base)
+    VALUES
+        ('432115', 'Suministros', false, 13.815511, 1.349, 30, '2026-12-21', '2025-12-01'),
+        ('432115', 'Suministros', true, 18.420681, 1.349, 30, '2026-12-21', '2025-12-01')
+"""
+
+
+def _comparado(numero: int, valor: str, **cambios: str) -> Filas:
+    """Un suministro de una empresa. En diciembre de 2025, un peso es un peso constante."""
+    partes = {
+        "tipo_de_contrato": "Suministros",
+        "codigo_de_categoria_principal": "V1.43211500",
+        "valor_del_contrato": valor,
+    }
+    partes |= _empresa(numero) | _firmado("2025-12-10") | cambios
+    return {"contratos": [contrato(numero, **partes)]}
+
+
+UNA_PERSONA = {
+    "tipodocproveedor": "Cédula de Ciudadanía",
+    "documento_proveedor": "1000000805",
+    "proveedor_adjudicado": "Persona Ficticia Cinco",
+}
+
+COMPARADOS = (
+    # e⁷ veces la mediana, y un poco más.
+    _comparado(800, "1096633158"),
+    _comparado(801, "1096900000"),
+    _comparado(802, "1000000"),
+    _comparado(803, "335"),
+    # Mil millones de diciembre de 2018 son 1.522,7 millones de hoy.
+    _comparado(804, "1000000000", **_firmado("2018-12-10")),
+    _comparado(805, "1522700000", **UNA_PERSONA),
+    _comparado(806, "1522700000", tipo_de_contrato="Obra"),
+    _comparado(807, "1522700000", codigo_de_categoria_principal="V1.43211900"),
+    _comparado(808, "1522700000", codigo_de_categoria_principal="UNSPECIFIED"),
+    _comparado(809, "0"),
+    _comparado(810, "-5"),
+)
+
+# --- R09 y R10: el pago y el día -----------------------------------------------------------------
+
+
+def _adelantado(numero: int, valor: str, pago: str | None, **cambios: str) -> Filas:
+    partes = {"valor_del_contrato": valor, "valor_de_pago_adelantado": pago} | cambios
+    return {"contratos": [contrato(numero, habilita_pago_adelantado="Si", **partes)]}
+
+
+ADELANTADOS = (
+    # Justo 40 %. En coma flotante, 7,6 ÷ 19 da 0,39999999999999997.
+    _adelantado(900, "19000000", "7600000"),
+    _adelantado(901, "10000000", "3999000"),
+    _adelantado(902, "10000000", "4500000", modalidad_de_contratacion=MINIMA),
+    _adelantado(903, "10000000", "0"),
+    _adelantado(904, "0", "4500000"),
+    _adelantado(905, "10000000", None),
+    _adelantado(906, "10000000", "4500000", modalidad_de_contratacion=ESPECIAL),
+    _adelantado(907, "10000000", "4500000", modalidad_de_contratacion=VENTA),
+)
+EN_SU_DIA = {
+    "contratos": [
+        contrato(1000, **_firmado("2025-03-07")),
+        contrato(1001, **_firmado("2025-03-08")),
+        contrato(1002, **_firmado("2025-03-09")),
+        contrato(1003, **_firmado("2025-03-24")),
+        contrato(1004, **_firmado("2025-03-08"), modalidad_de_contratacion=ESPECIAL),
+    ]
+}
+
+# --- Los umbrales de R08 con los datos de hoy ----------------------------------------------------
+# De diciembre de 2018, así que en pesos de hoy cada uno vale 1,5227 veces más.
+
+UN_MILLON, CUATRO_MILLONES = "1000000", "4000000"
+
+
+def _parecidos(desde: int, clase: str, *valores: str) -> Filas:
+    partes = {"codigo_de_categoria_principal": f"V1.{clase}00"} | _firmado("2018-12-10")
+    return {
+        "contratos": [
+            contrato(desde + i, valor_del_contrato=valor, **partes)
+            for i, valor in enumerate(valores)
+        ]
+    }
+
+
+PARECIDOS = (
+    # Treinta, la mitad de un millón y la mitad de cuatro. El que vale cero no cuenta.
+    _parecidos(1100, "432116", *[UN_MILLON, CUATRO_MILLONES] * 15, "0"),
+    # Veintinueve, y otro que vale cero.
+    _parecidos(1131, "432117", *[UN_MILLON, CUATRO_MILLONES] * 14, UN_MILLON, "0"),
+    # Treinta, pero más de la mitad vale lo mismo: la MAD es cero.
+    _parecidos(1161, "432118", *[UN_MILLON] * 16, *[CUATRO_MILLONES] * 14),
+)
+
 GRUPOS = (
     FIRMADOS,
     *ADICIONADOS,
@@ -447,6 +599,11 @@ GRUPOS = (
     *VENTANAS,
     *DIRECTOS,
     *SEGUIDOS,
+    *ESTRENADOS,
+    *COMPARADOS,
+    *ADELANTADOS,
+    EN_SU_DIA,
+    *PARECIDOS,
 )
 
 
@@ -475,12 +632,17 @@ def _estados(resultado) -> dict[str, str]:
 
 
 def _construir(correr_dbt, carpeta: Path, dia: str = DIA, **filas) -> Path:
-    """La base con esas filas. El salario mínimo queda hasta 2026 aunque el seed ya traiga más años:
-    así ninguna cuenta cambia cuando se actualice."""
+    """La base con esas filas. El salario mínimo queda hasta 2026 aunque el seed ya traiga más años,
+    y los umbrales de R08 son los de aquí: así ninguna cuenta cambia cuando se actualicen."""
     raw, warehouse = carpeta / "raw", carpeta / "radar.duckdb"
     escribir_raw(raw, filas, dia)
     assert correr_dbt(raw, warehouse, "seed").success
-    _ejecutar(warehouse, "DELETE FROM main.smmlv WHERE anio > 2026")
+    _ejecutar(
+        warehouse,
+        "DELETE FROM main.smmlv WHERE anio > 2026",
+        "DELETE FROM main.umbrales_valor",
+        UMBRALES,
+    )
     modelos = ("--select", *MODELOS, "--indirect-selection", "cautious")
     resultado = correr_dbt(raw, warehouse, "build", *modelos, "--exclude-resource-type", "seed")
     malos = {n: e for n, e in _estados(resultado).items() if e in {"fail", "error"}}
@@ -885,6 +1047,152 @@ def test_r06_a_quien_aplica(base):
     assert not {634, 635, 636, *range(640, 646), 648} & r06.keys()
 
 
+def test_r07_en_sus_limites(base):
+    """Menos de 30 días en el registro, y más de mil salarios mínimos al firmarse."""
+    r07 = _evaluadas(base, "R07", 700)
+    assert r07[700] == (0.0, True)
+    assert r07[701] == (29.0, True)
+    assert r07[702] == (30.0, False)
+    assert r07[703] == (10.0, False)
+    assert r07[704] == (10.0, True)
+    assert r07[705] == (10.0, False)
+
+
+def test_r07_no_evaluable_y_a_quien_aplica(base):
+    """Solo a las empresas: el registro de una persona no se mira."""
+    r07 = _evaluadas(base, "R07", 700)
+    assert r07[706] == r07[707] == r07[708] == SIN_EVALUAR
+    assert r07.keys() == set(range(700, 709))
+
+
+def test_r08_a_mano(base):
+    """Muy por encima de los parecidos. Lo que está muy por debajo se cuenta aparte (N22)."""
+    r08 = _evaluadas(base, "R08", 800)
+    assert r08[800] == (3.5, False)
+    assert r08[801] == (3.5001, True)
+    assert r08[802] == (0.0, False)
+    assert r08[803] == (-4.0007, False)
+
+
+def test_r08_compara_en_pesos_constantes(base):
+    """En pesos corrientes el z sería 3,45."""
+    assert _evaluadas(base, "R08", 800)[804] == (3.6641, True)
+
+
+def test_r08_no_compara_personas_con_empresas(base):
+    assert _evaluadas(base, "R08", 800)[805] == (1.3615, False)
+
+
+def test_no_evaluable_no_es_inactiva(base):
+    """Sin parecidos, sin clase o con un valor que no puede ser."""
+    r08 = _evaluadas(base, "R08", 800)
+    assert {r08[numero] for numero in range(806, 811)} == {SIN_EVALUAR}
+    assert r08.keys() == set(range(800, 811))
+
+
+def test_un_umbral_no_cambia_con_contratos_nuevos(correr_dbt, base, tmp_path):
+    """Cincuenta contratos más, mil veces más caros, no mueven a los que ya estaban."""
+    warehouse = _copia(
+        base,
+        tmp_path,
+        "INSERT INTO main.int_contratos__firmados SELECT firmados.* REPLACE ("
+        "    'CO1.PCCNTR.' || (1900000 + i) AS id_contrato, "
+        "    1000 * valor_contrato_constante * (1 + i) AS valor_contrato_constante"
+        ") FROM main.int_contratos__firmados AS firmados, range(50) AS t (i) "
+        f"WHERE id_contrato = '{_id(801)}'",
+    )
+    modelos = ("--select", "int_grupos__umbrales", REGLAS["R08"])
+    assert correr_dbt(base.parent / "raw", warehouse, "run", *modelos).success
+    suministros = "SELECT contratos FROM main.int_grupos__umbrales WHERE clase = '432115'"
+    assert (_consultar(base, suministros), len(_consultar(warehouse, suministros))) == ([], 1)
+    assert _evaluadas(warehouse, "R08", 800) == _evaluadas(base, "R08", 800)
+
+
+def test_r09_en_su_limite(base):
+    r09 = _evaluadas(base, "R09", 900)
+    assert r09[900] == (0.4, True)
+    assert r09[901] == (0.3999, False)
+    assert r09[902] == (0.45, True)
+    assert r09[903] == (0.0, False)
+
+
+def test_r09_solo_con_la_ley_80(base):
+    r09 = _evaluadas(base, "R09", 900)
+    assert r09[904] == r09[905] == SIN_EVALUAR
+    assert r09.keys() == set(range(900, 906))
+
+
+def test_r10_sabado_domingo_festivo_y_habil(base):
+    """Aplica a todos."""
+    r10 = _evaluadas(base, "R10", 1000)
+    assert r10 == {1000: (0.0, False)} | dict.fromkeys(range(1001, 1005), (1.0, True))
+
+
+def test_los_grupos_que_alcanzan_para_r08(base):
+    """Treinta contratos o más, y que no casi todos valgan lo mismo. En pesos de hoy son quince de
+    1.522.700 y quince de 6.090.800: la mediana de los logaritmos es la de 3.045.400, y todos están
+    a un logaritmo de 2."""
+    columnas = "tipo_de_contrato, es_persona, mediana_log, mad_log, contratos, foto, ipc_base"
+    grupos = _consultar(
+        base,
+        f"SELECT clase, {columnas} FROM main.int_grupos__umbrales WHERE starts_with(clase, '4321')",
+    )
+    servicios = ("432116", "Prestación de servicios", True)
+    assert grupos == [
+        (*servicios, 14.929143, 0.693147, 30, date.fromisoformat(DIA), date(2025, 12, 1))
+    ]
+
+
+def test_make_umbrales_escribe_el_seed(base, tmp_path, capsys):
+    """Las mismas columnas del seed versionado, y los mismos números de la base."""
+    archivo = tmp_path / "umbrales_valor.csv"
+    assert umbrales.main(["--base", str(base), "--archivo", str(archivo)]) == 0
+    encabezado, *filas = archivo.read_text(encoding="utf-8").splitlines()
+    assert encabezado == SEED_UMBRALES.read_text(encoding="utf-8").splitlines()[0]
+    esperada = f"432116,Prestación de servicios,true,14.929143,0.693147,30,{DIA},2025-12-01"
+    assert esperada in filas
+    assert f"Grupos: {len(filas)}." in capsys.readouterr().out
+
+
+def test_avisa_si_los_umbrales_envejecen(correr_dbt, base, tmp_path):
+    """La foto del seed tiene más de un año, o le falta más de un contrato de cada cien."""
+    prueba = _compilada(correr_dbt, "umbrales_valor_al_dia")
+
+    def _motivos(foto: str, sin_umbral: int) -> list[str]:
+        grupo = "'{}', 'Suministros', false, 1, 1, {}, DATE '2026-12-21', DATE '2025-12-01'"
+        copia = _copia(
+            base,
+            tmp_path,
+            f"UPDATE main.umbrales_valor SET foto = DATE '{foto}'",
+            "DELETE FROM main.int_grupos__umbrales",
+            f"INSERT INTO main.int_grupos__umbrales VALUES ({grupo.format('432115', 990)})",
+            f"INSERT INTO main.int_grupos__umbrales VALUES ({grupo.format('999999', sin_umbral)})",
+        )
+        return [motivo for (motivo, *_) in _consultar(copia, prueba)]
+
+    # La foto de los datos es del 21 de diciembre de 2026.
+    assert _motivos("2025-12-21", 10) == []
+    assert _motivos("2025-12-20", 10) == ["La foto del seed tiene más de un año"]
+    assert _motivos("2025-12-21", 11) == ["A más del 1 % de los contratos les falta su grupo"]
+
+
+def test_unos_umbrales_viejos_avisan_y_no_detienen(correr_dbt, base, tmp_path):
+    warehouse = _copia(base, tmp_path, "UPDATE main.umbrales_valor SET foto = DATE '2024-01-01'")
+    raw = base.parent / "raw"
+    resultado = correr_dbt(raw, warehouse, "test", "--select", "umbrales_valor_al_dia")
+    assert (resultado.success, _estados(resultado)) == (True, {"umbrales_valor_al_dia": "warn"})
+
+
+def test_otra_base_del_ipc_detiene_el_build(correr_dbt, base, tmp_path):
+    """Los umbrales están en pesos de un mes: si ese mes cambia, no se pueden comparar."""
+    cambio = "UPDATE main.umbrales_valor SET ipc_base = DATE '2026-12-01' WHERE es_persona"
+    warehouse = _copia(base, tmp_path, cambio)
+    raw, prueba = base.parent / "raw", "umbrales_valor_con_su_base"
+    assert correr_dbt(raw, base, "test", "--select", prueba).success
+    resultado = correr_dbt(raw, warehouse, "test", "--select", prueba)
+    assert (resultado.success, _estados(resultado)) == (False, {prueba: "fail"})
+
+
 @pytest.mark.parametrize(
     ("regla", "numero", "frase"),
     [
@@ -932,6 +1240,26 @@ def test_r06_a_quien_aplica(base):
             "Es parte de 3 procesos de la misma entidad con el mismo proveedor y la misma familia "
             "de productos, firmados en 30 días; se revisa desde 3.",
         ),
+        (
+            "R07",
+            700,
+            "El proveedor se registró en SECOP II 0 días antes de firmar por $2.000 millones; se "
+            "revisa con menos de 30 días y más de 1.000 salarios mínimos.",
+        ),
+        (
+            "R08",
+            804,
+            "Vale 1.522,7 veces la mediana de los contratos parecidos: la misma clase, el mismo "
+            "tipo de contrato y el mismo tipo de proveedor.",
+        ),
+        (
+            "R09",
+            902,
+            "El pago adelantado es el 45,0 % de su valor; se revisa desde el 40 %, porque el tope "
+            "de la Ley 80 es el 50 %.",
+        ),
+        ("R10", 1001, "Se firmó un sábado, que no es día hábil."),
+        ("R10", 1003, "Se firmó un lunes festivo, que no es día hábil."),
         ("R01", 102, None),
         ("R01", 112, None),
         ("R02", 203, None),
@@ -944,6 +1272,13 @@ def test_r06_a_quien_aplica(base):
         ("R05", 504, None),
         ("R06", 600, None),
         ("R06", 630, None),
+        ("R07", 703, None),
+        ("R07", 706, None),
+        ("R08", 803, None),
+        ("R08", 809, None),
+        ("R09", 901, None),
+        ("R09", 904, None),
+        ("R10", 1000, None),
     ],
 )
 def test_cada_alerta_se_explica_en_una_frase(base, regla, numero, frase):

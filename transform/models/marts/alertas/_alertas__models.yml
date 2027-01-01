@@ -178,3 +178,57 @@ models:
       los que siguen la Ley 80, menos los de las causales en las que no hay con quién competir y los
       servicios contratados de forma directa.
     columns: *columnas_de_una_regla
+
+  - name: alerta_r07_proveedor_nuevo
+    description: >-
+      Grano: una fila por contrato al que le aplica R07, «Proveedor recién registrado»: los que
+      firmó una empresa cuyo nombre se publica. Con las personas no dice nada, porque se registran
+      cuando las van a contratar.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r08_valor_atipico
+    description: >-
+      Grano: una fila por contrato firmado, porque R08, «Valor atípico», aplica a todos. Compara con
+      los umbrales fijos del seed umbrales_valor. Los que valen mucho menos que los parecidos no se
+      activan: los cuenta la regla de calidad N22.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r09_pago_adelantado
+    description: >-
+      Grano: una fila por contrato al que le aplica R09, «Pago adelantado alto»: los que siguen la
+      Ley 80.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r10_dia_no_habil
+    description: >-
+      Grano: una fila por contrato firmado, porque R10, «Firma en día no hábil», aplica a todos. Pesa
+      cero: se mide, pero no suma puntaje ni sale como alerta.
+    columns: *columnas_de_una_regla
+
+  - name: int_grupos__umbrales
+    description: >-
+      Cuánto suelen valer hoy los contratos parecidos. Grano: una fila por clase UNSPSC, tipo de
+      contrato y tipo de proveedor, si el grupo tiene 30 contratos o más y no casi todos valen lo
+      mismo. make umbrales la copia al seed umbrales_valor, que es con el que compara la regla R08.
+    columns:
+      - name: clase
+        description: Clase UNSPSC, seis dígitos.
+        data_tests: [not_null]
+      - name: tipo_de_contrato
+        description: Tipo de contrato, tal como lo escribe la fuente.
+        data_tests: [not_null]
+      - name: es_persona
+        description: Si el proveedor es una persona natural.
+        data_tests: [not_null]
+      - name: mediana_log
+        description: Mediana del logaritmo natural del valor, en pesos constantes.
+      - name: mad_log
+        description: >-
+          MAD, la desviación absoluta mediana: qué tan lejos de la mediana está un contrato
+          corriente, también en logaritmos.
+      - name: contratos
+        description: Contratos firmados del grupo con un valor mayor que cero.
+      - name: foto
+        description: Fecha de los datos.
+      - name: ipc_base
+        description: Mes de los pesos constantes, el de la variable ipc_base.

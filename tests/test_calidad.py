@@ -50,6 +50,9 @@ CONTEOS_DE_LA_MUESTRA = {
     "N18": (1, 23),
     "N19": (1, 2),
     "N20": (1, 2),
+    "N21": (1, 21),
+    "N22": (1, 21),
+    "N23": (1, 23),
 }
 
 
@@ -336,7 +339,7 @@ def test_el_documento_dice_que_prueba_avisa_y_cual_detiene(build_sintetico):
     estados = build_sintetico.estados
     avisan = nombradas("Avisa")
     en_la_muestra = {prueba for prueba, estado in estados.items() if estado == "warn"}
-    assert avisan == en_la_muestra | {"ipc_al_dia", "smmlv_al_dia"}
+    assert avisan == en_la_muestra | {"ipc_al_dia", "smmlv_al_dia", "umbrales_valor_al_dia"}
     for nombre in nombradas("Detiene"):
         # `unique`, `convierte` y las otras genéricas llevan la tabla y la columna en su nombre.
         pruebas = {p for p in estados if re.match(rf"(source_)?{nombre}(_|$)", p)}

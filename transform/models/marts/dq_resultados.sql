@@ -3,7 +3,7 @@
 -- tabla que mide, y su total son las filas de esa tabla.
 {% set reglas_por_tabla = {
     'calidad': ['q01', 'q02', 'q03', 'q04', 'q05', 'q06'],
-    'contratos': ['e01', 'n02', 'n07', 'n10', 'n11'],
+    'contratos': ['e01', 'n02', 'n07', 'n10', 'n11', 'n23'],
     'contratos_fuente': ['n01'],
     'proveedores_fuente': ['n03'],
     'procesos': ['n04'],
@@ -13,6 +13,7 @@
     'proveedores': ['n13'],
     'hechos': ['n14', 'n15', 'n16', 'n17'],
     'iniciales': ['n18'],
+    'firmados': ['n21', 'n22'],
 } %}
 
 with calidad as (
@@ -37,7 +38,8 @@ contratos as (
                 and cruces.id_del_proceso is not null
         ) as n07,
         contratos.codigo_unspsc is null as n10,
-        contratos.ciudad is null as n11
+        contratos.ciudad is null as n11,
+        not contratos.habilita_pago_adelantado and contratos.valor_de_pago_adelantado > 0 as n23
     from {{ ref('stg_secop__contratos') }} as contratos
 ),
 
@@ -115,6 +117,16 @@ hechos as (
 iniciales as (
     select precio_no_creible as n18
     from {{ ref('int_contratos__inicial') }}
+),
+
+-- Lo que encontraron las reglas de alerta y no es una alerta.
+firmados as (
+    select
+        firmados.dias_desde_registro < 0 as n21,
+        valores.valor_observado < -valores.umbral as n22
+    from {{ ref('int_contratos__firmados') }} as firmados
+    left join {{ ref('alerta_r08_valor_atipico') }} as valores
+        on firmados.id_contrato = valores.id_contrato
 ),
 
 conteos as (

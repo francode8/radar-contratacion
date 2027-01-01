@@ -173,19 +173,21 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         # Sin modalidad. Está firmado, así que sale en el mart como «No Definido».
         contrato(3, modalidad_de_contratacion="No Definido"),
         # Duraciones que no dicen cuánto: solo la unidad, o nada. No son un error de conversión.
-        contrato(4, duraci_n_del_contrato="Dia(s)"),
+        # El primero, además, se firmó antes de que su proveedor se registrara.
+        contrato(4, duraci_n_del_contrato="Dia(s)", codigo_proveedor="700000004"),
         contrato(5, duraci_n_del_contrato="No definido"),
         # El mismo mes, con dos modalidades, y dos contratos del mismo valor en una de ellas.
-        contrato(6, **FIRMADO_EN_JUNIO),
+        # Uno de ellos dice que no habilita el pago adelantado, y trae un valor.
+        contrato(6, **FIRMADO_EN_JUNIO, valor_de_pago_adelantado="3000000"),
         contrato(7, **FIRMADO_EN_JUNIO),
         contrato(8, **FIRMADO_EN_JUNIO, modalidad_de_contratacion="Mínima cuantía"),
         # La entidad con otro nombre. Es también la primera de las cuatro formas en que un contrato
         # encuentra, o no, su proceso: por el aviso, porque es el único de su portafolio, sin poder
-        # escoger entre dos, y sin ninguno.
+        # escoger entre dos, y sin ninguno. El último vale mucho menos que los contratos parecidos.
         contrato(10, nombre_entidad="ALCALDÍA FICTICIA CON OTRO NOMBRE"),
         contrato(11, urlproceso="No Definido"),
         contrato(12, urlproceso=f"{AVISO}CO1.NTC.999"),
-        contrato(13, proceso_de_compra="CO1.BDOS.2999999"),
+        contrato(13, proceso_de_compra="CO1.BDOS.2999999", valor_del_contrato="1000"),
         # El proveedor no está en el registro.
         contrato(14, codigo_proveedor="799999999"),
         # Termina antes de empezar.
@@ -275,7 +277,7 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         proveedor(3, fecha_creacion="2024-05-01T00:00:00.000"),
         proveedor(3, fecha_creacion="2020-01-01T00:00:00.000"),
         # Sin departamento.
-        proveedor(4, departamento="No Provisto"),
+        proveedor(4, departamento="No Provisto", fecha_creacion="2025-04-01T12:00:00.000"),
         # Un tipo de empresa que el mapa no conoce.
         proveedor(5, tipo_empresa="Un tipo nuevo"),
     ],

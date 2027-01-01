@@ -45,6 +45,12 @@ AYUDAS = {
     "smmlv_al_dia": "Falta el salario mínimo de un año: agrega su línea a "
     "`transform/seeds/smmlv.csv`, con el decreto que lo fija. Mientras tanto, las reglas de alerta "
     "miden los contratos de ese año con el último que haya.",
+    "umbrales_valor_al_dia": "Los umbrales de la regla R08 ya son viejos: corre `make umbrales` y "
+    "sube la versión de la regla, como dice `docs/operacion.md`. Mientras tanto, R08 compara con "
+    "los de antes.",
+    "umbrales_valor_con_su_base": "Cambió el mes de los pesos constantes, y los umbrales de la "
+    "regla R08 siguen en los de antes: corre `make umbrales`, sube la versión de la regla y repite "
+    "`make build`.",
     "source_convierte_": "La fuente cambió el formato de una columna: ajusta su macro en "
     "`transform/macros/limpieza.sql`.",
 }

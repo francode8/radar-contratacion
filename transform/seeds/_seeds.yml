@@ -306,6 +306,63 @@ seeds:
       - name: fuente_url
         description: Dónde se leyó. Vacía si es un criterio del proyecto.
 
+  - name: umbrales_valor
+    description: >-
+      Cuánto suelen valer los contratos parecidos: con esto compara la regla R08. Una fila por clase
+      UNSPSC, tipo de contrato y tipo de proveedor, si el grupo tiene 30 contratos o más y no casi
+      todos valen lo mismo. Está fijo a propósito: si se recalculara cada semana, un contrato viejo
+      ganaría o perdería la alerta sin haber cambiado. Lo escribe make umbrales con lo que haya en
+      int_grupos__umbrales, y cada vez que cambia es otra versión de R08.
+    config:
+      column_types:
+        clase: varchar
+        tipo_de_contrato: varchar
+        es_persona: boolean
+        mediana_log: double
+        mad_log: double
+        contratos: integer
+        foto: date
+        ipc_base: date
+    columns:
+      - name: clase
+        description: Clase UNSPSC, seis dígitos.
+        data_tests: [not_null]
+      - name: tipo_de_contrato
+        description: Tipo de contrato, tal como lo escribe la fuente.
+        data_tests: [not_null]
+      - name: es_persona
+        description: >-
+          Si el proveedor es una persona natural. Sus honorarios son mucho más pequeños que lo que
+          cobra una empresa por la misma clase de servicio.
+        data_tests: [not_null]
+      - name: mediana_log
+        description: >-
+          Mediana del logaritmo natural del valor, en pesos constantes: la mitad de los contratos
+          del grupo vale menos, y la otra mitad, más.
+        data_tests: [not_null]
+      - name: mad_log
+        description: >-
+          MAD, la desviación absoluta mediana: qué tan lejos de la mediana está un contrato
+          corriente, también en logaritmos. Mayor que cero.
+        data_tests:
+          - not_null
+          - entre:
+              name: umbrales_valor_con_mad
+              arguments: {desde: 0.000001}
+      - name: contratos
+        description: Con cuántos contratos se calcularon.
+        data_tests: [not_null]
+      - name: foto
+        description: >-
+          De qué día eran los datos. Si los de hoy son más de un año posteriores, la prueba
+          umbrales_valor_al_dia avisa.
+        data_tests: [not_null]
+      - name: ipc_base
+        description: >-
+          De qué mes son los pesos constantes. Si cambia la variable ipc_base, la prueba
+          umbrales_valor_con_su_base detiene el build hasta que se vuelvan a calcular.
+        data_tests: [not_null]
+
   - name: reglas_calidad
     description: >-
       Reglas de calidad de los datos: qué problema busca cada una, en qué tabla y qué se hace con
