@@ -1,7 +1,7 @@
 # El tablero
 
 > **Estado:** F9 · boceto del 2-ene-2027, por aprobar. Todavía no hay nada construido en Power BI.
-> **Cifras:** la foto del 1-ene-2027, con los contratos firmados del Atlántico. Los demás documentos usan la del 22-dic-2026, y por eso algunas cambian. Donde dice «Datos inventados», las entidades, los proveedores y sus números son de ejemplo.
+> **Cifras:** la foto del 1-ene-2027, con los contratos firmados del Atlántico. Los demás documentos usan la del 22-dic-2026, y por eso algunas cambian. Las de las alertas pueden cambiar con la [validación](validacion_alertas.md), que está en curso. Donde dice «Datos inventados», las entidades, los proveedores y sus números son de ejemplo.
 > **Aviso:** Las alertas son señales calculadas con reglas sobre datos públicos de SECOP II. No constituyen prueba ni indicio de irregularidad: pueden tener causas legítimas o deberse a errores de captura en la fuente. Verifique siempre el expediente en SECOP II antes de sacar conclusiones. Fuente: Colombia Compra Eficiente, datos.gov.co (CC BY-SA 4.0).
 
 Son ocho páginas que responden las [seis preguntas](diseno_tecnico.md#subpreguntas) del proyecto. Aquí se ve cada una, y se dice de dónde salen sus cifras, qué no se puede concluir de ella y cómo se construye en Power BI.
