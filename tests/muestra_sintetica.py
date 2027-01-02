@@ -304,10 +304,10 @@ def escribir_raw(raw: Path, filas: Mapping[str, list[dict[str, str]]], dia: str 
             carpeta.mkdir(parents=True, exist_ok=True)
             columnas = ", ".join(f'"{columna}" VARCHAR' for columna in dataset.columnas)
             con.execute(f"CREATE OR REPLACE TABLE t ({columnas})")
-            valores = [[fila.get(c) for c in dataset.columnas] for fila in filas.get(tabla, [])]
-            if valores:
-                marcas = ", ".join("?" for _ in dataset.columnas)
-                con.executemany(f"INSERT INTO t VALUES ({marcas})", valores)
+            # Una lista por columna: fila por fila, miles de contratos tardan medio minuto.
+            valores = [[fila.get(c) for fila in filas.get(tabla, [])] for c in dataset.columnas]
+            listas = ", ".join("unnest(?::VARCHAR[])" for _ in dataset.columnas)
+            con.execute(f"INSERT INTO t SELECT {listas}", valores)
             con.execute("COPY t TO ? (FORMAT parquet)", [str(carpeta / f"{tabla}.parquet")])
 
 

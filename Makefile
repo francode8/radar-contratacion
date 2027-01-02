@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build umbrales build-sintetico docs-sintetico calidad validacion resumen export novedades docs pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build umbrales build-sintetico datos-tablero docs-sintetico calidad validacion resumen export novedades docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -91,6 +91,14 @@ build-sintetico: ## Corre dbt sobre la muestra inventada de las pruebas, como en
 	uv run --locked python tests/muestra_sintetica.py data/ci/raw
 	@mkdir -p data/ci/warehouse
 	$(SINTETICO) uv run --locked dbt build --project-dir transform --profiles-dir transform
+
+TABLERO := PYTHON_DOTENV_DISABLED=1 RADAR_RAW=data/ci/tablero/raw RADAR_WAREHOUSE=data/ci/tablero/warehouse/radar.duckdb SAL_SEUDONIMOS="$(SAL_INVENTADA)"
+datos-tablero: ## Arma los datos inventados para ver el tablero, y revisa que no falte ningún caso (en data/ci/tablero/export/)
+	uv run --locked python tests/muestra_tablero.py generar data/ci/tablero/raw
+	@mkdir -p data/ci/tablero/warehouse
+	$(TABLERO) uv run --locked dbt build --project-dir transform --profiles-dir transform
+	uv run --locked python -m radar.export.parquet --base data/ci/tablero/warehouse/radar.duckdb --salida data/ci/tablero/export
+	uv run --locked python tests/muestra_tablero.py revisar data/ci/tablero/export
 
 docs-sintetico: build-sintetico ## Arma la página de dbt con la muestra inventada, como la publica GitHub (en data/ci/docs/)
 	$(SINTETICO) uv run --locked dbt docs generate --static --project-dir transform --profiles-dir transform
