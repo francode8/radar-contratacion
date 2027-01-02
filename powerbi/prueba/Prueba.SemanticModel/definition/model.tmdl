@@ -1,0 +1,7 @@
+model Model
+	culture: es-CO
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: es-CO
+
+ref table fct_contratos
+ref table dim_entidad

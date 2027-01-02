@@ -1,0 +1,2 @@
+/// Carpeta con los Parquet. La escribe probar.ps1.
+expression Origen = "" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]

@@ -1,0 +1,130 @@
+# Prueba corta de la F9: ¿Power BI Desktop abre, carga datos y da imágenes en una máquina de GitHub?
+# Solo con datos inventados y sin secretos (docs/planes/2027-01-02-f9-tablero.md, Task 1).
+name: Power BI
+
+on:
+  push:
+    branches: ["feat/f9-*"]
+    paths: ["powerbi/**"]
+
+# Mínimo privilegio: este flujo solo lee el código.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # La misma muestra inventada del CI, en Parquet.
+  datos:
+    name: Datos inventados
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: true
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: dbt build con datos sintéticos
+        run: make build-sintetico
+
+      - name: Pasar a Parquet
+        run: |
+          uv run --locked python -m radar.export.parquet --base data/ci/warehouse/radar.duckdb --salida data/ci/export > filas.txt
+          cat filas.txt
+          mv filas.txt data/ci/export/
+
+      - name: Guardar los datos inventados
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: datos-inventados
+          path: data/ci/export/
+          retention-days: 7
+          if-no-files-found: error
+
+  # Los nombres exactos de dos opciones del formato, que desde donde se arma el tablero no se ven.
+  esquemas:
+    name: Esquemas del formato
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bajar los esquemas de Microsoft
+        run: node powerbi/prueba/esquemas.mjs
+
+  tablero:
+    name: Power BI Desktop
+    needs: datos
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Traer los datos inventados
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: datos-inventados
+          path: datos
+
+      - name: Instalar las herramientas de Microsoft
+        working-directory: powerbi/prueba
+        run: npm ci --ignore-scripts --no-fund --no-audit
+
+      - name: Validar la página de prueba
+        working-directory: powerbi/prueba
+        run: node node_modules/@microsoft/powerbi-report-authoring-cli/dist/cli.js --pretty validate Prueba.pbip
+
+      - name: Preparar la máquina
+        run: ./powerbi/prueba/probar.ps1 -Paso preparar
+
+      - name: Instalar Power BI Desktop
+        run: ./powerbi/prueba/probar.ps1 -Paso instalar
+
+      - name: 1. ¿Abre?
+        id: abrir
+        run: ./powerbi/prueba/probar.ps1 -Paso abrir
+
+      - name: 2. ¿Carga los datos sin un clic?
+        run: ./powerbi/prueba/probar.ps1 -Paso cargar
+
+      # También si la carga falló: la tercera pregunta se responde aparte.
+      - name: 3. ¿Da imágenes?
+        if: ${{ !cancelled() && steps.abrir.outcome == 'success' }}
+        run: ./powerbi/prueba/probar.ps1 -Paso imagenes
+
+      - name: Qué reescribe al guardar
+        if: ${{ !cancelled() && steps.abrir.outcome == 'success' }}
+        run: ./powerbi/prueba/probar.ps1 -Paso guardar
+
+      - name: Qué quedó en pantalla
+        if: ${{ !cancelled() }}
+        run: ./powerbi/prueba/probar.ps1 -Paso mirar
+
+      - name: Guardar las imágenes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: imagenes
+          path: imagenes/
+          retention-days: 7

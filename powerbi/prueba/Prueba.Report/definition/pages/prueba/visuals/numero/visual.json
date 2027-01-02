@@ -1,0 +1,37 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "name": "numero",
+  "position": {
+    "x": 420,
+    "y": 100,
+    "z": 2,
+    "height": 160,
+    "width": 820,
+    "tabOrder": 2
+  },
+  "visual": {
+    "visualType": "cardVisual",
+    "query": {
+      "queryState": {
+        "Data": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fct_contratos"
+                    }
+                  },
+                  "Property": "Cómo se escribe un número"
+                }
+              },
+              "queryRef": "fct_contratos.Cómo se escribe un número",
+              "nativeQueryRef": "Cómo se escribe un número"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
