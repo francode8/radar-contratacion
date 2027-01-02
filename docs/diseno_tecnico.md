@@ -593,7 +593,7 @@ Las normas (Ley 80 de 1993, Ley 1150 de 2007, Ley 1474 de 2011, Decreto 1082 de 
 | Alertas | Los contratos en prioridad Alta no cambian más de 30 % de una semana a otra | Avisa | Python (`make novedades`) |
 | Frescura | La fecha más reciente de cada tabla tiene menos de 10 días | Avisa | dbt `source freshness` (`make frescura`) |
 
-Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, y alimentan la página "Calidad y metodología" del tablero. Ningún registro se borra en silencio: se marca, se cuenta y se explica. Las reglas, sus cifras y sus topes están en [calidad de los datos](calidad_datos.md).
+Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla. Se publica con las demás, porque solo trae conteos, y alimenta la página «Calidad» del tablero. Ningún registro se borra en silencio: se marca, se cuenta y se explica. Las reglas, sus cifras y sus topes están en [calidad de los datos](calidad_datos.md).
 
 ---
 

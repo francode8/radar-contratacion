@@ -183,7 +183,7 @@ Los días para ofertar salen de `ind_proceso[ventana_dias]`, solo en mínima cua
 
 | Qué se ve | De dónde sale |
 |---|---|
-| Los problemas que traen los datos | `dq_resultados`, que hoy no se publica y solo trae conteos |
+| Los problemas que traen los datos | `dq_resultados`, que solo trae conteos |
 | Las reglas de alerta | `dim_regla` |
 
 ## Cómo se construye en Power BI
@@ -225,7 +225,7 @@ CONCATENATEX (
 )
 ```
 
-**Qué se puede adelantar sin Windows.** El tema de colores, el modelo con sus medidas, las consultas de Power Query y las ocho páginas son archivos de texto en un [proyecto PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview). También se puede publicar `dq_resultados`. Comparar las cifras, ver cómo queda cada página y probarla con alguien sí pide Power BI Desktop, que solo corre en Windows. El paso a paso está en el [plan](planes/2027-01-02-f9-tablero.md).
+**Qué se puede adelantar sin Windows.** El tema de colores, el modelo con sus medidas, las consultas de Power Query y las ocho páginas son archivos de texto en un [proyecto PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview). La tabla de calidad, `dq_resultados`, ya sale con las demás. Comparar las cifras, ver cómo queda cada página y probarla con alguien sí pide Power BI Desktop, que solo corre en Windows. El paso a paso está en el [plan](planes/2027-01-02-f9-tablero.md).
 
 ## Qué cambia frente al diseño técnico
 
@@ -263,6 +263,6 @@ Estos cambios ya están en el [§13](diseno_tecnico.md#13-tablero-power-bi).
 
 ## Cómo se comprobó el boceto
 
-- **Las cifras.** Cada cifra real se volvió a calcular desde las columnas que se publican y se comparó con lo que dice la página, hasta la altura de las columnas: 105 comprobaciones, sin diferencias. La única tabla que no se publica es la de la página 8.
+- **Las cifras.** Cada cifra real se volvió a calcular desde las columnas que se publican y se comparó con lo que dice la página, hasta la altura de las columnas: 105 comprobaciones, sin diferencias. Las de la página 8 se compararon con la base: esa tabla todavía no se publicaba.
 - **La lectura.** Todos los textos tienen 9 puntos o más y un contraste de 4,5 a 1 o más con su fondo. Los colores de las modalidades se distinguen también con daltonismo.
 - **Falta** construirlo, y probarlo con alguien de afuera que responda las seis preguntas usando solo el tablero.

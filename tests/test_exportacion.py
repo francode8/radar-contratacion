@@ -38,8 +38,10 @@ EJEMPLO = {
     "VARCHAR": "Sin información",
     "DATE": DIA,
     "INTEGER": 1,
+    "BIGINT": 1,
     "BOOLEAN": False,
     "DECIMAL(18,2)": Decimal("1.00"),
+    "DECIMAL(5,2)": Decimal("0.50"),
     "DOUBLE": 0.5,
 }
 # Nombre, documento y si está protegido, como en int_contratos__proveedor.
@@ -93,7 +95,14 @@ def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") 
             if contenido:
                 marcas = ", ".join("?" for _ in tipos)
                 con.executemany(f"INSERT INTO main.{tabla} VALUES ({marcas})", contenido)
-        seeds = ("mapa_tipos_empresa", "mapa_modalidades", "unspsc", "festivos", "reglas_alerta")
+        seeds = (
+            "mapa_tipos_empresa",
+            "mapa_modalidades",
+            "unspsc",
+            "festivos",
+            "reglas_alerta",
+            "reglas_calidad",
+        )
         for seed in seeds:
             con.read_csv(str(SEEDS / f"{seed}.csv"), all_varchar=True).create(f"main.{seed}")
     return base
@@ -156,7 +165,9 @@ def test_no_se_publica_sin_validar():
     assert int(altas) > 0 and int(coinciden) * 10 >= int(altas) * 9
 
 
-def test_salen_el_mensual_la_estrella_los_indicadores_y_las_alertas(build_sintetico, tmp_path):
+def test_salen_el_mensual_la_estrella_los_indicadores_las_alertas_y_la_calidad(
+    build_sintetico, tmp_path
+):
     """Con lo que deja dbt. El mensual conserva lo que Power BI lee desde la v0.1.0."""
     resumen = exportar(build_sintetico.warehouse, tmp_path / "export")
     assert [tabla.tabla for tabla in resumen] == [
@@ -172,6 +183,7 @@ def test_salen_el_mensual_la_estrella_los_indicadores_y_las_alertas(build_sintet
         "fct_alertas",
         "ind_proceso",
         "ind_entidad_anual",
+        "dq_resultados",
     ]
     assert all(tabla.filas > 0 for tabla in resumen)
     tipos, _ = _leer(resumen[0].archivo)
@@ -425,6 +437,45 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
         exportar(base, carpeta / "export")
     # No es una fuga: la fuente cambió cómo escribe sus códigos. El mensaje dice dónde se ajusta.
     assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("columna", "problema"),
+    [
+        ("regla", "no tiene la forma"),
+        ("tabla", "no tiene la forma"),
+        ("tratamiento", "no tiene la forma"),
+        # Lo que dice una revisión sale del seed, palabra por palabra.
+        ("problema", "no está en su seed"),
+    ],
+)
+def test_la_tabla_de_calidad_solo_trae_conteos(tmp_path, columna, problema):
+    """Sus textos son de una lista cerrada: aunque no sea de nadie que se conozca, otro no sale."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), f"UPDATE main.dq_resultados SET {columna} = 'Una Persona'")
+    with pytest.raises(
+        ErrorDeExportacion, match=rf"dq_resultados\.{columna} .*{problema}"
+    ) as error:
+        exportar(base, carpeta / "export")
+    assert "Una Persona" not in str(error.value)
+
+
+def test_la_tabla_de_calidad_sale_con_los_textos_de_su_seed(tmp_path):
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        """
+        DELETE FROM main.dq_resultados;
+        INSERT INTO main.dq_resultados
+        SELECT regla, tabla, problema, tratamiento, 1, 200, 0.50, tope_porcentaje, DATE '2026-12-21'
+        FROM main.reglas_calidad;
+        """,
+    )
+    *_, calidad = exportar(base, carpeta / "export")
+    _, filas = _leer(calidad.archivo)
+    assert len(filas) == 30
+    assert filas == sorted(filas)
+    assert filas[1][:6] == ("E02", "modificaciones", "Sin publicar", "Se excluye", 1, 200)
 
 
 def test_una_regla_con_un_documento_no_sale(tmp_path):

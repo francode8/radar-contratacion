@@ -15,7 +15,8 @@ mira cada celda de texto, según su columna:
   admiten su forma exacta (``FORMAS``).
 - En las demás no puede haber un correo, un número de seis dígitos o más, ni el nombre completo o el
   documento de un proveedor protegido, tampoco dentro de un texto más largo, pegado a otra palabra o
-  con otros signos, espacios o tildes. Un texto que sale de un seed es público (``PUBLICOS``).
+  con otros signos, espacios o tildes. Un texto que sale de un seed es público (``PUBLICOS``), y hay
+  columnas donde no cabe ninguno más (``SOLO_DEL_SEED``).
 - El nombre y el lugar de una entidad son públicos (``DE_LA_ENTIDAD``): ahí solo se busca un correo.
 
 Las tablas se cruzan por sus claves, así que salen todas o ninguna. Cada una se escribe a un
@@ -303,6 +304,22 @@ EXPORTABLES: tuple[Exportable, ...] = (
         orden=("entidad_key", "anio", "ambito", "medida"),
         fuente=DE_LAS_ALERTAS,
     ),
+    Exportable(
+        tabla="dq_resultados",
+        columnas=(
+            ("regla", "VARCHAR"),
+            ("tabla", "VARCHAR"),
+            ("problema", "VARCHAR"),
+            ("tratamiento", "VARCHAR"),
+            ("registros", "BIGINT"),
+            ("total", "BIGINT"),
+            ("porcentaje", "DECIMAL(5,2)"),
+            ("tope_porcentaje", "DECIMAL(5,2)"),
+            ("fecha_extraccion", "DATE"),
+        ),
+        orden=("regla",),
+        fuente=DE_LAS_ALERTAS,
+    ),
 )
 
 
@@ -398,6 +415,9 @@ FORMAS: dict[str, str] = {
     ),
     "prioridad": "Alta|Media|Baja|Sin alerta|Sin firma|Solo en cifras",
     "explicacion": "|".join(EXPLICACIONES),
+    "dq_resultados.regla": "[QEN][0-9]{2}",
+    "dq_resultados.tabla": "contratos|modificaciones|adiciones|procesos|proveedores",
+    "tratamiento": "Se marca|Se cuenta|Se normaliza|Queda nulo|Se excluye",
 }
 
 # De dónde salen los textos que son públicos sin importar quién contrata: columna exportada → tabla
@@ -415,7 +435,11 @@ PUBLICOS: dict[str, tuple[str, str]] = {
     "dim_regla.descripcion": ("reglas_alerta", "descripcion"),
     "dim_regla.fuente": ("reglas_alerta", "fuente"),
     "dim_regla.fuente_url": ("reglas_alerta", "fuente_url"),
+    "dq_resultados.problema": ("reglas_calidad", "problema"),
 }
+
+# Las que no admiten otro texto que el de su seed, aunque no parezca de nadie.
+SOLO_DEL_SEED = frozenset({"dq_resultados.problema"})
 
 # Lo que identifica a una entidad es público, y hay entidades que también son proveedoras. Que salga
 # de la entidad, y no de un proveedor, lo comprueba dbt (dim_entidad_vuelve_a_la_fuente).
@@ -624,10 +648,11 @@ def _buscar_protegidos(
             f"WHERE {' AND '.join(filtros)} GROUP BY ALL",
             [str(parcial)],
         ).fetchall()
+        cerrada = forma or f"{exportable.tabla}.{columna}" in SOLO_DEL_SEED
         celdas = sum(
             cuantas
             for texto, simple, cuantas in textos
-            if forma or _es_personal(columna, texto, simple, protegidos)
+            if cerrada or _es_personal(columna, texto, simple, protegidos)
         )
         if celdas:
             if forma:
@@ -636,6 +661,9 @@ def _buscar_protegidos(
                     "si la fuente cambió cómo lo escribe (míralo en SECOP II), ajusta FORMAS en "
                     "src/radar/export/parquet.py; si no, revisa el modelo (ADR-005)"
                 )
+            elif cerrada:
+                problema = "trae un texto que no está en su seed"
+                que_hacer = "revisa el modelo (ADR-005)"
             else:
                 problema = (
                     "trae un correo, un número largo, o el nombre o el documento de un proveedor "

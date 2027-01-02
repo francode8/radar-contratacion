@@ -1622,7 +1622,13 @@ def test_una_persona_no_queda_senalada(correr_dbt, base, tmp_path):
     """En ninguno de los archivos que se publican. Un contrato con alguien protegido solo está en
     los hechos y en sus modificaciones, y lo que dice de él es lo mismo tenga o no alertas."""
     warehouse = _copia(base, tmp_path)
-    faltan = ("mart_contratos_mensual", "fct_modificaciones", "ind_proceso", "+ind_entidad_anual")
+    faltan = (
+        "mart_contratos_mensual",
+        "fct_modificaciones",
+        "ind_proceso",
+        "+ind_entidad_anual",
+        "dq_resultados",
+    )
     raw = base.parent / "raw"
     assert correr_dbt(raw, warehouse, "run", "--select", *faltan, "--exclude", "staging").success
     protegidos = "main.int_contratos__proveedor WHERE protegido"

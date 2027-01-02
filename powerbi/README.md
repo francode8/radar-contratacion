@@ -244,3 +244,11 @@ El estado del contrato no sirve para eso: «Modificado» incluye contratos que y
 ### Comprobar que quedó bien
 
 Con la foto del 22 de diciembre de 2026, `COUNTROWS(fct_alertas)` da 7.476. En `fct_contratos` hay 1.009 contratos en prioridad Alta, 1.948 en Media y 2.782 en Baja, y 34 de los que están en Alta siguen en plazo. Con la medida `pct_competitivos_alta` y el ámbito «Todos», `Indicador en conjunto` da 11,4 %.
+
+## 8. La calidad de los datos
+
+> **Sin probar todavía en Power BI.** Se comprueba en la F9, con las secciones 5 a 7.
+
+Desde la v0.6.0, cada release de datos trae también `dq_resultados`: una fila por revisión, con cuántos registros tienen ese problema, de cuántos, y qué se hizo con ellos. Solo trae conteos, y las revisiones están explicadas en [`docs/calidad_datos.md`](../docs/calidad_datos.md).
+
+No se relaciona con ninguna otra tabla, así que los filtros del tablero no la cambian: siempre habla de todos los datos. `registros`, `total`, `porcentaje` y `tope_porcentaje` van en **No resumir**, porque un contrato puede tener varios problemas. `porcentaje` ya viene de 0 a 100.

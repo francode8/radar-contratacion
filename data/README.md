@@ -6,7 +6,7 @@ En `data/` solo se versiona este README. El hook `sin-archivos-de-datos` bloquea
 |---|---|---|
 | `raw/` | La foto de las cinco fuentes, en Parquet de solo texto: una carpeta por tabla y fecha de extracción (`raw/contratos/fecha_extraccion=AAAA-MM-DD/`), con `<tabla>.parquet` y su `_manifiesto.json` | `make extract` |
 | `warehouse/` | Base analítica `radar.duckdb`: tablas limpias, estrella, marts y `dq_resultados`. Trae nombres y documentos | dbt (`make build`) |
-| `export/` | Los Parquet que se publican para Power BI: el mart mensual, las tablas de la estrella, las de indicadores y las de alertas. Los resultados de calidad se ven en cada corrida, y se publicarán cuando los use el tablero (F9) | `make export` |
+| `export/` | Los Parquet que se publican para Power BI: el mart mensual, las tablas de la estrella, las de indicadores, las de alertas y la de calidad, que solo trae conteos | `make export` |
 | `validacion/` | La hoja para comprobar alertas a mano en SECOP II, y su clave. Trae contratos de personas, así que tampoco se publica: de ahí solo salen conteos | `make validacion` |
 | `docs/` | La documentación de dbt en una sola página: qué trae cada modelo, su SQL y de dónde sale. No trae datos | `make docs` |
 | `prueba/` | Lo mismo que `raw/`, `warehouse/` y `export/`, para las corridas de un solo año | `make pipeline ANIO=2025` |

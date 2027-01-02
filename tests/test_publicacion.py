@@ -101,7 +101,7 @@ def test_publica_todos_y_quedan_como_latest(github, cliente, foto):
     release = github.releases[github.latest]
     assert {n: contenido for n, (_, contenido) in release["archivos"].items()} == leer(foto)
     assert sorted(release["archivos"]) == sorted(ARCHIVOS)
-    assert len(ARCHIVOS) == 12
+    assert len(ARCHIVOS) == 13
     assert release["target_commitish"] == COMMIT
 
 
@@ -142,6 +142,7 @@ def test_las_notas_traen_el_aviso_de_las_alertas(github, cliente, foto):
 # Lo que agregó cada fase a la publicación.
 DE_LA_F7 = {"ind_proceso.parquet", "ind_entidad_anual.parquet"}
 DE_LA_F8 = {"dim_regla.parquet", "fct_alertas.parquet"}
+DE_LA_F9 = {"dq_resultados.parquet"}
 
 
 def _sin(tablas: set[str], archivos: dict) -> dict:
@@ -151,10 +152,10 @@ def _sin(tablas: set[str], archivos: dict) -> dict:
 
 @pytest.mark.parametrize(
     ("le_faltan", "traia"),
-    [(DE_LA_F7 | DE_LA_F8, 8), (DE_LA_F8, 10)],
-    ids=["de antes de la F7", "de antes de la F8"],
+    [(DE_LA_F7 | DE_LA_F8 | DE_LA_F9, 8), (DE_LA_F8 | DE_LA_F9, 10), (DE_LA_F9, 12)],
+    ids=["de antes de la F7", "de antes de la F8", "de antes de la F9"],
 )
-def test_despues_de_un_release_con_menos_archivos_salen_los_doce(
+def test_despues_de_un_release_con_menos_archivos_salen_los_trece(
     le_faltan, traia, github, cliente, foto
 ):
     """Para comparar bastan los contratos y las modificaciones, que están en todos."""
