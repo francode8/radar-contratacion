@@ -313,7 +313,7 @@ Dos decisiones de orden que vale la pena entender:
 
 ### F9 · Tablero Power BI (semanas 8–9) → v0.6.0
 
-**Objetivo:** un tablero que responde P1–P6 en menos de dos minutos de lectura.
+**Objetivo:** un tablero que responde P1–P6 en menos de dos minutos de lectura. El paso a paso está en el [plan de la F9](planes/2027-01-02-f9-tablero.md).
 
 - [x] Boceto de las 8 páginas antes de construir: [`tablero.md`](tablero.md).
 - [ ] Power Query: parámetro de origen (local o release) e importación de los Parquet. Que todas las consultas lean el mismo release, aunque salga otro en la mitad.

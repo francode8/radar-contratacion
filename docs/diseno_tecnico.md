@@ -651,7 +651,7 @@ El boceto de cada una, con lo que responde, de dónde sale cada cifra y lo que n
 
 | # | Página | Responde | Contenido principal |
 |---|---|---|---|
-| 1 | Resumen | Todas | Una cifra por pregunta: % por contratación directa, % con un solo oferente, concentración, cambios, mes con más firmas y contratos en prioridad Alta; contratos firmados cada mes |
+| 1 | Resumen | Todas | Seis cifras: contratos y valor, % por contratación directa, % con un solo oferente, concentración, cambios y contratos en prioridad Alta; contratos firmados cada mes, con el mes más alto de cada año |
 | 2 | Cómo contratan | P1, P5 | Modalidad × año, con y sin prestación de servicios; tipos de contrato; mapa de calor mes × año; periodos de Ley de Garantías |
 | 3 | Competencia | P2, P3 | Oferentes por proceso, % con un solo oferente por modalidad, cuánto suman los mayores proveedores, HHI y valor por entidad |
 | 4 | Cambios | P4 | % que subió de valor y % que se alargó, tamaño de los aumentos, días agregados, tabla por entidad en orden de número de contratos |

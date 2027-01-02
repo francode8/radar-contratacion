@@ -225,7 +225,7 @@ CONCATENATEX (
 )
 ```
 
-**Qué se puede adelantar sin Windows.** El tema de colores, el modelo con sus medidas y las consultas de Power Query son archivos de texto en un [proyecto PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview). También se puede publicar `dq_resultados`. Abrirlo, armar los gráficos y probarlo sí pide un PC con Windows.
+**Qué se puede adelantar sin Windows.** El tema de colores, el modelo con sus medidas, las consultas de Power Query y las ocho páginas son archivos de texto en un [proyecto PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview). También se puede publicar `dq_resultados`. Comparar las cifras, ver cómo queda cada página y probarla con alguien sí pide Power BI Desktop, que solo corre en Windows. El paso a paso está en el [plan](planes/2027-01-02-f9-tablero.md).
 
 ## Qué cambia frente al diseño técnico
 
