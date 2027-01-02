@@ -278,4 +278,6 @@ Las medidas están en la tabla `Medidas`, en carpetas. Cada una dice qué cuenta
 
 ### Comprobar que dan lo mismo por otro camino
 
-`radar.tablero` calcula cada cifra y cada frase aparte, en SQL y Python. La consulta `cifras` pide las mismas a Power BI: está en la **Vista de consultas DAX**, y se corre con F5.
+`radar.tablero` calcula cada cifra y cada frase aparte, en SQL y Python (`make cifras-tablero`). La consulta `cifras` le pide las mismas a Power BI: está en la **Vista de consultas DAX**, y se corre con F5.
+
+En las ramas de la F9, GitHub lo hace solo: abre el tablero con los datos inventados, corre esa consulta y compara los dos resultados ([`power_bi.yml`](../.github/workflows/power_bi.yml)). Si no dan lo mismo, dice qué medida y en cuántas filas.

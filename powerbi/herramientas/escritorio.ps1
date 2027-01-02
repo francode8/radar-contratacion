@@ -1,9 +1,9 @@
-# Abre el tablero en Power BI Desktop, en una máquina Windows de GitHub, le carga los datos inventados
-# y saca una imagen de cada página. Lo usa .github/workflows/power_bi.yml, un paso a la vez.
+# Abre el tablero en Power BI Desktop, en una máquina Windows de GitHub, le carga los datos inventados,
+# le pide sus cifras y saca una imagen de cada página. Lo usa .github/workflows/power_bi.yml, un paso a la vez.
 # Nunca con datos reales: el registro y los archivos de un repositorio público los ve cualquiera.
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('preparar', 'instalar', 'abrir', 'cargar', 'retratar', 'guardar', 'mirar')]
+    [ValidateSet('preparar', 'instalar', 'abrir', 'cargar', 'consultar', 'retratar', 'guardar', 'mirar')]
     [string]$Paso
 )
 $ErrorActionPreference = 'Stop'
@@ -15,14 +15,16 @@ $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $Datos = Join-Path $Raiz 'datos'
 $Imagenes = Join-Path $Raiz 'imagenes'
 $Proyecto = Join-Path $Raiz 'powerbi' 'Radar.pbip'
-$Parametros = Join-Path $Raiz 'powerbi' 'Radar.SemanticModel' 'definition' 'expressions.tmdl'
+$Modelo = Join-Path $Raiz 'powerbi' 'Radar.SemanticModel'
+$Parametros = Join-Path $Modelo 'definition' 'expressions.tmdl'
+$Cifras = Join-Path $Raiz 'cifras'
 $Puente = Join-Path $PSScriptRoot 'node_modules' '@microsoft' 'powerbi-desktop-bridge-cli' 'dist' 'cli.js'
 $Estado = Join-Path $env:RUNNER_TEMP 'estado.json'
 $Instalador = Join-Path $env:RUNNER_TEMP 'PBIDesktopSetup_x64.exe'
 $Instalado = Join-Path $env:ProgramFiles 'Microsoft Power BI Desktop' 'bin' 'PBIDesktop.exe'
 
-# Las imágenes también van al registro, en base64, para verlas sin descargar nada.
-function Escribir-Imagen([string]$Ruta) {
+# Lo que sale de aquí también va al registro, en base64, para verlo sin descargar nada.
+function Escribir-Archivo([string]$Ruta) {
     $nombre = Split-Path -Leaf $Ruta
     $texto = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Ruta))
     Write-Host "::group::$nombre, $((Get-Item $Ruta).Length) bytes"
@@ -46,7 +48,7 @@ function Capturar-Pantalla([string]$Nombre) {
     $mapa.Save($ruta, [System.Drawing.Imaging.ImageFormat]::Jpeg)
     $lienzo.Dispose()
     $mapa.Dispose()
-    Escribir-Imagen $ruta
+    Escribir-Archivo $ruta
 }
 
 # Lee la ventana de Power BI como la leería un lector de pantalla. Aparte, por si se demora.
@@ -152,6 +154,20 @@ switch ($Paso) {
         dotnet run (Join-Path $PSScriptRoot 'cargar.cs') -- $servidor (Join-Path $Datos 'filas.txt') 2>&1 | ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) { throw 'el modelo no cargó bien los datos' }
     }
+    # Las mismas cifras que calcula `radar.tablero`. Las compara el job que sigue.
+    'consultar' {
+        $servidor = (Get-Content $Estado -Raw | ConvertFrom-Json).servidor
+        New-Item -ItemType Directory -Force $Cifras | Out-Null
+        $leidas = Join-Path $Cifras 'leidas.csv'
+        dotnet run (Join-Path $PSScriptRoot 'consultar.cs') -- $servidor (Join-Path $Modelo 'DAXQueries' 'cifras.dax') $leidas 2>&1 | ForEach-Object { Write-Host $_ }
+        $fallo = $LASTEXITCODE -ne 0
+        if (Test-Path $leidas) {
+            $junto = Join-Path $env:RUNNER_TEMP 'leidas.zip'
+            Compress-Archive $leidas $junto -Force
+            Escribir-Archivo $junto
+        }
+        if ($fallo) { throw 'Power BI no pudo con alguna medida' }
+    }
     # Los avisos de bienvenida tapan la página, y salen después de cargar. Aquí no se usa `reload`: con
     # los datos recién traídos deja en blanco las tarjetas y las tablas.
     'retratar' {
@@ -161,7 +177,7 @@ switch ($Paso) {
         & node $Puente screenshot-all --pid $proceso --output-dir $Imagenes --scale 1 --settle 8000 --wait-seconds 120 2>&1 | Out-String | Write-Host
         $fotos = Get-ChildItem $Imagenes -Filter *.png -ErrorAction SilentlyContinue
         $paginas = Get-ChildItem (Join-Path $Raiz 'powerbi' 'Radar.Report' 'definition' 'pages') -Directory
-        $fotos | ForEach-Object { Escribir-Imagen $_.FullName }
+        $fotos | ForEach-Object { Escribir-Archivo $_.FullName }
         if (@($fotos).Count -ne @($paginas).Count) { throw "salieron $(@($fotos).Count) imágenes de $(@($paginas).Count) páginas" }
     }
     # Qué reescribe Power BI al guardar. Solo se mira: en esta máquina no se hace ningún commit.
