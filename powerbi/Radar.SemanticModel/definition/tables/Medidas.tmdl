@@ -728,7 +728,7 @@ table Medidas
 
 	/// Qué parte del valor de la entidad escogida recibe cada proveedor. Vacío con menos de 30 contratos.
 	measure '% del valor de la entidad' = IF ( HASONEVALUE ( dim_entidad[entidad_key] ), [% del valor total] )
-		formatString: 0.0 %
+		formatString: 0 %
 		displayFolder: Fichas
 
 	/// Qué parte del valor del proveedor escogido viene de cada entidad. No lleva el mínimo de 30, porque reparte un total.
@@ -737,7 +737,7 @@ table Medidas
 			    HASONEVALUE ( dim_proveedor[proveedor_key] ),
 			    DIVIDE ( [Valor], CALCULATE ( [Valor], REMOVEFILTERS ( dim_entidad ) ) )
 			)
-		formatString: 0.0 %
+		formatString: 0 %
 		displayFolder: Fichas
 
 	/// La respuesta de la página 1. El mes es el que tuvo más firmas.
