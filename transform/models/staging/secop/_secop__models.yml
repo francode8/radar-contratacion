@@ -57,6 +57,17 @@ models:
               name: contratos_modalidad_conocida
               arguments: {to: ref('mapa_modalidades'), field: modalidad}
               config: {severity: warn}
+      - name: justificacion_modalidad
+        description: >-
+          Por qué se usó esa modalidad. En la contratación directa es su causal, y el seed
+          mapa_causales dice si en ella hay con quién competir.
+        data_tests:
+          - relationships:
+              name: contratos_causal_conocida
+              arguments: {to: ref('mapa_causales'), field: causal}
+              config:
+                severity: warn
+                where: "modalidad_de_contratacion ilike 'contratación directa%'"
       - name: codigo_unspsc
         description: >-
           Código UNSPSC de lo que se contrata, de ocho dígitos, sin el prefijo «V1.». Nulo si la fuente
@@ -270,5 +281,5 @@ models:
         data_tests: [not_null]
       - name: fecha_creacion
         description: >-
-          Fecha de su primer registro en la plataforma. Su zona horaria no se verificó: puede correrse
-          unas horas.
+          Fecha de su primer registro en la plataforma, en hora de Colombia. La fuente la publica en
+          UTC (docs/diccionario_datos.md).

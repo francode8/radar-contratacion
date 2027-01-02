@@ -394,7 +394,7 @@ def test_cada_columna_trae_el_valor_de_su_fuente(alcance, formatos, tabla, clave
             tipo = _tipo(columna, origen)
             if tipo == "TIMESTAMP":
                 valor = datetime.fromisoformat(valor)
-                if tabla in ("adiciones", "modificaciones") and columna != "fecha_de_carga":
+                if tabla not in ("contratos", "procesos") and columna != "fecha_de_carga":
                     valor -= timedelta(hours=5)
             elif tipo == "BOOLEAN":
                 valor = SI_NO_ESCRITOS[valor]
@@ -578,12 +578,12 @@ def test_las_horas_en_utc_pasan_a_colombia(formatos):
     )
     *en_utc, fecha_de_carga = fechas
     assert en_utc == [en_colombia] * 5
-    # De estas dos no se verificó la zona horaria: quedan como vienen.
+    # De esta no se verificó la zona horaria: queda como viene.
     assert fecha_de_carga == sin_convertir
     assert formatos(
         "SELECT fecha_creacion FROM main.stg_secop__proveedores "
         "WHERE codigo_proveedor = '700000001'"
-    ) == [(sin_convertir,)]
+    ) == [(en_colombia,)]
 
 
 def test_un_valor_de_modificacion_enorme_no_se_pierde(formatos):
@@ -600,8 +600,8 @@ def test_un_proveedor_repetido_queda_una_vez(formatos):
         "SELECT codigo_proveedor, fecha_creacion, departamento FROM main.stg_secop__proveedores "
         "WHERE codigo_proveedor IN ('700000002', '700000003') ORDER BY codigo_proveedor"
     ) == [
-        ("700000002", datetime(2020, 1, 1), "Atlántico"),
-        ("700000003", datetime(2020, 1, 1), "Sucre"),
+        ("700000002", datetime(2019, 12, 31, 19), "Atlántico"),
+        ("700000003", datetime(2019, 12, 31, 19), "Sucre"),
     ]
 
 

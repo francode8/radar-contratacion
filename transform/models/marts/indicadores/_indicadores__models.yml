@@ -4,7 +4,7 @@ models:
   - name: ind_entidad_anual
     description: >-
       Grano: una fila por medida de una entidad, en un año y un ámbito. Trae los indicadores I01 a
-      I08 e I10, explicados en docs/indicadores.md. El valor nunca se suma ni se promedia: para
+      I08, I10 e I12, explicados en docs/indicadores.md. El valor nunca se suma ni se promedia: para
       juntar entidades o años se suman los numeradores y los denominadores, y se dividen. Un
       indicador describe cómo contrata una entidad, no dice si lo hace bien o mal.
     columns:
@@ -31,9 +31,9 @@ models:
       - name: ambito
         description: >-
           Qué contratos cuentan: «Todos», «Sin prestación de servicios», «Sin extremos» o «Sin
-          prestación de servicios ni extremos». I04 cuenta procesos y solo usa «Todos».
+          prestación de servicios ni extremos». I04, que cuenta procesos, e I12 solo usan «Todos».
       - name: indicador
-        description: De I01 a I08, o I10.
+        description: De I01 a I08, I10 o I12.
       - name: medida
         description: >-
           Qué se mide. Las que empiezan por «pct» son una parte de un total, de 0 a 1. Las que
@@ -44,10 +44,12 @@ models:
         description: >-
           Lo que se cuenta o se suma. Nulo en I05 e I06, que no se pueden juntar: el mayor proveedor
           de dos entidades no es la suma de los dos mayores. Nulo también en I10 si el año no tuvo
-          restricción o no ha terminado, para que no entre al juntar años.
+          restricción o no ha terminado, para que no entre al juntar años, y en I12 si la nota dice
+          «Por privacidad».
       - name: denominador
         description: >-
-          El total con el que se compara. Nulo en I01, y en I10 cuando el numerador también lo es.
+          El total con el que se compara. Nulo en I01, y en I10 e I12 cuando el numerador también lo
+          es.
       - name: valor
         description: >-
           La medida, con seis decimales, o con dos en el HHI. Nula si la nota dice por qué no se
@@ -68,7 +70,7 @@ models:
       - name: n_base
         description: >-
           Cuántos contratos, o procesos, traen el dato que la medida necesita. En I05 e I06, los que
-          dicen quién es su proveedor.
+          dicen quién es su proveedor. En I12, los competitivos o los directos.
         data_tests: [not_null]
       - name: n_total
         description: Cuántos contratos, o procesos, hay. Con n_base muestra la cobertura.
@@ -132,7 +134,7 @@ models:
               arguments: {desde: 1}
 
   # Los dos que siguen son pasos intermedios: no se publican. Están aquí y no en intermediate/ porque
-  # leen fct_contratos, y ningún intermedio lee un mart.
+  # leen fct_contratos y las alertas, y ningún intermedio lee un mart.
   - name: int_contratos__ambito
     description: >-
       Grano: una fila por contrato firmado y por ámbito al que pertenece. Un ámbito dice qué
@@ -157,6 +159,8 @@ models:
         description: Día de la firma.
       - name: proveedor_key
         description: A quién se contrata, en dim_proveedor.
+      - name: protegido
+        description: Si su proveedor está protegido (ADR-005).
       - name: grupo_modalidad
         description: Directa, competitiva, de régimen especial u otra.
       - name: valor
@@ -175,6 +179,8 @@ models:
         description: Cuántos días duraba al firmarse. Nulo si no se sabe (N17).
       - name: dias_adicionados
         description: Cuántos días cambió su plazo. Negativo si terminó antes.
+      - name: en_alta
+        description: Si quedó en prioridad Alta, también si su proveedor está protegido.
 
   - name: int_proveedores__participacion
     description: >-

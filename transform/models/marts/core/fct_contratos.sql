@@ -1,94 +1,56 @@
--- Contratos: una fila por contrato, también los que no se han firmado. Las columnas *_key llevan a
--- su dimensión. El valor y el plazo al firmarse son estimados (int_contratos__inicial).
-with contratos as (
-    select *
-    from {{ ref('stg_secop__contratos') }}
-),
-
--- Cuántos proveedores se presentaron al proceso de cada contrato. Uno puede responder varias veces;
--- si la fuente trae respuestas y no dice de qué proveedores son, se cuentan las respuestas.
-ofertas as (
-    select
-        cruces.id_contrato,
-        case
-            when procesos.proveedores_unicos_con_respuestas > 0
-                then procesos.proveedores_unicos_con_respuestas
-            when procesos.respuestas_al_procedimiento > 0 then procesos.respuestas_al_procedimiento
-            -- Donde no hay competencia, el cero no quiere decir que nadie haya ofertado.
-            when
-                procesos.respuestas_al_procedimiento = 0
-                and modalidades.grupo_modalidad = 'Competitiva'
-                then 0
-        end as oferentes
-    from {{ ref('int_contratos__proceso') }} as cruces
-    inner join {{ ref('stg_secop__procesos') }} as procesos
-        on cruces.id_del_proceso = procesos.id_del_proceso
-    left join {{ ref('mapa_modalidades') }} as modalidades
-        on procesos.modalidad_de_contratacion = modalidades.modalidad
-),
-
--- Para los pesos constantes: el índice de la base, y el último mes que ha publicado el DANE.
-precios as (
-    select
-        max(mes) as ultimo_mes,
-        max(indice) filter (where mes = date '{{ var("ipc_base") }}') as indice_base
-    from {{ ref('ipc') }}
-)
-
+-- Contratos: una fila por contrato, también los que no se han firmado. Son los hechos de
+-- int_contratos__hechos y, de cada uno, por dónde empezar a revisar. Lo que dicen las reglas de un
+-- contrato con un proveedor protegido no sale (ADR-005): su enlace lleva a su nombre en SECOP II.
 select
-    contratos.id_contrato,
-    contratos.url_proceso,
+    hechos.id_contrato,
+    hechos.url_proceso,
 
     -- Dimensiones
-    {{ clave(['contratos.nit_entidad', 'contratos.codigo_entidad']) }} as entidad_key,
-    proveedores.proveedor_key,
-    {{ clave(['contratos.modalidad_de_contratacion']) }} as modalidad_key,
-    {{ clave(['contratos.clase_unspsc']) }} as categoria_key,
-    {{ fecha_key('contratos.fecha_de_firma') }} as fecha_firma_key,
-    {{ fecha_key('contratos.fecha_de_inicio_del_contrato') }} as fecha_inicio_key,
-    {{ fecha_key('contratos.fecha_de_fin_del_contrato') }} as fecha_fin_key,
-    cast(contratos.fecha_de_firma as date) as fecha_firma,
-    cast(contratos.fecha_de_inicio_del_contrato as date) as fecha_inicio,
-    cast(contratos.fecha_de_fin_del_contrato as date) as fecha_fin,
+    hechos.entidad_key,
+    hechos.proveedor_key,
+    hechos.modalidad_key,
+    hechos.categoria_key,
+    hechos.fecha_firma_key,
+    hechos.fecha_inicio_key,
+    hechos.fecha_fin_key,
+    hechos.fecha_firma,
+    hechos.fecha_inicio,
+    hechos.fecha_fin,
 
     -- Qué es y cómo va
-    contratos.estado_contrato,
-    contratos.tipo_de_contrato,
-    coalesce(contratos.tipo_de_contrato = 'Prestación de servicios', false)
-        as es_prestacion_servicios,
+    hechos.estado_contrato,
+    hechos.tipo_de_contrato,
+    hechos.es_prestacion_servicios,
 
     -- Cuánto vale, cuánto dura y cuánto cambió
-    contratos.valor_del_contrato as valor_contrato,
-    -- En double: con decimales, los valores más altos se desbordan al multiplicar.
-    cast(
-        round(
-            cast(contratos.valor_del_contrato as double) * precios.indice_base / indices.indice, 2
-        ) as decimal(18, 2)
-    ) as valor_contrato_constante,
-    calidad.q05 as valor_extremo,
-    iniciales.valor_inicial_estimado,
-    iniciales.metodo_valor_inicial,
-    iniciales.valor_adicionado,
-    contratos.valor_pagado,
-    iniciales.plazo_inicial_dias,
-    iniciales.metodo_plazo_inicial,
-    iniciales.dias_adicionados,
-    iniciales.n_modificaciones,
+    hechos.valor_contrato,
+    hechos.valor_contrato_constante,
+    hechos.valor_extremo,
+    hechos.valor_inicial_estimado,
+    hechos.metodo_valor_inicial,
+    hechos.valor_adicionado,
+    hechos.valor_pagado,
+    hechos.plazo_inicial_dias,
+    hechos.metodo_plazo_inicial,
+    hechos.dias_adicionados,
+    hechos.n_modificaciones,
+    hechos.n_oferentes,
 
-    cast(ofertas.oferentes as integer) as n_oferentes,
-    contratos.fecha_extraccion
-from contratos
-cross join precios
--- El índice del mes de la firma o, si no ha salido, el último. Sin firma no hay índice.
-left join {{ ref('ipc') }} as indices
-    on
-        least(date_trunc('month', contratos.fecha_de_firma), precios.ultimo_mes) = indices.mes
-        and {{ fecha_key('contratos.fecha_de_firma') }} > 0
-left join {{ ref('int_contratos__calidad') }} as calidad
-    on contratos.id_contrato = calidad.id_contrato
-left join {{ ref('int_contratos__proveedor') }} as proveedores
-    on contratos.id_contrato = proveedores.id_contrato
-left join {{ ref('int_contratos__inicial') }} as iniciales
-    on contratos.id_contrato = iniciales.id_contrato
-left join ofertas
-    on contratos.id_contrato = ofertas.id_contrato
+    -- Qué dicen las reglas
+    if(not proveedores.protegido, prioridades.puntaje, null) as puntaje_alerta,
+    case
+        when hechos.fecha_firma_key < 0 then 'Sin firma'
+        when not proveedores.protegido then prioridades.prioridad
+        else 'Solo en cifras'
+    end as prioridad,
+    -- Las cuentas tampoco: si falta el detalle de una adición, R01 solo se evalúa cuando ya pasa el
+    -- umbral, y una regla de más diría que hay una alerta.
+    if(not proveedores.protegido, prioridades.reglas_aplicables, null) as reglas_aplicables,
+    if(not proveedores.protegido, prioridades.reglas_evaluadas, null) as reglas_evaluadas,
+
+    hechos.fecha_extraccion
+from {{ ref('int_contratos__hechos') }} as hechos
+left join {{ ref('dim_proveedor') }} as proveedores
+    on hechos.proveedor_key = proveedores.proveedor_key
+left join {{ ref('int_contratos__prioridad') }} as prioridades
+    on hechos.id_contrato = prioridades.id_contrato

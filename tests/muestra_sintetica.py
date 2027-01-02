@@ -44,7 +44,7 @@ def contrato(numero: int, **cambios: str | None) -> dict[str, str]:
         "codigo_de_categoria_principal": "V1.80111600",
         "tipo_de_contrato": "Prestación de servicios",
         "modalidad_de_contratacion": "Contratación directa",
-        "justificacion_modalidad_de": "ServiciosProfesionales",
+        "justificacion_modalidad_de": "Servicios profesionales y apoyo a la gestión",
         "fecha_de_firma": "2025-03-04T10:15:00.000",
         "fecha_de_inicio_del_contrato": "2025-03-05T00:00:00.000",
         "fecha_de_fin_del_contrato": "2025-09-04T00:00:00.000",
@@ -173,19 +173,24 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         # Sin modalidad. Está firmado, así que sale en el mart como «No Definido».
         contrato(3, modalidad_de_contratacion="No Definido"),
         # Duraciones que no dicen cuánto: solo la unidad, o nada. No son un error de conversión.
-        contrato(4, duraci_n_del_contrato="Dia(s)"),
+        # El primero, además, se firmó antes de que su proveedor se registrara.
+        contrato(4, duraci_n_del_contrato="Dia(s)", codigo_proveedor="700000004"),
         contrato(5, duraci_n_del_contrato="No definido"),
         # El mismo mes, con dos modalidades, y dos contratos del mismo valor en una de ellas.
-        contrato(6, **FIRMADO_EN_JUNIO),
-        contrato(7, **FIRMADO_EN_JUNIO),
+        # Uno de ellos dice que no habilita el pago adelantado, y trae un valor. El otro también lo
+        # trae, pero lo habilita: ahí no hay nada que contar.
+        contrato(6, **FIRMADO_EN_JUNIO, valor_de_pago_adelantado="3000000"),
+        contrato(
+            7, **FIRMADO_EN_JUNIO, habilita_pago_adelantado="Si", valor_de_pago_adelantado="3000000"
+        ),
         contrato(8, **FIRMADO_EN_JUNIO, modalidad_de_contratacion="Mínima cuantía"),
         # La entidad con otro nombre. Es también la primera de las cuatro formas en que un contrato
         # encuentra, o no, su proceso: por el aviso, porque es el único de su portafolio, sin poder
-        # escoger entre dos, y sin ninguno.
+        # escoger entre dos, y sin ninguno. El último vale mucho menos que los contratos parecidos.
         contrato(10, nombre_entidad="ALCALDÍA FICTICIA CON OTRO NOMBRE"),
         contrato(11, urlproceso="No Definido"),
         contrato(12, urlproceso=f"{AVISO}CO1.NTC.999"),
-        contrato(13, proceso_de_compra="CO1.BDOS.2999999"),
+        contrato(13, proceso_de_compra="CO1.BDOS.2999999", valor_del_contrato="1000"),
         # El proveedor no está en el registro.
         contrato(14, codigo_proveedor="799999999"),
         # Termina antes de empezar.
@@ -206,12 +211,13 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
             modalidad_de_contratacion="Una modalidad nueva",
         ),
         contrato(20, **SIN_FIRMA, estado_contrato="Modificado"),
-        # Una fecha imposible, y tres valores que las listas no conocen. El estado existe en otros
+        # Una fecha imposible, y cuatro valores que las listas no conocen. El estado existe en otros
         # departamentos: dbt avisa y la exportación lo deja pasar.
         contrato(21, fecha_de_fin_del_contrato="2206-01-31T00:00:00.000"),
         contrato(
             22,
             estado_contrato="Prorrogado",
+            justificacion_modalidad_de="Una causal nueva",
             tipodocproveedor="Un documento nuevo",
             codigo_de_categoria_principal="V1.99999900",
         ),
@@ -223,13 +229,14 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         # cero, y el contrato 1 tiene una modificación: se usa el precio base.
         proceso(1, adjudicado="Si", valor_total_adjudicacion="150000000"),
         # Sin precio: el contrato 2 tiene modificaciones, y no se sabe cuánto valía al firmarse.
-        # Tampoco dice cuándo se cerró.
+        # Tampoco dice cuándo se cerró. Ofertó uno solo, y el proveedor es una empresa: es la única
+        # alerta de la muestra que se lista.
         proceso(
             2,
             modalidad_de_contratacion="Licitación pública Obra Publica",
             adjudicado="Si",
             precio_base="0",
-            respuestas_al_procedimiento="3",
+            respuestas_al_procedimiento="1",
         ),
         # Otro proceso en los portafolios de los contratos 10 y 12. El del 10 va primero en orden
         # alfabético: solo el aviso dice que no es el suyo.
@@ -274,7 +281,7 @@ MUESTRA: dict[str, list[dict[str, str]]] = {
         proveedor(3, fecha_creacion="2024-05-01T00:00:00.000"),
         proveedor(3, fecha_creacion="2020-01-01T00:00:00.000"),
         # Sin departamento.
-        proveedor(4, departamento="No Provisto"),
+        proveedor(4, departamento="No Provisto", fecha_creacion="2025-04-01T12:00:00.000"),
         # Un tipo de empresa que el mapa no conoce.
         proveedor(5, tipo_empresa="Un tipo nuevo"),
     ],

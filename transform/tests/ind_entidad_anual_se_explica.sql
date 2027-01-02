@@ -1,6 +1,6 @@
 -- Cada fila se explica sola: o muestra un valor que sale de su numerador y su denominador, con
 -- contratos suficientes, o trae una nota que dice por qué no. Sin numerador solo van las que no se
--- pueden juntar. Devuelve las que no cumplen.
+-- pueden juntar y las que se tapan. Devuelve las que no cumplen.
 select
     entidad_key,
     anio,
@@ -18,5 +18,5 @@ where
     or (valor is not null and denominador = 0)
     or (numerador is null) <> (
         indicador in ('I05', 'I06')
-        or coalesce(nota in ('Año sin restricción', 'Año incompleto'), false)
+        or coalesce(nota in ('Año sin restricción', 'Año incompleto', 'Por privacidad'), false)
     )

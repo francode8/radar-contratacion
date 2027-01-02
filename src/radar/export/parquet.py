@@ -11,8 +11,8 @@ sin escribir nada. Un mart vacío tampoco se publica.
 columna con nombres, pero no ve lo que hay dentro de las permitidas. Por eso, antes de publicar se
 mira cada celda de texto, según su columna:
 
-- Las claves, los identificadores, los enlaces y las listas cerradas solo admiten su forma exacta
-  (``FORMAS``).
+- Las claves, los identificadores, los enlaces, las listas cerradas y las frases de las alertas solo
+  admiten su forma exacta (``FORMAS``).
 - En las demás no puede haber un correo, un número de seis dígitos o más, ni el nombre completo o el
   documento de un proveedor protegido, tampoco dentro de un texto más largo, pegado a otra palabra o
   con otros signos, espacios o tildes. Un texto que sale de un seed es público (``PUBLICOS``).
@@ -47,6 +47,7 @@ LICENCIA = "CC BY-SA 4.0"
 ATRIBUCION = (
     "Agencia Nacional de Contratación Pública – Colombia Compra Eficiente, vía datos.gov.co"
 )
+PROPIA = "Radar de contratación (github.com/francode8/radar-contratacion)"
 CONTRATOS = "SECOP II - Contratos Electrónicos (jbjy-vk9h)"
 PROCESOS = "SECOP II - Procesos de Contratación (p6dx-8zbt)"
 ADICIONES = "SECOP II - Adiciones (cb9c-h8sn)"
@@ -54,6 +55,11 @@ MODIFICACIONES = "SECOP II - Modificaciones a contratos (u8cx-r425)"
 PROVEEDORES = "SECOP II - Proveedores Registrados (qmzu-gj57)"
 NOMBRES_UNSPSC = "SECOP I - Procesos de Compra Pública (f789-7hwg)"
 PRECIOS = "Índice de Precios al Consumidor (DANE)"
+# Las de una prioridad de revisión: cada regla mira lo suyo.
+DE_LAS_ALERTAS = (
+    f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, {PROVEEDORES}, datos.gov.co; "
+    f"{PRECIOS}"
+)
 
 
 class ErrorDeExportacion(RuntimeError):
@@ -161,7 +167,28 @@ EXPORTABLES: tuple[Exportable, ...] = (
         ),
         orden=("fecha_key",),
         fuente="Calendario propio: festivos de ley y periodos de la Ley de Garantías",
-        atribucion="Radar de contratación (github.com/francode8/radar-contratacion)",
+        atribucion=PROPIA,
+    ),
+    Exportable(
+        tabla="dim_regla",
+        columnas=(
+            ("regla_key", "VARCHAR"),
+            ("regla", "VARCHAR"),
+            ("version", "INTEGER"),
+            ("vigente", "BOOLEAN"),
+            ("nombre", "VARCHAR"),
+            ("familia", "VARCHAR"),
+            ("peso", "INTEGER"),
+            ("umbral", "DOUBLE"),
+            ("segundo_umbral", "DOUBLE"),
+            ("unidad", "VARCHAR"),
+            ("descripcion", "VARCHAR"),
+            ("fuente", "VARCHAR"),
+            ("fuente_url", "VARCHAR"),
+        ),
+        orden=("regla_key",),
+        fuente="Reglas propias: cada una dice de qué norma o método sale su umbral",
+        atribucion=PROPIA,
     ),
     Exportable(
         tabla="fct_contratos",
@@ -193,10 +220,14 @@ EXPORTABLES: tuple[Exportable, ...] = (
             ("dias_adicionados", "INTEGER"),
             ("n_modificaciones", "INTEGER"),
             ("n_oferentes", "INTEGER"),
+            ("puntaje_alerta", "INTEGER"),
+            ("prioridad", "VARCHAR"),
+            ("reglas_aplicables", "INTEGER"),
+            ("reglas_evaluadas", "INTEGER"),
             ("fecha_extraccion", "DATE"),
         ),
         orden=("fecha_firma_key", "id_contrato"),
-        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co; {PRECIOS}",
+        fuente=DE_LAS_ALERTAS,
     ),
     Exportable(
         tabla="fct_modificaciones",
@@ -217,6 +248,20 @@ EXPORTABLES: tuple[Exportable, ...] = (
         orden=("id_contrato", "orden"),
         fuente=f"{MODIFICACIONES}, {ADICIONES}, {CONTRATOS}, {PROCESOS}, datos.gov.co",
         # Los contratos de un solo año (ANIO=2016) pueden no tener ninguna.
+        puede_estar_vacia=True,
+    ),
+    Exportable(
+        tabla="fct_alertas",
+        columnas=(
+            ("id_contrato", "VARCHAR"),
+            ("regla_key", "VARCHAR"),
+            ("valor_observado", "DOUBLE"),
+            ("umbral", "DOUBLE"),
+            ("explicacion", "VARCHAR"),
+        ),
+        orden=("id_contrato", "regla_key"),
+        fuente=DE_LAS_ALERTAS,
+        # Con los contratos de un solo año puede no haber ninguna.
         puede_estar_vacia=True,
     ),
     Exportable(
@@ -256,7 +301,7 @@ EXPORTABLES: tuple[Exportable, ...] = (
             ("nota", "VARCHAR"),
         ),
         orden=("entidad_key", "anio", "ambito", "medida"),
-        fuente=f"{CONTRATOS}, {PROCESOS}, {ADICIONES}, {MODIFICACIONES}, datos.gov.co; {PRECIOS}",
+        fuente=DE_LAS_ALERTAS,
     ),
 )
 
@@ -274,6 +319,30 @@ _PARAMETRO = (
     "noticeUID=CO1[.]NTC[.][0-9]+|isFromPublicArea=True|isModal=(true|false)|asPopupView=true"
     "|currentLanguage=es-CO|Page=login|Country=CO|SkinName=CCE"
 )
+# Un número de una explicación, «39.703,5». Con dos grupos de miles cabe hasta un error de captura,
+# y no el documento de una persona: el de hoy tiene diez cifras, y en la fuente va sin puntos.
+_N = "[0-9]{1,3}([.][0-9]{3}){0,2}(,[0-9])?"
+# Lo único que dice una alerta: una frase por regla, con sus números. R10 no pesa y no tiene.
+EXPLICACIONES = (
+    f"Sus aumentos de valor suman el {_N} % de lo que valía al firmarse, medidos en salarios "
+    f"mínimos; se revisa desde el {_N} %, porque el tope general de la Ley 80 es el 50 %[.]",
+    f"Su plazo se alargó {_N} días?, el {_N} % del que tenía al firmarse [(]{_N} días?[)]; se "
+    f"revisa desde el {_N} % y {_N} días?[.]",
+    "Solo se presentó un proveedor, en un proceso abierto a competencia[.]",
+    "Según las fechas de SECOP II, entre la primera publicación y el cierre de ofertas hubo "
+    f"{_N} días? hábil(es)?; el mínimo general de esta modalidad es {_N}[.]",
+    f"Se firmó por contratación directa, por [$]{_N} millones; se revisa por encima de {_N} "
+    "salarios mínimos, la menor cuantía más alta que permite la ley[.]",
+    f"Es parte de {_N} procesos de la misma entidad con el mismo proveedor y la misma familia de "
+    f"productos, firmados en {_N} días; se revisa desde {_N}[.]",
+    f"El proveedor se registró en SECOP II {_N} días? antes de firmar por [$]{_N} millones; se "
+    f"revisa con menos de {_N} días? y más de {_N} salarios mínimos[.]",
+    f"Vale {_N} veces la mediana de los contratos parecidos: la misma clase, el mismo tipo de "
+    "contrato y el mismo tipo de proveedor[.]",
+    f"El pago adelantado es el {_N} % de su valor; se revisa desde el {_N} %, porque el tope de la "
+    "Ley 80 es el 50 %[.]",
+)
+# «tabla.columna» manda sobre «columna», cuando dos tablas usan el mismo nombre para otra cosa.
 FORMAS: dict[str, str] = {
     "entidad_key": _CLAVE,
     "proveedor_key": _CLAVE,
@@ -303,7 +372,7 @@ FORMAS: dict[str, str] = {
     "ambito": (
         "Todos|Sin prestación de servicios|Sin extremos|Sin prestación de servicios ni extremos"
     ),
-    "indicador": "I01|I02|I03|I04|I05|I06|I07|I08|I10",
+    "indicador": "I01|I02|I03|I04|I05|I06|I07|I08|I10|I12",
     "medida": (
         "contratos|valor|valor_constante"
         "|pct_contratos_directa|pct_valor_directa"
@@ -314,12 +383,21 @@ FORMAS: dict[str, str] = {
         "|pct_contratos_con_dias|razon_dias"
         "|pct_contratos_diciembre|pct_valor_diciembre"
         "|pct_contratos_vispera_garantias|pct_valor_vispera_garantias"
+        "|pct_competitivos_alta|pct_directos_alta"
     ),
     "unidad": "contratos|pesos|oferentes|participación|razón|puntos",
     "nota": (
         "Año sin restricción|Año incompleto|Menos de 30 contratos|Menos de 30 procesos"
-        "|El denominador es cero|IPC provisional"
+        "|El denominador es cero|IPC provisional|Por privacidad"
     ),
+    "regla_key": "R[0-9]{2}-[0-9]+",
+    "regla": "R[0-9]{2}",
+    "dim_regla.familia": "Cambios|Competencia|Proveedor|Valor|Pago|Calendario",
+    "dim_regla.unidad": (
+        "razón|oferentes|días hábiles|salarios mínimos|procesos|días|z robusto|día"
+    ),
+    "prioridad": "Alta|Media|Baja|Sin alerta|Sin firma|Solo en cifras",
+    "explicacion": "|".join(EXPLICACIONES),
 }
 
 # De dónde salen los textos que son públicos sin importar quién contrata: columna exportada → tabla
@@ -333,6 +411,10 @@ PUBLICOS: dict[str, tuple[str, str]] = {
     "grupo": ("unspsc", "grupo"),
     "nombre_grupo": ("unspsc", "nombre_grupo"),
     "nombre_festivo": ("festivos", "nombre"),
+    "dim_regla.nombre": ("reglas_alerta", "nombre"),
+    "dim_regla.descripcion": ("reglas_alerta", "descripcion"),
+    "dim_regla.fuente": ("reglas_alerta", "fuente"),
+    "dim_regla.fuente_url": ("reglas_alerta", "fuente_url"),
 }
 
 # Lo que identifica a una entidad es público, y hay entidades que también son proveedoras. Que salga
@@ -503,6 +585,11 @@ def _es_personal(columna: str, texto: str, simple: str, protegidos: Protegidos) 
     return any(junto[desde:hasta] in protegidos.completos for desde, hasta in tramos)
 
 
+def _segun_columna[T](mapa: dict[str, T], tabla: str, columna: str) -> T | None:
+    """Lo que dice el mapa de una columna: de la de esa tabla o, si no la nombra, de todas."""
+    return mapa.get(f"{tabla}.{columna}", mapa.get(columna))
+
+
 def _buscar_protegidos(
     con: duckdb.DuckDBPyConnection, exportable: Exportable, parcial: Path, protegidos: Protegidos
 ) -> None:
@@ -513,13 +600,18 @@ def _buscar_protegidos(
     for columna, tipo in exportable.columnas:
         if tipo != "VARCHAR":
             continue
-        if columna in FORMAS:
-            filtros = [f"NOT regexp_full_match({columna}, {_literal(FORMAS[columna])}, 'i')"]
+        forma = _segun_columna(FORMAS, exportable.tabla, columna)
+        if forma:
+            filtros = [f"NOT regexp_full_match({columna}, {_literal(forma)}, 'i')"]
         else:
             filtros = [f"{columna} NOT IN ({', '.join(map(_literal, SIN_DATO))})"]
-        if columna in PUBLICOS:
-            origen, texto = PUBLICOS[columna]
-            filtros.append(f"{columna} NOT IN (SELECT {texto} FROM main.{origen})")
+        publico = _segun_columna(PUBLICOS, exportable.tabla, columna)
+        if publico:
+            origen, texto = publico
+            # Sin los nulos: con uno en la lista, ningún texto «no está» en ella, y todos pasarían.
+            filtros.append(
+                f"{columna} NOT IN (SELECT {texto} FROM main.{origen} WHERE {texto} IS NOT NULL)"
+            )
         if columna == "proveedor_nombre_publico":
             # La etiqueta de un protegido trae parte de su clave, que puede tener seis dígitos
             # seguidos. Si no es la suya, se mira como cualquier texto: podría ser un documento.
@@ -535,10 +627,10 @@ def _buscar_protegidos(
         celdas = sum(
             cuantas
             for texto, simple, cuantas in textos
-            if columna in FORMAS or _es_personal(columna, texto, simple, protegidos)
+            if forma or _es_personal(columna, texto, simple, protegidos)
         )
         if celdas:
-            if columna in FORMAS:
+            if forma:
                 problema = "no tiene la forma que debe tener"
                 que_hacer = (
                     "si la fuente cambió cómo lo escribe (míralo en SECOP II), ajusta FORMAS en "

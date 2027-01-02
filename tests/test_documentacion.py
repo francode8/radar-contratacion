@@ -1,6 +1,8 @@
 """La documentación de dbt: completa, y sin la sal, rutas de este equipo ni datos personales."""
 
+import csv
 import json
+import re
 from pathlib import Path
 
 import duckdb
@@ -132,3 +134,154 @@ def test_cada_modelo_y_columna_de_la_estrella_tiene_descripcion(documentada):
         assert modelo["description"], modelo["name"]
         descritas = {c for c, datos in modelo["columns"].items() if datos["description"]}
         assert descritas == set(catalogo["nodes"][nodo]["columns"]), modelo["name"]
+
+
+# --- Las alertas: sus fichas y su lenguaje -------------------------------------------------------
+
+ALERTAS = RAIZ / "docs" / "alertas.md"
+
+
+def _numero(texto: str) -> float | None:
+    """«40 % o más» → 0,4; «Más de 1.000 salarios mínimos» → 1000. Sin un número, nada."""
+    encontrado = re.search(r"\d[\d.,]*", texto)
+    if not encontrado:
+        return None
+    numero = float(encontrado.group().replace(".", "").replace(",", "."))
+    return numero / 100 if "%" in texto else numero
+
+
+def _vigentes() -> list[dict[str, str]]:
+    seed = RAIZ / "transform" / "seeds" / "reglas_alerta.csv"
+    with seed.open(encoding="utf-8", newline="") as archivo:
+        return [regla for regla in csv.DictReader(archivo) if regla["vigente"] == "true"]
+
+
+def test_cada_regla_tiene_su_ficha():
+    """La documentación dice de cada regla lo mismo que el seed con el que se calcula, y enlaza su
+    norma."""
+    texto = ALERTAS.read_text(encoding="utf-8")
+    en_la_tabla = {
+        regla: (nombre, familia, int(peso), _numero(umbral), _numero(ademas), int(version))
+        for regla, nombre, familia, peso, umbral, ademas, version in re.findall(
+            r"^\| (R\d\d) · (.+?) \| (.+?) \| (\d) \| (.+?) \| (.*?)\| (\d+) \|", texto, flags=re.M
+        )
+    }
+    assert en_la_tabla == {
+        regla["regla"]: (
+            regla["nombre"],
+            regla["familia"],
+            int(regla["peso"]),
+            float(regla["umbral"]) if regla["umbral"] else None,
+            float(regla["segundo_umbral"]) if regla["segundo_umbral"] else None,
+            int(regla["version"]),
+        )
+        for regla in _vigentes()
+    }
+    fichas = re.findall(r"^### (R\d\d) · (.+?)\n(.+?)(?=^##|\Z)", texto, flags=re.M | re.S)
+    assert [(regla, nombre) for regla, nombre, _ in fichas] == [
+        (regla["regla"], regla["nombre"]) for regla in _vigentes()
+    ]
+    for (_, _, ficha), regla in zip(fichas, _vigentes(), strict=True):
+        assert regla["fuente_url"] in ficha, regla["regla"]
+
+
+def test_cada_regla_tiene_su_modelo():
+    modelos = (RAIZ / "transform" / "models" / "marts" / "alertas").glob("alerta_r*.sql")
+    assert sorted(modelo.name[7:10].upper() for modelo in modelos) == [
+        regla["regla"] for regla in _vigentes()
+    ]
+
+
+def test_la_ficha_de_r04_trae_los_plazos_de_la_norma():
+    seed = RAIZ / "transform" / "seeds" / "plazos_minimos.csv"
+    with seed.open(encoding="utf-8", newline="") as archivo:
+        plazos = list(csv.DictReader(archivo))
+    ficha = re.search(r"^### R04 · .+?(?=^###)", ALERTAS.read_text(encoding="utf-8"), re.M | re.S)
+    en_la_ficha = re.findall(r"^\| .+? \| (\d+) \| .+ \|$", ficha.group(), flags=re.M)
+    assert sorted(map(int, en_la_ficha)) == sorted({int(plazo["dias_habiles"]) for plazo in plazos})
+    assert {plazo["fuente_url"] for plazo in plazos} <= set(
+        re.findall(r"\((http.+?)\)", ficha.group())
+    )
+
+
+def test_la_documentacion_dice_los_cortes_del_puntaje():
+    proyecto = (RAIZ / "transform" / "dbt_project.yml").read_text(encoding="utf-8")
+    corte = {
+        prioridad: int(re.search(rf"^  puntaje_{prioridad}: (\d+)$", proyecto, re.M).group(1))
+        for prioridad in ("alta", "media")
+    }
+    texto = ALERTAS.read_text(encoding="utf-8")
+    assert f"| Alta | {corte['alta']} o más |" in texto
+    assert re.search(rf"^\| Media \| {corte['media']} \|", texto, re.M)
+    assert corte["alta"] == corte["media"] + 1, "Media ya no es un solo puntaje"
+
+
+def _aviso() -> str:
+    """El del diseño técnico, §11."""
+    diseno = (RAIZ / "docs" / "diseno_tecnico.md").read_text(encoding="utf-8")
+    return re.search(r"^> (Las alertas son señales .+)$", diseno, flags=re.M).group(1)
+
+
+@pytest.mark.parametrize(
+    "documento", ["README.md", "docs/alertas.md", "docs/hallazgos_preliminares.md"]
+)
+def test_el_aviso_va_completo(documento):
+    assert _aviso() in (RAIZ / documento).read_text(encoding="utf-8")
+
+
+# Las palabras del glosario que se evitan, con sus familias.
+EVITADAS = re.compile(
+    r"corrup\w*|fraud\w*|irregular\w*|sospech\w*|culpab\w*|ranking de los peores", re.I
+)
+# Donde se dice qué no es una alerta o qué no se dice, y el nombre de un oficio.
+SE_PERMITEN = (
+    "No constituyen prueba ni indicio de irregularidad",
+    "No son prueba ni indicio de irregularidad",
+    "no prueba ninguna irregularidad",
+    "ni prueban una irregularidad",
+    "no es confirmar una irregularidad",
+    "nunca de corrupción",
+    'nunca "corrupción"',
+    "¿Encontraste corrupción?",
+    "No señala culpables",
+    "Detectar o afirmar corrupción, fraude o irregularidades",
+    "prevención de fraude",
+    'corrupción, fraude, irregular, sospechoso, culpable, "ranking de los peores"',
+)
+
+
+def _textos_publicos() -> dict[str, str]:
+    """Todo lo que alguien puede leer, en una línea y sin las marcas de comentario. No están la
+    bitácora ni los planes: cuentan el trabajo, y pueden hablar de esas palabras."""
+    carpetas = ("docs", "transform", "src", "powerbi", ".github")
+    rutas = [ruta for carpeta in carpetas for ruta in (RAIZ / carpeta).rglob("*")]
+    fuera = ("docs/planes/", "docs/bitacora.md", "transform/target/", "transform/logs/")
+    textos = {}
+    for ruta in [RAIZ / "README.md", *rutas]:
+        nombre = ruta.relative_to(RAIZ).as_posix()
+        if ruta.suffix in {".md", ".sql", ".yml", ".csv", ".py"} and not nombre.startswith(fuera):
+            sin_marcas = re.sub(r"^\s*(#|--|>)\s?", "", ruta.read_text("utf-8"), flags=re.M)
+            textos[nombre] = " ".join(sin_marcas.split())
+    return textos
+
+
+def test_el_lenguaje_sigue_el_glosario():
+    """Se habla de alertas para revisión. Las palabras que se evitan solo salen donde se explica que
+    una alerta no es eso."""
+    glosario = (RAIZ / "docs" / "diseno_tecnico.md").read_text(encoding="utf-8")
+    evitar = re.search(r"^\| Usar \| Evitar \|\n.+\n\| .+? \| (.+) \|$", glosario, flags=re.M)
+    palabras = [palabra.strip(' "') for palabra in evitar.group(1).split(",")]
+    assert len(palabras) == 6
+    assert [palabra for palabra in palabras if not EVITADAS.fullmatch(palabra)] == []
+
+    textos = _textos_publicos()
+    assert {"README.md", "docs/alertas.md", "transform/seeds/reglas_alerta.csv"} <= textos.keys()
+    sin_usar = [frase for frase in SE_PERMITEN if not any(frase in t for t in textos.values())]
+    assert sin_usar == []
+    halladas = {}
+    for nombre, texto in textos.items():
+        for frase in SE_PERMITEN:
+            texto = texto.replace(frase, "")
+        if EVITADAS.search(texto):
+            halladas[nombre] = EVITADAS.findall(texto)
+    assert halladas == {}

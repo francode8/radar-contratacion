@@ -1,0 +1,317 @@
+version: 2
+
+# Las alertas para revisión. Cada una es una señal que sale de una regla sobre datos públicos, y no
+# prueba ninguna irregularidad: puede tener una causa legítima o venir de un error de captura.
+# docs/alertas.md explica cada regla y sus falsos positivos.
+models:
+  - name: dim_regla
+    description: >-
+      Grano: una fila por versión de una regla de alerta. Trae qué mira, desde qué valor se activa,
+      cuánto suma al puntaje y de qué norma o método sale. docs/alertas.md las explica una por una.
+    columns:
+      - name: regla_key
+        description: La regla y su versión, «R01-1».
+        data_tests: [unique, not_null]
+      - name: regla
+        description: Código de la regla, de R01 a R10.
+      - name: version
+        description: >-
+          Número de la versión. Cambiar un umbral, un peso o a quién aplica la regla es otra versión.
+      - name: vigente
+        description: Verdadero en la que se usa hoy.
+      - name: nombre
+        description: Nombre corto. Dice qué se ve, no por qué pasó.
+      - name: familia
+        description: >-
+          De qué hecho habla. En el puntaje, de cada familia cuenta solo la alerta que más pesa.
+      - name: peso
+        description: Cuánto suma al puntaje. Cero en R10, que se mide y no es una alerta.
+      - name: umbral
+        description: >-
+          Desde qué valor se activa. Vacío en R04, que tiene un mínimo por modalidad, y en R10.
+      - name: segundo_umbral
+        description: >-
+          Lo otro que hace falta: 30 días en R02, una ventana de 30 días en R06, 1.000 salarios
+          mínimos en R07 y un grupo de 30 contratos en R08.
+      - name: unidad
+        description: En qué se miden el umbral y el valor observado.
+      - name: descripcion
+        description: Qué mira, en una frase.
+      - name: fuente
+        description: >-
+          La norma o el método de donde sale el umbral, o «Criterio del proyecto». Las normas no las
+          revisó un experto.
+      - name: fuente_url
+        description: Dónde se leyó.
+
+  - name: int_contratos__firmados
+    description: >-
+      Grano: una fila por contrato firmado, con lo que miran las reglas de alerta. Los que no tienen
+      firma, o la tienen fuera del calendario, no se evalúan.
+    columns:
+      - name: id_contrato
+        description: Identificador del contrato en SECOP II.
+        data_tests: [unique, not_null]
+      - name: entidad_key
+        description: Quién contrata, en dim_entidad.
+      - name: proveedor_key
+        description: Con quién, en dim_proveedor.
+      - name: protegido
+        description: >-
+          Verdadero si el nombre del proveedor no se publica (ADR-005). Sus alertas cuentan en las
+          cifras de la entidad y no se listan.
+        data_tests: [not_null]
+      - name: es_persona
+        description: Verdadero si el proveedor es una persona natural.
+        data_tests: [not_null]
+      - name: grupo_modalidad
+        description: El grupo de su modalidad, en dim_modalidad.
+        data_tests: [not_null]
+      - name: con_ley_80
+        description: >-
+          Verdadero en las modalidades competitivas y en la contratación directa, que siguen los
+          topes de la Ley 80 de 1993. El régimen especial tiene los suyos.
+      - name: sin_mercado
+        description: >-
+          Verdadero si es una contratación directa por una causal en la que no hay con quién competir
+          (seed mapa_causales).
+      - name: tipo_de_contrato
+        description: Tipo del contrato, tal como lo escribe la fuente.
+      - name: es_prestacion_servicios
+        description: Verdadero si es de prestación de servicios.
+      - name: clase
+        description: Clase UNSPSC de lo que se contrata. Nula si la fuente no la dice.
+      - name: familia
+        description: Familia UNSPSC, los cuatro primeros dígitos de la clase.
+      - name: id_del_proceso
+        description: El proceso del que salió, si se conoce.
+      - name: fecha_firma
+        description: Cuándo se firmó.
+        data_tests: [not_null]
+      - name: es_dia_habil
+        description: Verdadero si se firmó de lunes a viernes, en un día que no es festivo.
+      - name: nombre_dia
+        description: Día de la semana de la firma.
+      - name: es_festivo
+        description: Verdadero si se firmó en un festivo.
+      - name: smmlv
+        description: >-
+          Salario mínimo mensual del año de la firma o, si todavía no está en el seed, el último. La
+          prueba smmlv_al_dia avisa cuando falta uno.
+        data_tests:
+          - not_null:
+              name: firmados_con_salario_minimo
+      - name: valor_contrato
+        description: Su valor de hoy, con las adiciones.
+      - name: valor_contrato_constante
+        description: Ese valor, en pesos de diciembre de 2025.
+      - name: valor_inicial_estimado
+        description: Cuánto valía al firmarse. Nulo si no se conoce (N16).
+      - name: valor_al_firmarse
+        description: El valor inicial o, si no se conoce, el de hoy. Lo usan R05 y R07.
+      - name: plazo_inicial_dias
+        description: Cuántos días duraba al firmarse. Nulo si no se conoce (N17).
+      - name: dias_adicionados
+        description: Cuántos días se corrió su fin.
+      - name: n_oferentes
+        description: Cuántos proveedores se presentaron a su proceso.
+      - name: valor_de_pago_adelantado
+        description: Cuánto se paga por adelantado, según el contrato.
+      - name: dias_desde_registro
+        description: >-
+          Cuántos días llevaba el proveedor registrado en SECOP II cuando firmó. Negativo si se
+          registró después (N21) y nulo si no está en el registro (N02).
+
+  # Las diez reglas. Cada una mira los contratos a los que les aplica, y todas traen las mismas
+  # columnas: así int_reglas__evaluacion las une sin traducir nada.
+  - name: alerta_r01_adicion_valor
+    description: >-
+      Grano: una fila por contrato al que le aplica R01, «Adición cercana al tope». Son los firmados
+      con la Ley 80, menos la interventoría.
+    columns: &columnas_de_una_regla
+      - name: id_contrato
+        description: El contrato.
+        data_tests: [unique, not_null]
+      - name: regla
+        description: Código de la regla, en dim_regla.
+      - name: valor_observado
+        description: >-
+          Lo que mide la regla, en su unidad, con cuatro decimales. Nulo si falta un dato y no se
+          puede evaluar.
+      - name: umbral
+        description: Desde qué valor se activa en ese contrato.
+      - name: activa
+        description: >-
+          Verdadero si hay alerta, falso si no la hay y nulo si no se puede evaluar. Nulo no quiere
+          decir que esté bien.
+      - name: explicacion
+        description: >-
+          Por qué se activó, en una frase. Nunca lleva el nombre ni el documento de nadie.
+
+  - name: alerta_r02_plazo_extendido
+    description: >-
+      Grano: una fila por contrato firmado. A todos les aplica R02, «Plazo muy extendido».
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r03_un_oferente
+    description: >-
+      Grano: una fila por contrato al que le aplica R03, «Un solo oferente»: los firmados en una
+      modalidad competitiva.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r04_ventana_corta
+    description: >-
+      Grano: una fila por contrato al que le aplica R04, «Ventana de ofertas corta»: los firmados en
+      una modalidad competitiva. Se activa por debajo del umbral, que cambia con la modalidad y con
+      la fecha.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r05_directa_alto_valor
+    description: >-
+      Grano: una fila por contrato al que le aplica R05, «Contratación directa de alto valor»: los
+      directos, menos los de las causales en las que no hay con quién competir.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r06_procesos_seguidos
+    description: >-
+      Grano: una fila por contrato al que le aplica R06, «Procesos seguidos con el mismo proveedor»:
+      los que siguen la Ley 80, menos los de las causales en las que no hay con quién competir y los
+      servicios contratados de forma directa.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r07_proveedor_nuevo
+    description: >-
+      Grano: una fila por contrato al que le aplica R07, «Proveedor recién registrado»: los que
+      firmó una empresa cuyo nombre se publica. Con las personas no dice nada, porque se registran
+      cuando las van a contratar.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r08_valor_atipico
+    description: >-
+      Grano: una fila por contrato firmado, porque R08, «Valor atípico», aplica a todos. Compara con
+      los umbrales fijos del seed umbrales_valor. Los que valen mucho menos que los parecidos no se
+      activan: los cuenta la regla de calidad N22.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r09_pago_adelantado
+    description: >-
+      Grano: una fila por contrato al que le aplica R09, «Pago adelantado alto»: los que siguen la
+      Ley 80.
+    columns: *columnas_de_una_regla
+
+  - name: alerta_r10_dia_no_habil
+    description: >-
+      Grano: una fila por contrato firmado, porque R10, «Firma en día no hábil», aplica a todos. Pesa
+      cero: se mide, pero no suma puntaje ni sale como alerta.
+    columns: *columnas_de_una_regla
+
+  - name: int_reglas__evaluacion
+    description: >-
+      Qué dio cada regla en cada contrato. Grano: una fila por contrato firmado y regla que le
+      aplica. Junta las diez.
+    columns:
+      - name: id_contrato
+        description: El contrato.
+        data_tests: [not_null]
+      - name: regla
+        description: Código de la regla, en dim_regla.
+        data_tests:
+          - not_null
+          - relationships:
+              name: evaluacion_con_regla
+              arguments: {to: ref('dim_regla'), field: regla}
+      - name: valor_observado
+        description: Lo que mide la regla, en su unidad. Nulo si no se puede evaluar.
+      - name: umbral
+        description: Desde qué valor se activa en ese contrato.
+      - name: activa
+        description: Verdadero, falso, o nulo si no se puede evaluar.
+      - name: explicacion
+        description: Por qué se activó, en una frase. Nula si no está activa.
+
+  - name: int_contratos__prioridad
+    description: >-
+      Por dónde empezar a revisar. Grano: una fila por contrato firmado, tenga o no alertas. Ordena:
+      no es una probabilidad ni prueba nada.
+    columns:
+      - name: id_contrato
+        description: El contrato.
+        data_tests: [unique, not_null]
+      - name: puntaje
+        description: >-
+          La suma de los pesos de sus alertas. De cada familia de reglas cuenta solo la que más pesa.
+        data_tests: [not_null]
+      - name: prioridad
+        description: >-
+          «Alta» desde 4 puntos, que piden señales de dos familias; «Media», con 3; «Baja», con
+          menos, y «Sin alerta», con cero. «Sin alerta» dice que no se activó ninguna de las reglas
+          que se pudieron evaluar, y no que el contrato esté bien. Los cortes son las variables
+          puntaje_alta y puntaje_media.
+        data_tests: [not_null]
+      - name: reglas_aplicables
+        description: Cuántas reglas con peso le aplican, según cómo se contrató y con quién.
+        data_tests: [not_null]
+      - name: reglas_evaluadas
+        description: De esas, cuántas se pudieron evaluar. A las demás les falta algún dato.
+        data_tests: [not_null]
+
+  - name: fct_alertas
+    description: >-
+      Las alertas para revisión. Grano: una fila por regla que suma puntaje y está activa en un
+      contrato con una empresa. Las de los proveedores protegidos (ADR-005) no se listan: cuentan en
+      las cifras de su entidad.
+    columns:
+      - name: id_contrato
+        description: El contrato, en fct_contratos.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_alertas_con_contrato
+              arguments: {to: ref('fct_contratos'), field: id_contrato}
+      - name: regla_key
+        description: La regla y su versión, en dim_regla.
+        data_tests:
+          - not_null
+          - relationships:
+              name: fct_alertas_con_regla
+              arguments: {to: ref('dim_regla'), field: regla_key}
+      - name: valor_observado
+        description: Lo que midió la regla, en la unidad que dice dim_regla.
+        data_tests: [not_null]
+      - name: umbral
+        description: >-
+          Desde qué valor se activa en ese contrato. En R04 es el mínimo de días, que cambia con la
+          modalidad y con la fecha, y la alerta se activa por debajo.
+        data_tests: [not_null]
+      - name: explicacion
+        description: >-
+          La alerta en una frase, con sus números. Nunca lleva el nombre ni el documento de nadie.
+        data_tests: [not_null]
+
+  - name: int_grupos__umbrales
+    description: >-
+      Cuánto suelen valer hoy los contratos parecidos. Grano: una fila por clase UNSPSC, tipo de
+      contrato y tipo de proveedor, si el grupo tiene 30 contratos o más y no casi todos valen lo
+      mismo. make umbrales la copia al seed umbrales_valor, que es con el que compara la regla R08.
+    columns:
+      - name: clase
+        description: Clase UNSPSC, seis dígitos.
+        data_tests: [not_null]
+      - name: tipo_de_contrato
+        description: Tipo de contrato, tal como lo escribe la fuente.
+        data_tests: [not_null]
+      - name: es_persona
+        description: Si el proveedor es una persona natural.
+        data_tests: [not_null]
+      - name: mediana_log
+        description: Mediana del logaritmo natural del valor, en pesos constantes.
+      - name: mad_log
+        description: >-
+          MAD, la desviación absoluta mediana: qué tan lejos de la mediana está un contrato
+          corriente, también en logaritmos.
+      - name: contratos
+        description: Contratos firmados del grupo con un valor mayor que cero.
+      - name: foto
+        description: Fecha de los datos.
+      - name: ipc_base
+        description: Mes de los pesos constantes, el de la variable ipc_base.

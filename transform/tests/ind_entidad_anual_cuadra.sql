@@ -45,7 +45,8 @@ precios as (
 medidas as (
     select distinct
         medida,
-        if(indicador = 'I04', 'procesos', 'contratos') as cuenta
+        if(indicador = 'I04', 'procesos', 'contratos') as cuenta,
+        indicador = 'I12' as solo_en_todos
     from {{ ref('ind_entidad_anual') }}
 ),
 
@@ -56,7 +57,9 @@ esperadas as (
         casillas.ultima_firma > precios.ultimo_dia as es_provisional
     from casillas
     inner join medidas
-        on casillas.cuenta = medidas.cuenta
+        on
+            casillas.cuenta = medidas.cuenta
+            and (casillas.ambito = 'Todos' or not medidas.solo_en_todos)
     cross join precios
 )
 

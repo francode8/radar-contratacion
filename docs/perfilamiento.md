@@ -287,7 +287,7 @@ están en la pestaña «Información general» del contrato. Podrían estar en o
 - La conversación está en los 584 contratos directos que no son de servicios. Son el 2,3 % de la contratación directa y casi la mitad de su valor.
 - Dentro de ellos hay una alerta para revisión: la causal se llama «valor cero» y suma $1,0 billón. 224 de sus 285 contratos tienen un valor mayor que 0.
   - Puede tener una explicación en cómo se registran los convenios.
-  - Se revisa al calibrar R05 (F8), que ya cuenta con los convenios interadministrativos como falso positivo conocido.
+  - En la F8 se decidió que la regla R05 no mira los convenios: entre dos entidades no hay con quién competir ([alertas](alertas.md#r05--contratación-directa-de-alto-valor)).
 
 Por eso el indicador de contratación directa se muestra siempre segmentado: prestación de servicios por un lado, y los demás tipos por causal.
 
@@ -308,7 +308,7 @@ Las reglas Q no son alertas sobre el contrato: marcan un dato que hay que revisa
 | Código repetido en el registro de proveedores | 1 código, N03 | Staging | Se deduplica |
 | Contratación directa con `adjudicado` = No aunque es el proceso de un contrato | 14.002 procesos, N04 | Modelo | `adjudicado` no se usa en la contratación directa |
 | Modificación cancelada, rechazada o en edición con fecha de aprobación | 1.518 modificaciones (6,07 %), N06 | Modelo | Solo se usan las modificaciones publicadas |
-| Fechas de adiciones y modificaciones en UTC | 6 columnas ([diccionario](diccionario_datos.md), «Horas») | Staging | Se les restan 5 horas. `fecha_de_carga` y `proveedores.fecha_creacion` no se verificaron y no se convierten |
+| Fechas de adiciones y modificaciones en UTC | 6 columnas ([diccionario](diccionario_datos.md), «Horas») | Staging | Se les restan 5 horas. `fecha_de_carga` no se verificó y no se convierte. `proveedores.fecha_creacion` quedó pendiente aquí y se verificó en la F8: también viene en UTC |
 | Adiciones sin detalle en modificaciones | 1.450 adiciones (5,48 %) | Reporte de calidad | Es casi siempre el retraso de la fuente: 1.443 son de 2026, pero 7 son de 2025 y siguen sin detalle. Se reportan cada semana |
 | Relleno («No Definido», «No Provisto», «Sin Descripción») | `ciudad` 7,17 %; `adiciones.tipo` 18,16 %; `proveedores.departamento` 20,89 % («No Provisto») | Staging | Pasa a nulo (diseño técnico §7) |
 | El mismo dato escrito de dos formas | `espyme` (SI/NO) frente a `es_pyme` (Si/No); «día(s)» frente a «Dia(s)»; `fase` en tres idiomas | Staging | Se normaliza con un mapa |
@@ -381,4 +381,4 @@ Estos cambios ya están en el [diseño técnico](diseno_tecnico.md):
 **Para las fases siguientes:**
 
 - La F4 implementa los tratamientos de §7 en el staging.
-- La F8 revisa la causal «valor cero» al calibrar R05.
+- La F8 revisó la causal «valor cero»: R05 no mira los convenios entre entidades.

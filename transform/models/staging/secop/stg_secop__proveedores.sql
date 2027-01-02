@@ -11,8 +11,8 @@ limpios as (
         {{ texto('departamento') }} as departamento,
         {{ texto('tipo_empresa') }} as tipo_empresa,
         {{ si_no('espyme') }} as es_pyme,
-        -- La zona horaria no se verificó (docs/diccionario_datos.md): queda como viene.
-        {{ fecha('fecha_creacion') }} as fecha_creacion,
+        -- La fuente la publica en UTC: pasa a hora de Colombia (docs/diccionario_datos.md).
+        {{ fecha_utc('fecha_creacion') }} as fecha_creacion,
         cast(fecha_extraccion as date) as fecha_extraccion
     from fuente
 )

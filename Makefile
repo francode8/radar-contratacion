@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico docs-sintetico calidad resumen export novedades docs pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build umbrales build-sintetico docs-sintetico calidad validacion resumen export novedades docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -78,6 +78,11 @@ build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
 	$(CARPETAS) uv run --locked $(ENV_FILE) dbt build --project-dir transform --profiles-dir transform
 	@touch "$(APROBADO)"
 
+# No exige que el build haya terminado bien: si cambió la base del IPC, se detiene justo por estos
+# umbrales, y este es el arreglo.
+umbrales: ## Copia de la base al seed umbrales_valor con qué compara la regla R08 (después de build)
+	@$(CARPETAS) uv run --locked python -m radar.semillas.umbrales
+
 # No lee .env, y dbt tampoco debe hacerlo por su cuenta: la muestra es inventada, y su sal también
 # (es la de tests/muestra_sintetica.py).
 SAL_INVENTADA := sal inventada para las pruebas, nunca para los datos reales
@@ -93,6 +98,11 @@ docs-sintetico: build-sintetico ## Arma la página de dbt con la muestra inventa
 
 calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
 	@$(CARPETAS) uv run --locked python -m radar.calidad
+
+# Ya escrita, la hoja solo se lee: contar las respuestas no necesita la base.
+validacion: ## Escribe la hoja para comprobar alertas a mano y, ya empezada, dice cómo va (después de build)
+	$(if $(wildcard $(DATOS)/validacion/hoja.csv),,$(EXIGE_BUILD))
+	@$(CARPETAS) uv run --locked python -m radar.validacion --carpeta $(DATOS)/validacion
 
 resumen: ## Dice qué pruebas pasaron en el último build y qué hacer con la que lo detuvo
 	@$(CARPETAS) uv run --locked python -m radar.resumen

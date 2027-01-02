@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -110,11 +111,16 @@ def test_cada_ayuda_es_de_una_prueba_que_existe(build_sintetico):
         assert [nombre for nombre in build_sintetico.estados if nombre.startswith(comienzo)]
 
 
-def test_las_ayudas_nombran_archivos_que_existen():
+def test_las_ayudas_nombran_archivos_y_comandos_que_existen():
     raiz = Path(__file__).resolve().parents[1]
-    rutas = {parte for ayuda in AYUDAS.values() for parte in ayuda.split("`")[1::2]}
+    citas = {parte for ayuda in AYUDAS.values() for parte in ayuda.split("`")[1::2]}
+    comandos = {cita for cita in citas if cita.startswith("make ")}
+    rutas = citas - comandos
     assert len(rutas) >= 4
     assert [ruta for ruta in rutas if not (raiz / ruta).is_file()] == []
+    makefile = (raiz / "Makefile").read_text(encoding="utf-8")
+    hay = {f"make {nombre}" for nombre in re.findall(r"^([a-z-]+):", makefile, re.MULTILINE)}
+    assert comandos and comandos <= hay
 
 
 def test_una_prueba_sin_ayuda_dice_donde_ver_las_filas(tmp_path):

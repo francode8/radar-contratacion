@@ -1,6 +1,6 @@
 # Los indicadores
 
-> **Estado:** F7 · 23-dic-2026.
+> **Estado:** F8 · 23-dic-2026.
 > **Cifras:** la foto del 22-dic-2026, con los contratos del Atlántico de todos los años.
 > **Qué son:** señales calculadas con datos públicos de SECOP II. Describen cómo contrata una entidad. No dicen si lo hace bien o mal, ni prueban una irregularidad: algo atípico puede tener una causa legítima o ser un error de captura. Antes de sacar conclusiones, se lee el expediente en SECOP II.
 
@@ -8,7 +8,7 @@ Salen en dos archivos, que se publican cada semana con los demás:
 
 | Archivo | Una fila es… | Trae |
 |---|---|---|
-| `ind_entidad_anual` | una medida de una entidad, en un año y un ámbito | I01 a I08 e I10 |
+| `ind_entidad_anual` | una medida de una entidad, en un año y un ámbito | I01 a I08, I10 e I12 |
 | `ind_proceso` | un proceso competitivo que terminó en contrato | I09, y los oferentes de I04 |
 
 ## Cómo se lee una fila
@@ -20,7 +20,7 @@ Salen en dos archivos, que se publican cada semana con los demás:
 
 La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segunda no muestra un valor, y la nota dice por qué.
 
-- **`valor` no se suma ni se promedia.** Para juntar entidades o años se suman los numeradores, se suman los denominadores y se divide. Una fila sin numerador no se puede juntar: son las de I05 e I06, y las de I10 en un año sin restricción o que no ha terminado. El mínimo de 30 se mira otra vez, en la suma de `n_base` de las filas que entran.
+- **`valor` no se suma ni se promedia.** Para juntar entidades o años se suman los numeradores, se suman los denominadores y se divide. Una fila sin numerador no se puede juntar: son las de I05 e I06, las de I10 en un año sin restricción o que no ha terminado, y las de I12 que dicen «Por privacidad». El mínimo de 30 se mira otra vez, en la suma de `n_base` de las filas que entran.
 - **`n_base` y `n_total` dicen la cobertura:** cuántos contratos, o procesos, traen el dato y cuántos hay.
 - **`unidad`:** una «participación» va de 0 a 1. Una «razón» puede pasar de 1. El HHI va en puntos, de 0 a 10.000.
 
@@ -32,6 +32,7 @@ La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segu
 | «Año incompleto» | El año no ha terminado, y falta diciembre (I10) |
 | «Menos de 30 contratos» | Son tan pocos que uno solo mueve mucho el resultado |
 | «Menos de 30 procesos» | Lo mismo, en I04 |
+| «Por privacidad» | Con los totales casi se sabría si el contrato de una persona está en prioridad Alta (I12) |
 | «El denominador es cero» | No hay con qué comparar: todos los contratos valen cero, por ejemplo |
 | «IPC provisional» | El valor sí se muestra. Algún contrato es de un mes que todavía no tiene índice, y usa el último publicado |
 
@@ -44,7 +45,7 @@ La primera dice: de 47 procesos, 5 tuvieron un solo oferente, el 10,6 %. La segu
 | «Sin extremos» | 191.361 | $18,9 billones | Que unos pocos contratos no tapen al resto |
 | «Sin prestación de servicios ni extremos» | 20.712 | $8,8 billones | Las dos cosas |
 
-Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él.
+Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él. I04, que cuenta procesos, e I12 solo van en «Todos».
 
 ## Lo que vale para todos
 
@@ -328,7 +329,36 @@ Si una entidad no firmó contratos de un ámbito ese año, no tiene filas en él
 
 ### I12 · Exposición a alertas
 
-**Todavía no existe.** Necesita las reglas de alerta, que llegan en la F8. Entrará como filas nuevas de `ind_entidad_anual`, sin cambiar sus columnas.
+**Qué mide.** Qué parte de los contratos de la entidad quedó en prioridad Alta: los primeros que merecen una segunda mirada, según las [reglas de alerta](alertas.md).
+
+| Medida | Cuenta |
+|---|---|
+| `pct_competitivos_alta` | Competitivos en prioridad Alta ÷ competitivos |
+| `pct_directos_alta` | Directos en prioridad Alta ÷ directos |
+
+**Cómo se lee.** Dice por dónde empezar a revisar, no qué entidad contrata peor. Son dos medidas porque a los competitivos los miran más reglas: en una sola, una entidad saldría mejor por no abrir procesos a competencia. Cuenta también los contratos con personas, que no se listan uno por uno ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)).
+
+**Límites.**
+
+- Es un piso. A 5.721 de los 9.944 competitivos y a 30.167 de los 161.797 directos les falta evaluar alguna regla. Siguen en el denominador: sin ellos quedarían muy pocas casillas.
+- Un año reciente sale más bajo. Casi todas las Altas competitivas cambiaron de valor o de plazo después de la firma, y eso toma tiempo: lo ha hecho el 35,7 % de los de 2025 y el 11,9 % de los de 2026.
+- El régimen especial no tiene esta medida: solo lo miran dos o tres reglas.
+- No va en valor. Al restar los contratos que sí se listan, se sabría cuánto vale el de una persona.
+- **«Por privacidad».** Las Altas de las empresas se listan, así que una resta dice cuántas son de proveedores protegidos. La casilla se tapa si tiene de uno a cuatro contratos con ellos, o si más de la mitad de los suyos está en Alta. Son 194 de 1.124, y 10 de ellas tienen 30 contratos o más. Hay un caso que la nota no esconde: con cinco protegidos o más, taparla dice que más de la mitad está en Alta. Hoy no pasa en ninguna.
+
+**En el Atlántico.** 1.050 de 9.944 competitivos: el 10,6 %. De los directos, 217 de 161.797: el 0,13 %. Por año, en porcentaje y con las casillas que no se tapan:
+
+| Año | Competitivos en Alta | Directos en Alta |
+|---|---:|---:|
+| 2020 | 7,9 | 0,26 |
+| 2021 | 12,7 | 0,22 |
+| 2022 | 13,7 | 0,25 |
+| 2023 | 14,5 | 0,08 |
+| 2024 | 12,6 | 0,11 |
+| 2025 | 14,6 | 0,09 |
+| 2026 | 4,7 | 0,08 |
+
+**Ejemplo.** 1 de 47 competitivos: el 2,1 %. De 14 directos, ninguno, y con menos de 30 el porcentaje no se muestra. No sale de las consultas del final: cada regla tiene la suya en [Las alertas](alertas.md#repetirlas-desde-el-parquet-crudo).
 
 ## El ejemplo, desde el Parquet crudo
 
