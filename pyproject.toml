@@ -43,4 +43,6 @@ dev = [
     "pytest>=9.2.0",
     "pytest-xdist>=3.9.0",
     "ruff>=0.17.8",
+    # Lee las fórmulas DAX en las pruebas. Es AGPL-3.0: no va en el paquete ni en el tablero.
+    "sidemantic-dax>=0.13.1",
 ]

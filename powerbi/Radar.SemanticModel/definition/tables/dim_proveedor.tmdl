@@ -1,0 +1,45 @@
+/// Grano: una fila por proveedor, que es un documento o, si no se conoce uno válido, un código de SECOP II. El nombre solo aparece si es una empresa sin ninguna duda; los demás llevan una etiqueta (ADR-005). Un seudónimo no es anónimo: con el contrato, el nombre se puede ver en SECOP II.
+table dim_proveedor
+
+	/// Los primeros 32 caracteres de un hash de la sal y el documento. Es la misma en cada foto mientras no cambie la sal. Vale -1 si el contrato no dice quién es su proveedor.
+	column proveedor_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: proveedor_key
+
+	/// Nombre de la empresa en su contrato firmado más reciente. Si está protegido, su tipo y los diez primeros caracteres de su clave, como «Persona natural · 3F9A1C2B7D».
+	column proveedor_nombre_publico
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: proveedor_nombre_publico
+
+	/// «Persona jurídica» si muestra su nombre. En los protegidos, «Persona natural» o «Consorcio o unión temporal» si las señales coinciden, y «Sin clasificar» si faltan o se contradicen.
+	column tipo_proveedor
+		dataType: string
+		summarizeBy: none
+		sourceColumn: tipo_proveedor
+
+	/// Verdadero si su nombre no se muestra.
+	column protegido
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: protegido
+
+	/// El nombre que se puede mostrar. Si dos se llaman igual, lleva seis signos de su clave, para que Power BI no los junte.
+	column Proveedor =
+			VAR ConEseNombre =
+			    CALCULATE (
+			        COUNTROWS ( dim_proveedor ),
+			        ALLEXCEPT ( dim_proveedor, dim_proveedor[proveedor_nombre_publico] )
+			    )
+			RETURN
+			    dim_proveedor[proveedor_nombre_publico]
+			        & IF ( ConEseNombre > 1, " (" & LEFT ( dim_proveedor[proveedor_key], 6 ) & ")" )
+		dataType: string
+		summarizeBy: none
+
+	partition dim_proveedor = m
+		mode: import
+		source = LeerTabla("dim_proveedor")

@@ -1,0 +1,24 @@
+/// De dónde salen los datos que se están viendo. Tiene una sola fila.
+table Corrida
+
+	/// Lo que dice el pie de cada página: la etiqueta del release, «Datos inventados» o «Datos de una carpeta».
+	column datos
+		dataType: string
+		summarizeBy: none
+		sourceColumn: datos
+
+	partition Corrida = m
+		mode: import
+		source =
+				let
+				    Entidades = Table.SelectRows(LeerTabla("dim_entidad"), each [entidad_key] <> "-1")[nombre_entidad],
+				    SonInventadas = List.AllTrue(List.Transform(Entidades, each Text.Contains(_, "Ejemplo"))),
+				    Datos =
+				        if Origen = "release" then
+				            Etiqueta
+				        else if SonInventadas then
+				            "Datos inventados"
+				        else
+				            "Datos de una carpeta"
+				in
+				    #table(type table [datos = text], {{Datos}})

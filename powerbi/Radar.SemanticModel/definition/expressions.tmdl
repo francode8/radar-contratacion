@@ -1,0 +1,19 @@
+/// De dónde salen los datos: «release», o la carpeta donde están los Parquet.
+expression Origen = "release" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+/// La semana de los datos, como «datos-2026-12-28». Para actualizar el tablero se cambia esta.
+expression Etiqueta = "datos-2026-12-28" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+/// Lee una tabla del release de Etiqueta, o de la carpeta de Origen. Todas las consultas pasan por aquí, así que ninguna queda de otra semana.
+expression LeerTabla =
+		(tabla as text) as table =>
+		    let
+		        Archivo = tabla & ".parquet",
+		        Release = "francode8/radar-contratacion/releases/download/" & Etiqueta & "/",
+		        Contenido =
+		            if Origen = "release" then
+		                Web.Contents("https://github.com", [RelativePath = Release & Archivo])
+		            else
+		                File.Contents(Origen & "\" & Archivo)
+		    in
+		        Parquet.Document(Binary.Buffer(Contenido))

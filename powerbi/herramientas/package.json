@@ -1,0 +1,10 @@
+{
+  "name": "herramientas-del-tablero",
+  "description": "Los lectores de Microsoft que usa «make tablero». No van en el tablero ni en el paquete.",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "@microsoft/powerbi-report-authoring-cli": "0.5.0",
+    "@microsoft/powerquery-parser": "6.1.0"
+  }
+}

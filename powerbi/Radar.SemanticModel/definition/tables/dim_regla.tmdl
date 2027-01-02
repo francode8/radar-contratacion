@@ -1,0 +1,88 @@
+/// Grano: una fila por versión de una regla de alerta. Trae qué mira, desde qué valor se activa, cuánto suma al puntaje y de qué norma o método sale. docs/alertas.md las explica una por una.
+table dim_regla
+
+	/// La regla y su versión, «R01-1».
+	column regla_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: regla_key
+
+	/// Código de la regla, de R01 a R10.
+	column regla
+		dataType: string
+		summarizeBy: none
+		sourceColumn: regla
+
+	/// Número de la versión. Cambiar un umbral, un peso o a quién aplica la regla es otra versión.
+	column version
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: version
+
+	/// Verdadero en la que se usa hoy.
+	column vigente
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: vigente
+
+	/// Nombre corto. Dice qué se ve, no por qué pasó.
+	column nombre
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nombre
+
+	/// De qué hecho habla. En el puntaje, de cada familia cuenta solo la alerta que más pesa.
+	column familia
+		dataType: string
+		summarizeBy: none
+		sourceColumn: familia
+
+	/// Cuánto suma al puntaje. Cero en R10, que se mide y no es una alerta.
+	column peso
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: peso
+
+	/// Desde qué valor se activa. Vacío en R04, que tiene un mínimo por modalidad, y en R10.
+	column umbral
+		dataType: double
+		summarizeBy: none
+		sourceColumn: umbral
+
+	/// Lo otro que hace falta: 30 días en R02, una ventana de 30 días en R06, 1.000 salarios mínimos en R07 y un grupo de 30 contratos en R08.
+	column segundo_umbral
+		dataType: double
+		summarizeBy: none
+		sourceColumn: segundo_umbral
+
+	/// En qué se miden el umbral y el valor observado.
+	column unidad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: unidad
+
+	/// Qué mira, en una frase.
+	column descripcion
+		dataType: string
+		summarizeBy: none
+		sourceColumn: descripcion
+
+	/// La norma o el método de donde sale el umbral, o «Criterio del proyecto». Las normas no las revisó un experto.
+	column fuente
+		dataType: string
+		summarizeBy: none
+		sourceColumn: fuente
+
+	/// Dónde se leyó.
+	column fuente_url
+		dataType: string
+		dataCategory: WebUrl
+		summarizeBy: none
+		sourceColumn: fuente_url
+
+	partition dim_regla = m
+		mode: import
+		source = LeerTabla("dim_regla")

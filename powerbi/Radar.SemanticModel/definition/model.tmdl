@@ -1,0 +1,29 @@
+model Model
+	culture: es-CO
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: es-CO
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+ref table Medidas
+ref table fct_contratos
+ref table fct_modificaciones
+ref table fct_alertas
+ref table ind_entidad_anual
+ref table ind_proceso
+ref table dim_entidad
+ref table dim_proveedor
+ref table dim_modalidad
+ref table dim_categoria
+ref table dim_fecha
+ref table dim_regla
+ref table dq_resultados
+ref table Periodo
+ref table Servicios
+ref table Mayores
+ref table Tipos
+ref table Comparación
+ref table Corrida

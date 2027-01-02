@@ -1,0 +1,43 @@
+/// El filtro «Prestación de servicios». Va suelta porque mueve dos cosas: en los contratos es una columna, y en los indicadores, el ámbito.
+table Servicios
+
+	/// Lo que se escoge: «Incluida» o «Sin ella».
+	column opcion
+		dataType: string
+		summarizeBy: none
+		sourceColumn: opcion
+
+	/// Qué contratos deja: los que tienen ese valor.
+	column es_prestacion_servicios
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: es_prestacion_servicios
+
+	/// Qué ámbito usa en ind_entidad_anual.
+	column ambito
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ambito
+
+	/// El que usa en las medidas que no cuentan los valores extremos.
+	column ambito_sin_extremos
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ambito_sin_extremos
+
+	partition Servicios = m
+		mode: import
+		source =
+				#table(
+				    type table [
+				        opcion = text,
+				        es_prestacion_servicios = logical,
+				        ambito = text,
+				        ambito_sin_extremos = text
+				    ],
+				    {
+				        {"Incluida", true, "Todos", "Sin extremos"},
+				        {"Incluida", false, "Todos", "Sin extremos"},
+				        {"Sin ella", false, "Sin prestación de servicios", "Sin prestación de servicios ni extremos"}
+				    }
+				)

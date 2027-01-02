@@ -1,0 +1,66 @@
+relationship contratos_entidad
+	fromColumn: fct_contratos.entidad_key
+	toColumn: dim_entidad.entidad_key
+
+relationship contratos_proveedor
+	fromColumn: fct_contratos.proveedor_key
+	toColumn: dim_proveedor.proveedor_key
+
+relationship contratos_modalidad
+	fromColumn: fct_contratos.modalidad_key
+	toColumn: dim_modalidad.modalidad_key
+
+relationship contratos_categoria
+	fromColumn: fct_contratos.categoria_key
+	toColumn: dim_categoria.categoria_key
+
+relationship contratos_firma
+	fromColumn: fct_contratos.fecha_firma_key
+	toColumn: dim_fecha.fecha_key
+
+relationship contratos_inicio
+	isActive: false
+	fromColumn: fct_contratos.fecha_inicio_key
+	toColumn: dim_fecha.fecha_key
+
+relationship contratos_fin
+	isActive: false
+	fromColumn: fct_contratos.fecha_fin_key
+	toColumn: dim_fecha.fecha_key
+
+relationship modificaciones_contrato
+	fromColumn: fct_modificaciones.id_contrato
+	toColumn: fct_contratos.id_contrato
+
+relationship modificaciones_aprobacion
+	isActive: false
+	fromColumn: fct_modificaciones.fecha_aprobacion_key
+	toColumn: dim_fecha.fecha_key
+
+relationship indicadores_entidad
+	fromColumn: ind_entidad_anual.entidad_key
+	toColumn: dim_entidad.entidad_key
+
+relationship indicadores_anio
+	fromColumn: ind_entidad_anual.fecha_anio_key
+	toColumn: dim_fecha.fecha_key
+
+relationship procesos_entidad
+	fromColumn: ind_proceso.entidad_key
+	toColumn: dim_entidad.entidad_key
+
+relationship procesos_modalidad
+	fromColumn: ind_proceso.modalidad_key
+	toColumn: dim_modalidad.modalidad_key
+
+relationship procesos_publicacion
+	fromColumn: ind_proceso.fecha_publicacion_key
+	toColumn: dim_fecha.fecha_key
+
+relationship alertas_contrato
+	fromColumn: fct_alertas.id_contrato
+	toColumn: fct_contratos.id_contrato
+
+relationship alertas_regla
+	fromColumn: fct_alertas.regla_key
+	toColumn: dim_regla.regla_key

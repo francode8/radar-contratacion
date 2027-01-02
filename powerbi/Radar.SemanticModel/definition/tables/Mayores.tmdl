@@ -1,0 +1,39 @@
+/// Las columnas de «Cuánto suman los mayores»: cuántos proveedores se juntan en cada una, del que más recibe al que menos.
+table Mayores
+
+	column orden
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: orden
+
+	/// Lo que se lee en el eje.
+	column etiqueta
+		dataType: string
+		summarizeBy: none
+		sourceColumn: etiqueta
+		sortByColumn: orden
+
+	/// Cuántos son. En «Todos» es un número al que no llega ninguna lista.
+	column cuantos
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: cuantos
+
+	partition Mayores = m
+		mode: import
+		source =
+				#table(
+				    type table [orden = Int64.Type, etiqueta = text, cuantos = Int64.Type],
+				    {
+				        {1, "10", 10},
+				        {2, "50", 50},
+				        {3, "100", 100},
+				        {4, "500", 500},
+				        {5, "1.000", 1000},
+				        {6, "5.000", 5000},
+				        {7, "Todos", 1000000000}
+				    }
+				)

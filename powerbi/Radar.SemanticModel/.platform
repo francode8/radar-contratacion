@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "Radar"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "af4d2d7e-1ace-5c40-bb93-4d8c0c0acaf9"
+  }
+}

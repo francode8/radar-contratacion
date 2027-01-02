@@ -36,6 +36,8 @@ transform/.user.yml
 *.pbix
 **/.pbi/cache.abf
 **/.pbi/localSettings.json
+# Los lectores de Microsoft que instala `make tablero`.
+node_modules/
 
 # --- Notebooks ---
 .ipynb_checkpoints/

@@ -1,0 +1,96 @@
+/// Grano: una fila por medida de una entidad, en un año y un ámbito. Trae los indicadores I01 a I08, I10 e I12, explicados en docs/indicadores.md. El valor nunca se suma ni se promedia: para juntar entidades o años se suman los numeradores y los denominadores, y se dividen. Un indicador describe cómo contrata una entidad, no dice si lo hace bien o mal.
+table ind_entidad_anual
+
+	/// Quién contrata, en dim_entidad.
+	column entidad_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: entidad_key
+
+	/// Año de la firma. En I04, el de la publicación del proceso.
+	column anio
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: anio
+
+	/// El 1 de enero de ese año, en dim_fecha.
+	column fecha_anio_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: fecha_anio_key
+
+	/// Verdadero si el año terminó diez días antes de la foto, o más. Las firmas tardan unos días en llegar.
+	column anio_completo
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: anio_completo
+
+	/// Qué contratos cuentan: «Todos», «Sin prestación de servicios», «Sin extremos» o «Sin prestación de servicios ni extremos». I04, que cuenta procesos, e I12 solo usan «Todos».
+	column ambito
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ambito
+
+	/// De I01 a I08, I10 o I12.
+	column indicador
+		dataType: string
+		summarizeBy: none
+		sourceColumn: indicador
+
+	/// Qué se mide. Las que empiezan por «pct» son una parte de un total, de 0 a 1. Las que empiezan por «razon» pueden pasar de 1.
+	column medida
+		dataType: string
+		summarizeBy: none
+		sourceColumn: medida
+
+	/// «contratos», «pesos», «oferentes», «participación», «razón» o «puntos».
+	column unidad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: unidad
+
+	/// Lo que se cuenta o se suma. Nulo en I05 e I06, que no se pueden juntar: el mayor proveedor de dos entidades no es la suma de los dos mayores. Nulo también en I10 si el año no tuvo restricción o no ha terminado, para que no entre al juntar años, y en I12 si la nota dice «Por privacidad».
+	column numerador
+		dataType: double
+		summarizeBy: none
+		sourceColumn: numerador
+
+	/// El total con el que se compara. Nulo en I01, y en I10 e I12 cuando el numerador también lo es.
+	column denominador
+		dataType: double
+		summarizeBy: none
+		sourceColumn: denominador
+
+	/// La medida, con seis decimales, o con dos en el HHI. Nula si la nota dice por qué no se muestra.
+	column valor
+		dataType: double
+		summarizeBy: none
+		sourceColumn: valor
+
+	/// Cuántos contratos, o procesos, traen el dato que la medida necesita. En I05 e I06, los que dicen quién es su proveedor. En I12, los competitivos o los directos.
+	column n_base
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: n_base
+
+	/// Cuántos contratos, o procesos, hay. Con n_base muestra la cobertura.
+	column n_total
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: n_total
+
+	/// Por qué no se muestra el valor, o «IPC provisional» si se muestra, pero algún contrato es de un mes que todavía no tiene índice.
+	column nota
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nota
+
+	partition ind_entidad_anual = m
+		mode: import
+		source = LeerTabla("ind_entidad_anual")

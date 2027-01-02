@@ -1,0 +1,49 @@
+/// Grano: una fila por clase UNSPSC, con su familia y su grupo. Los nombres salen de SECOP I (seed unspsc).
+table dim_categoria
+
+	/// Hash de la clase. Vale -1 si el contrato no trae un código UNSPSC.
+	column categoria_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: categoria_key
+
+	/// Los seis primeros dígitos del código UNSPSC.
+	column clase
+		dataType: string
+		summarizeBy: none
+		sourceColumn: clase
+
+	/// Nombre de la clase, o «Sin nombre» si SECOP I no lo trae.
+	column nombre_clase
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nombre_clase
+
+	/// Los cuatro primeros dígitos.
+	column familia
+		dataType: string
+		summarizeBy: none
+		sourceColumn: familia
+
+	/// Nombre de la familia.
+	column nombre_familia
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nombre_familia
+
+	/// Letra del grupo.
+	column grupo
+		dataType: string
+		summarizeBy: none
+		sourceColumn: grupo
+
+	/// Nombre del grupo, como «Servicios».
+	column nombre_grupo
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nombre_grupo
+
+	partition dim_categoria = m
+		mode: import
+		source = LeerTabla("dim_categoria")

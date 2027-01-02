@@ -1,0 +1,88 @@
+/// Grano: una fila por modificación publicada de un contrato. Las canceladas, las rechazadas y las que están en trámite no entran: las cuenta la regla E02.
+table fct_modificaciones
+
+	/// Modificación, en SECOP II.
+	column identificador_modificacion
+		dataType: string
+		summarizeBy: none
+		sourceColumn: identificador_modificacion
+
+	/// Contrato modificado.
+	column id_contrato
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: id_contrato
+
+	/// Día en que se aprobó, en dim_fecha.
+	column fecha_aprobacion_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: fecha_aprobacion_key
+
+	/// Día en que se aprobó, en hora de Colombia.
+	column fecha_aprobacion
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha_aprobacion
+
+	/// 1 en la primera que se aprobó, 2 en la siguiente…
+	column orden
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: orden
+
+	/// Qué cambió, según la fuente: una suspensión, una cesión, una adición en el valor… Nulo si no lo dice.
+	column tipo
+		dataType: string
+		summarizeBy: none
+		sourceColumn: tipo
+
+	/// Valor total del contrato en esta versión, en pesos corrientes.
+	column valor_version
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: valor_version
+
+	/// El de la versión que la precede. En la primera, el valor inicial estimado. Nulo si no se conoce, o si esta versión también puede traer otro cambio, del que falta el detalle.
+	column valor_anterior
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: valor_anterior
+
+	/// valor_version menos valor_anterior. Nulo si falta uno de los dos.
+	column cambio_valor
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: cambio_valor
+
+	/// Verdadero si la fuente trae un valor negativo, o de 10.000 billones de pesos o más (N09). Su valor queda nulo.
+	column valor_imposible
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: valor_imposible
+
+	/// Días que trae esta modificación. Solo los de una modificación general mueven el fin del contrato.
+	column dias_extendidos
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: dias_extendidos
+
+	/// Cuándo termina el contrato según esta versión.
+	column fecha_fin_version
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha_fin_version
+
+	partition fct_modificaciones = m
+		mode: import
+		source = LeerTabla("fct_modificaciones")

@@ -1,0 +1,12 @@
+/// Las medidas del tablero, en carpetas.
+table Medidas
+
+	column vacia
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: vacia
+
+	partition Medidas = m
+		mode: import
+		source = #table(type table [vacia = text], {})

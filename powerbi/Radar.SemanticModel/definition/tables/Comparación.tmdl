@@ -1,0 +1,172 @@
+/// Las filas de la ficha de entidad: qué se compara con sus pares y de qué medida de ind_entidad_anual sale.
+table Comparación
+
+	column orden
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: orden
+
+	/// El nombre que se muestra.
+	column fila
+		dataType: string
+		summarizeBy: none
+		sourceColumn: fila
+		sortByColumn: orden
+
+	/// La medida de ind_entidad_anual.
+	column medida
+		dataType: string
+		summarizeBy: none
+		sourceColumn: medida
+
+	/// Su ámbito si se incluye la prestación de servicios.
+	column ambito_incluida
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ambito_incluida
+
+	/// Su ámbito si no se incluye. Vacío en la fila que diría lo mismo que otra.
+	column ambito_sin_ella
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ambito_sin_ella
+
+	/// Falso en las dos que van debajo del gráfico, porque no son un porcentaje.
+	column en_el_grafico
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: en_el_grafico
+
+	/// Cómo la nombra la frase de arriba. Vacío en las que no nombra nunca.
+	column en_la_frase
+		dataType: string
+		summarizeBy: none
+		sourceColumn: en_la_frase
+
+	partition Comparación = m
+		mode: import
+		source =
+				#table(
+				    type table [
+				        orden = Int64.Type,
+				        fila = text,
+				        medida = text,
+				        ambito_incluida = text,
+				        ambito_sin_ella = nullable text,
+				        en_el_grafico = logical,
+				        en_la_frase = nullable text
+				    ],
+				    {
+				        {
+				            1,
+				            "Contratación directa",
+				            "pct_contratos_directa",
+				            "Todos",
+				            "Sin prestación de servicios",
+				            true,
+				            "la contratación directa"
+				        },
+				        {
+				            2,
+				            "Directa, sin prestación de servicios",
+				            "pct_contratos_directa",
+				            "Sin prestación de servicios",
+				            null,
+				            true,
+				            "la contratación directa sin prestación de servicios"
+				        },
+				        {
+				            3,
+				            "Un solo oferente",
+				            "pct_un_oferente",
+				            "Todos",
+				            "Todos",
+				            true,
+				            "los procesos con un solo oferente"
+				        },
+				        {
+				            4,
+				            "Su mayor proveedor, en valor",
+				            "pct_mayor_proveedor",
+				            "Sin extremos",
+				            "Sin prestación de servicios ni extremos",
+				            true,
+				            "la parte de su mayor proveedor"
+				        },
+				        {
+				            5,
+				            "Sus cinco mayores, en valor",
+				            "pct_cinco_mayores",
+				            "Sin extremos",
+				            "Sin prestación de servicios ni extremos",
+				            true,
+				            "la parte de sus cinco mayores proveedores"
+				        },
+				        {
+				            6,
+				            "Contratos que subieron de valor",
+				            "pct_contratos_con_adicion",
+				            "Todos",
+				            "Sin prestación de servicios",
+				            true,
+				            "los contratos que subieron de valor"
+				        },
+				        {
+				            7,
+				            "Aumento total del valor",
+				            "razon_adiciones",
+				            "Sin extremos",
+				            "Sin prestación de servicios ni extremos",
+				            true,
+				            "el aumento total del valor"
+				        },
+				        {
+				            8,
+				            "Contratos que se alargaron",
+				            "pct_contratos_con_dias",
+				            "Todos",
+				            "Sin prestación de servicios",
+				            true,
+				            "los contratos que se alargaron"
+				        },
+				        {
+				            9,
+				            "Aumento total del plazo",
+				            "razon_dias",
+				            "Todos",
+				            "Sin prestación de servicios",
+				            true,
+				            "el aumento total del plazo"
+				        },
+				        {
+				            10,
+				            "Firmados en diciembre",
+				            "pct_contratos_diciembre",
+				            "Todos",
+				            "Sin prestación de servicios",
+				            true,
+				            null
+				        },
+				        {
+				            11,
+				            "Firmados antes de la restricción",
+				            "pct_contratos_vispera_garantias",
+				            "Todos",
+				            "Sin prestación de servicios",
+				            true,
+				            null
+				        },
+				        {12, "Oferentes por proceso", "oferentes_promedio", "Todos", "Todos", false, null},
+				        {
+				            13,
+				            "Concentración (HHI)",
+				            "hhi",
+				            "Sin extremos",
+				            "Sin prestación de servicios ni extremos",
+				            false,
+				            null
+				        }
+				    }
+				)

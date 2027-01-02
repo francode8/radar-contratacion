@@ -1,0 +1,72 @@
+/// Grano: una fila por entidad compradora, que es un NIT y un código de SECOP II. Un NIT puede tener varios códigos. Cada dato es el de su contrato firmado más reciente que lo traiga.
+table dim_entidad
+
+	/// Hash del NIT y el código. Vale -1 si al contrato le falta uno de los dos.
+	column entidad_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: entidad_key
+
+	/// NIT, sin puntos ni dígito de verificación.
+	column nit_entidad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nit_entidad
+
+	/// Código de la entidad en SECOP II.
+	column codigo_entidad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: codigo_entidad
+
+	/// Nombre, como lo escribe la fuente.
+	column nombre_entidad
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: nombre_entidad
+
+	/// Departamento de su sede.
+	column departamento
+		dataType: string
+		summarizeBy: none
+		sourceColumn: departamento
+
+	/// Ciudad de su sede, o «Sin información» si ningún contrato la trae.
+	column ciudad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ciudad
+
+	/// Territorial, Nacional o Corporación Autónoma.
+	column orden
+		dataType: string
+		summarizeBy: none
+		sourceColumn: orden
+
+	/// Sector administrativo.
+	column sector
+		dataType: string
+		summarizeBy: none
+		sourceColumn: sector
+
+	/// Rama del poder público.
+	column rama
+		dataType: string
+		summarizeBy: none
+		sourceColumn: rama
+
+	/// El nombre. Si dos entidades se llaman igual, lleva su código, para que Power BI no las junte.
+	column Entidad =
+			VAR ConEseNombre =
+			    CALCULATE ( COUNTROWS ( dim_entidad ), ALLEXCEPT ( dim_entidad, dim_entidad[nombre_entidad] ) )
+			RETURN
+			    dim_entidad[nombre_entidad]
+			        & IF ( ConEseNombre > 1, " (" & dim_entidad[codigo_entidad] & ")" )
+		dataType: string
+		summarizeBy: none
+
+	partition dim_entidad = m
+		mode: import
+		source = LeerTabla("dim_entidad")

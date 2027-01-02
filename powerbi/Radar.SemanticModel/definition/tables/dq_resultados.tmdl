@@ -1,0 +1,63 @@
+/// Grano: una fila por regla de calidad, con los registros que toca en la foto más reciente. Son conteos, sin ningún dato de un contrato. `make calidad` la imprime, y se publica para el tablero.
+table dq_resultados
+
+	/// Código de la regla (seed reglas_calidad).
+	column regla
+		dataType: string
+		summarizeBy: none
+		sourceColumn: regla
+
+	/// Tabla en la que se cuenta.
+	column tabla
+		dataType: string
+		summarizeBy: none
+		sourceColumn: tabla
+
+	/// Qué tiene de raro el registro.
+	column problema
+		dataType: string
+		summarizeBy: none
+		sourceColumn: problema
+
+	/// Qué se hace con él.
+	column tratamiento
+		dataType: string
+		summarizeBy: none
+		sourceColumn: tratamiento
+
+	/// Registros que tienen el problema.
+	column registros
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: registros
+
+	/// Registros de la tabla. En N01 y N03 son los de la fuente, antes de corregir o de quitar repetidos.
+	column total
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: total
+
+	/// registros sobre total. Es 0 si la tabla está vacía.
+	column porcentaje
+		dataType: double
+		summarizeBy: none
+		sourceColumn: porcentaje
+
+	/// Si el porcentaje lo pasa, el build se detiene (con 1.000 registros o más).
+	column tope_porcentaje
+		dataType: double
+		summarizeBy: none
+		sourceColumn: tope_porcentaje
+
+	/// Fecha de la foto.
+	column fecha_extraccion
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha_extraccion
+
+	partition dq_resultados = m
+		mode: import
+		source = LeerTabla("dq_resultados")

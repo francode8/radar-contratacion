@@ -1,0 +1,101 @@
+/// Grano: una fila por día, de 2015 a 2027, los años con festivos conocidos. Tiene dos filas sin fecha: -1, si el contrato no la trae, y -2, si cae fuera de esos años. Power BI no las admite en una tabla de fechas: allá se cargan solo las claves mayores que cero.
+table dim_fecha
+	dataCategory: Time
+
+	/// La fecha como número, 20261222.
+	column fecha_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: fecha_key
+
+	/// El día. Nulo en las filas -1 y -2.
+	column fecha
+		dataType: dateTime
+		isKey
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha
+
+	/// Año.
+	column anio
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: anio
+
+	/// Trimestre, de 1 a 4.
+	column trimestre
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: trimestre
+
+	/// Mes, de 1 a 12. Ordena a nombre_mes.
+	column mes
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: mes
+
+	/// Nombre del mes. En las filas sin fecha dice por qué no la hay.
+	column nombre_mes
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nombre_mes
+		sortByColumn: mes
+
+	/// Día de la semana, de 1 (lunes) a 7. Ordena a nombre_dia.
+	column dia_semana
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: dia_semana
+
+	/// Nombre del día.
+	column nombre_dia
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nombre_dia
+		sortByColumn: dia_semana
+
+	/// Verdadero si es festivo en Colombia (seed festivos).
+	column es_festivo
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: es_festivo
+
+	/// Nombre del festivo; nulo en los demás días.
+	column nombre_festivo
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nombre_festivo
+
+	/// De lunes a viernes, y no festivo.
+	column es_dia_habil
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: es_dia_habil
+
+	/// Diciembre, cuando se cierra el presupuesto del año.
+	column es_cierre_vigencia
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: es_cierre_vigencia
+
+	/// Verdadero si ese día la Ley de Garantías restringe la contratación directa.
+	column ley_garantias_directa
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: ley_garantias_directa
+
+	/// Verdadero si ese día la Ley de Garantías restringe los convenios interadministrativos de las entidades territoriales.
+	column ley_garantias_convenios
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: ley_garantias_convenios
+
+	partition dim_fecha = m
+		mode: import
+		source = Table.SelectRows(LeerTabla("dim_fecha"), each [fecha_key] > 0)
