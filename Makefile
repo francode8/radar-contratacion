@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build umbrales build-sintetico datos-tablero tablero docs-sintetico calidad validacion resumen export novedades docs pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build umbrales build-sintetico datos-tablero cifras-tablero tablero docs-sintetico calidad validacion resumen export novedades docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -99,6 +99,9 @@ datos-tablero: ## Arma los datos inventados para ver el tablero, y revisa que no
 	$(TABLERO) uv run --locked dbt build --project-dir transform --profiles-dir transform
 	uv run --locked python -m radar.export.parquet --base data/ci/tablero/warehouse/radar.duckdb --salida data/ci/tablero/export
 	uv run --locked python tests/muestra_tablero.py revisar data/ci/tablero/export
+
+cifras-tablero: ## Calcula aparte las cifras del tablero; con LEIDAS=<archivo.csv>, las compara con las de Power BI
+	@$(CARPETAS) uv run --locked python -m radar.tablero $(if $(LEIDAS),--leidas "$(LEIDAS)")
 
 # Pide .NET 10 y Node, así que no va en `make check`. Lo que sí va ahí son las pruebas de
 # tests/test_tablero_*.py, que leen los mismos archivos.

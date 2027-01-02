@@ -13,6 +13,7 @@ import pytest
 from muestra_sintetica import escribir_raw
 from muestra_tablero import FOTO, generar, que_falta
 from radar.export.parquet import EXPORTABLES, exportar
+from radar.tablero import esperadas
 
 # El último año completo de la foto: con él abre el tablero.
 ANIO = 2026
@@ -73,6 +74,14 @@ def test_ningun_numero_es_de_un_contrato_ni_de_alguien_de_verdad(inventados):
 
 def test_traen_todo_lo_que_el_tablero_tiene_que_mostrar(exportado):
     assert que_falta(exportado) == []
+
+
+def test_ninguna_medida_del_tablero_sale_siempre_en_blanco(exportado):
+    """Si lo estuviera, que Power BI también la dé en blanco no probaría nada."""
+    con_valor: dict[str, bool] = {}
+    for cifra in esperadas(exportado, ANIO):
+        con_valor[cifra.medida] = con_valor.get(cifra.medida, False) or cifra.valor is not None
+    assert [medida for medida, tiene in con_valor.items() if not tiene] == []
 
 
 # Cómo quitar cada caso de lo exportado, y qué se tiene que decir que falta.

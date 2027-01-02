@@ -1,6 +1,6 @@
 # El tablero
 
-> **Estado:** F9 · boceto aprobado el 2-ene-2027. Todavía no hay nada construido en Power BI.
+> **Estado:** F9 · boceto aprobado el 2-ene-2027. El modelo ya abre en Power BI; faltan las medidas y las páginas. Las imágenes son del boceto, y [lo que cambió al construirlo](#lo-que-cambió-al-construirlo) está al final.
 > **Cifras:** la foto del 1-ene-2027, con los contratos firmados del Atlántico. Los demás documentos usan la del 22-dic-2026, y por eso algunas cambian. Las de las alertas pueden cambiar con la [validación](validacion_alertas.md), que está en curso. Donde dice «Datos inventados», las entidades, los proveedores y sus números son de ejemplo.
 > **Aviso:** Las alertas son señales calculadas con reglas sobre datos públicos de SECOP II. No constituyen prueba ni indicio de irregularidad: pueden tener causas legítimas o deberse a errores de captura en la fuente. Verifique siempre el expediente en SECOP II antes de sacar conclusiones. Fuente: Colombia Compra Eficiente, datos.gov.co (CC BY-SA 4.0).
 
@@ -39,6 +39,7 @@ Es para un analista de riesgo, auditoría o cumplimiento que no conoce el proyec
 ## Lo que vale para todas
 
 - **El año.** El filtro empieza en el último año completo, porque las firmas tardan en llegar (`anio_completo`). Hoy ese año es 2025, y 2026 lo será desde la foto del 11-ene-2027. El boceto usa 2026 para mostrar cómo se verá.
+- **Los gráficos por año** empiezan en 2021, y lo dicen: antes, casi ninguna entidad usaba SECOP II. Los de porcentajes solo llevan años completos. Si a una entidad le falta un año, el subtítulo dice cuál y por qué; y el que va, que «todavía recibe firmas». Del 1 al 10 de enero tampoco ha terminado el anterior, y dice los dos.
 - **El valor.** Va en pesos de diciembre de 2025 y sin los valores extremos: 35 contratos de 2026 suman el 41 % del valor del año y taparían al resto. El gráfico, o su «?», dice cuántos quedaron por fuera, y el Resumen muestra los dos totales. En las listas de contratos va como está en SECOP II, para poder compararlo, y ahí también salen los extremos.
 - **Con menos de 30 contratos o procesos no hay porcentaje.** Se dice cuántos son. Si la tabla trae una [nota](indicadores.md#las-notas), se muestra la nota.
 - **Cada color dice una sola cosa.** Azul, ocre y vino son las modalidades. Tres tonos de petróleo son las prioridades. Ningún dato depende solo del color: lleva su palabra, su número o un orden fijo.
@@ -140,7 +141,7 @@ El filtro de prestación de servicios cambia la concentración, pero no los ofer
 
 **Responde** las seis preguntas para una entidad. Se abre desde las listas de las páginas 4, 5 y 7.
 
-**La frase.** «Firmó *612* contratos en *2026*, por *$21.300 millones*. Se aparta de sus pares en *la contratación directa*: el *71 %*, frente al *94 %*.» Nombra el indicador que más se aleja de la mediana, contado en anchos de la mitad central, si queda por fuera de ella. Si no hay ninguno: «Se parece a sus pares en todo lo que se puede comparar.» Con menos de 30 contratos: «Son muy pocos para compararla.» Así pasa con 33 de las 81 entidades de 2026, que juntas firmaron 200 contratos.
+**La frase.** «Firmó *612* contratos en *2026*, por *$21.300 millones*. Se aparta de sus pares en *la contratación directa*: el *71 %*, frente al *94 %*.» Nombra el indicador que más se aparta, si queda muy lejos: a más de una vez y media el ancho de la mitad central, contado desde su borde. Es la regla de los diagramas de caja. En 2026 le pasa a 18 de las 48 que se pueden comparar. A las demás les dice: «Está dentro de lo usual entre sus pares.» Con menos de 30 contratos: «Son muy pocos para compararla.» Así pasa con 33 de las 81 entidades de 2026, que juntas firmaron 200 contratos.
 
 **Quiénes son sus pares.** Las entidades con 30 contratos o más ese año, en dos grupos: las que firman la mitad o más por régimen especial y las demás. En 2026 son 7 y 41. En cada fila entran las que tienen el dato. Con menos de cinco, solo se ve la cifra de la entidad.
 
@@ -188,7 +189,7 @@ Los días para ofertar salen de `ind_proceso[ventana_dias]`, solo en mínima cua
 
 ## Cómo se construye en Power BI
 
-> **Sin probar todavía.** Esta sección sale de la documentación de Microsoft.
+> **Probado a medias.** El modelo ya abre, carga y se guarda bien en Power BI Desktop. Lo de los visuales sale de la documentación de Microsoft, y se prueba al armar cada página.
 
 | Lo que se ve | Con qué se hace |
 |---|---|
@@ -225,7 +226,9 @@ CONCATENATEX (
 )
 ```
 
-**Qué se puede adelantar sin Windows.** El tema de colores, el modelo con sus medidas, las consultas de Power Query y las ocho páginas son archivos de texto en un [proyecto PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview). La tabla de calidad, `dq_resultados`, ya sale con las demás. Comparar las cifras, ver cómo queda cada página y probarla con alguien sí pide Power BI Desktop, que solo corre en Windows. El paso a paso está en el [plan](planes/2027-01-02-f9-tablero.md).
+**Qué se puede adelantar sin Windows.** El tema de colores, el modelo con sus medidas, las consultas de Power Query y las ocho páginas son archivos de texto en un [proyecto PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview). La tabla de calidad, `dq_resultados`, ya sale con las demás. Power BI Desktop solo corre en Windows: se abre en una máquina de GitHub, con datos inventados, y ahí se comparan las cifras y se ve cómo queda cada página. Los clics, el teclado y la prueba con alguien sí piden un PC. El paso a paso está en el [plan](planes/2027-01-02-f9-tablero.md).
+
+**Cada cifra se calcula dos veces.** `make cifras-tablero` saca de los mismos archivos, sin Power BI, lo que tiene que decir cada medida: los números y las frases, con varios filtros. Con las cifras que dio Power BI en `LEIDAS=<archivo.csv>`, dice qué medida no coincide y en cuántas filas.
 
 ## Qué cambia frente al diseño técnico
 
@@ -238,6 +241,21 @@ Estos cambios ya están en el [§13](diseno_tecnico.md#13-tablero-power-bi).
 | 4 | Entidades con más modificaciones | La columna está, pero la tabla va por número de contratos | Una lista de las que más cambian se lee como una acusación |
 | 5 | Una matriz de regla × entidad | Los contratos de cada regla, con un filtro de entidad | Por lo mismo: la matriz invita a comparar entidades por sus alertas |
 | 6 | Todos los indicadores frente a sus pares | Todos menos tres: I03 sirve para escoger los pares, I11 no se publica e I12 no se compara | I12 dice por dónde empezar, no qué entidad contrata peor |
+
+## Lo que cambió al construirlo
+
+Las imágenes de arriba son del boceto. El tablero se ve distinto en esto:
+
+| Página | En el boceto | En el tablero | Por qué |
+|---|---|---|---|
+| 1 | Textos largos debajo de las seis cifras | «432 de 1.262 procesos» | No caben en una tarjeta |
+| 1, 2 y 4 | Los subtítulos no dicen desde cuándo | «desde 2021», y qué años faltan | El 7 % de los contratos es de antes, y a 115 de las 143 entidades que firmaron desde entonces les falta algún año |
+| 2 | Un aro en los meses con la restricción | «○» al lado del número | Una matriz no dibuja bordes por celda |
+| 2 | «Los otros 8 tipos» | «Los demás tipos» | La etiqueta de un eje no cambia con los filtros |
+| 2 | Tres grupos de modalidad | Cuatro: el último es «Otra o sin dato» | Son 29 contratos de 191.800, y no se dejan por fuera en silencio |
+| 6 | «Se aparta de sus pares» si queda por fuera de la mitad central | Solo si queda muy lejos | Con la primera regla lo dirían 291 de 300 fichas, y una frase que le sirve a casi todas no dice nada. Con esta son 77 |
+| 6 | «Ver la lista» | «Ir a Alertas» | El botón no lleva el filtro: la entidad se escoge allá |
+| 7 | «En los otros 10 no se activó ninguna regla» | «En los otros 10 no hay alertas» | Una regla, la de los días no hábiles, se mide pero no cuenta como alerta. En algunos sí se activa |
 
 ## Otros enfoques
 
@@ -259,7 +277,6 @@ Estos cambios ya están en el [§13](diseno_tecnico.md#13-tablero-power-bi).
 - Los tamaños, si algo no cabe. La letra no baja de 9 puntos.
 - El texto alternativo de cada gráfico, que en Power BI admite 250 caracteres, y el orden de tabulación: primero la frase de arriba.
 - La letra es Segoe UI, la de Power BI. El boceto usa Selawik, que mide lo mismo.
-- Cómo se logra que todas las consultas lean el mismo release. Lo más simple es un parámetro con su etiqueta (`datos-AAAA-MM-DD`), que se cambia al actualizar.
 
 ## Cómo se comprobó el boceto
 
