@@ -39,6 +39,14 @@ COMPARADOS = frozenset({"fct_contratos.parquet", "fct_modificaciones.parquet"})
 # Los releases de datos se llaman datos-AAAA-MM-DD. Los de código, vX.Y.Z.
 PREFIJO = "datos-"
 
+# El de cada página del tablero (docs/diseno_tecnico.md, §11). Va completo donde haya alertas.
+AVISO = (
+    "Las alertas son señales calculadas con reglas sobre datos públicos de SECOP II. "
+    "No constituyen prueba ni indicio de irregularidad: pueden tener causas legítimas o deberse a "
+    "errores de captura en la fuente. Verifique siempre el expediente en SECOP II antes de sacar "
+    "conclusiones. Fuente: Colombia Compra Eficiente, datos.gov.co (CC BY-SA 4.0)."
+)
+
 INTENTOS = 3
 ESPERA_ENTRE_INTENTOS = 30.0
 # GitHub puede tardar en mostrar el cambio en latest: cinco minutos en total.
@@ -289,6 +297,10 @@ def _notas(repositorio: str, novedades: Novedades, commit: str | None) -> str:
     return "\n".join(
         [
             en_markdown(novedades),
+            "",
+            "## Las alertas",
+            "",
+            f"{AVISO} [Qué mira cada regla]({codigo}/docs/alertas.md)",
             "",
             "## Los archivos",
             "",

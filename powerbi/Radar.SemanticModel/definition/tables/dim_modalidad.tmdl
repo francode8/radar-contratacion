@@ -1,0 +1,51 @@
+/// Grano: una fila por modalidad de contratación, escrita como en la fuente, con su grupo.
+table dim_modalidad
+
+	/// Hash de la modalidad. Vale -1 si el contrato no la trae.
+	column modalidad_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: modalidad_key
+
+	/// Modalidad, como la escribe la fuente.
+	column modalidad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: modalidad
+
+	/// Competitiva, Directa, Régimen especial u Otra (seed mapa_modalidades). «Sin clasificar» si es nueva: mart_modalidad_conocida detiene el build si ya tiene contratos firmados.
+	column grupo_modalidad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: grupo_modalidad
+
+	column orden_grupo = SWITCH ( dim_modalidad[grupo_modalidad], "Directa", 1, "Competitiva", 2, "Régimen especial", 3, 4 )
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+
+	/// Directa, Competitiva o Régimen especial. Los pocos contratos que no son de ninguno van en «Otra o sin dato».
+	column Grupo = IF ( dim_modalidad[orden_grupo] = 4, "Otra o sin dato", dim_modalidad[grupo_modalidad] )
+		dataType: string
+		summarizeBy: none
+		sortByColumn: orden_grupo
+
+	/// La modalidad, con un nombre que cabe en un gráfico.
+	column 'Nombre corto' =
+			SWITCH (
+			    dim_modalidad[modalidad],
+			    "Selección Abreviada de Menor Cuantía", "Menor cuantía",
+			    "Seleccion Abreviada Menor Cuantia Sin Manifestacion Interes", "Menor cuantía sin manifestación de interés",
+			    "Selección abreviada subasta inversa", "Subasta inversa",
+			    "Licitación pública Obra Publica", "Licitación de obra",
+			    "Concurso de méritos abierto", "Concurso de méritos",
+			    dim_modalidad[modalidad]
+			)
+		dataType: string
+		summarizeBy: none
+
+	partition dim_modalidad = m
+		mode: import
+		source = LeerTabla("dim_modalidad")

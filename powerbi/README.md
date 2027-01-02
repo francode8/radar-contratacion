@@ -1,6 +1,6 @@
 # Power BI · leer los Parquet del proyecto
 
-Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, los Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas con el mart mensual ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La sección 5 explica cómo armar el modelo en estrella de la F5, y la 6, cómo leer los indicadores de la F7. El tablero completo, como proyecto PBIP, llega en la F9.
+Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, los Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas con el mart mensual ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La sección 5 explica cómo armar el modelo en estrella de la F5; la 6, cómo leer los indicadores de la F7, y la 7, cómo armar la lista de revisión con las alertas de la F8. La 9 explica las medidas del tablero, que trae todo eso ya hecho.
 
 El archivo es `mart_contratos_mensual.parquet`: contratos y valor por mes de firma, departamento y modalidad. El de la v0.1.0 trae los contratos del Atlántico firmados en 2025: 119 filas, sin datos personales. Desde la F3, `make pipeline` produce ese archivo con todos los años. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
 
@@ -178,8 +178,106 @@ RETURN
     )
 ```
 
-`Base` son los contratos, o procesos, de las filas que sí entran: con menos de 30 queda en blanco, como en la tabla. También queda en blanco en I05 e I06, que no se pueden juntar, y en I01, que no es una división: para I01 basta con sumar `numerador`. En I10 no cuenta los años sin restricción ni el que no ha terminado: esas filas no traen totales.
+`Base` son los contratos, o procesos, de las filas que sí entran: con menos de 30 queda en blanco, como en la tabla. También queda en blanco en I05 e I06, que no se pueden juntar, y en I01, que no es una división: para I01 basta con sumar `numerador`. No cuenta los años de I10 sin restricción, ni el que no ha terminado, ni las casillas de I12 que dicen «Por privacidad»: esas filas no traen totales.
 
 ### Comprobar que quedó bien
 
-Con la foto del 22 de diciembre de 2026, `COUNTROWS(ind_entidad_anual)` da 41.861 y `COUNTROWS(ind_proceso)`, 9.563. Con la medida `pct_un_oferente` y el ámbito «Todos», `Indicador en conjunto` da 33,7 %.
+Con la foto del 22 de diciembre de 2026, `COUNTROWS(ind_entidad_anual)` da 42.985 y `COUNTROWS(ind_proceso)`, 9.563. Con la medida `pct_un_oferente` y el ámbito «Todos», `Indicador en conjunto` da 33,7 %.
+
+## 7. Las alertas
+
+> **Sin probar todavía en Power BI.** Se comprueba en la F9, con las secciones 5 y 6.
+
+Desde la v0.5.0, cada release de datos trae dos tablas más, que se cargan con `LeerTabla`. Qué mira cada regla está en [`docs/alertas.md`](../docs/alertas.md).
+
+| Archivo | Una fila por |
+|---|---|
+| `fct_alertas` | alerta de un contrato con una empresa: qué midió, desde cuánto se revisa y una frase que lo explica |
+| `dim_regla` | regla de alerta, con su versión, su familia, su peso y su norma |
+
+Las relaciones son de varios a uno, con filtro en una sola dirección, y las dos van activas:
+
+| Desde | Hacia |
+|---|---|
+| `fct_alertas[id_contrato]` | `fct_contratos[id_contrato]` |
+| `fct_alertas[regla_key]` | `dim_regla[regla_key]` |
+
+Así, un filtro de entidad, año o modalidad llega hasta las alertas. Al revés no: para ver los contratos de una regla, el visual parte de `fct_alertas`.
+
+`valor_observado` y `umbral` van en la unidad de su regla: razones, días, procesos o salarios mínimos. Ponlas en **No resumir**, y también `puntaje_alerta`, `reglas_aplicables` y `reglas_evaluadas`.
+
+### Qué dice `prioridad`
+
+| Valor | Qué quiere decir |
+|---|---|
+| «Alta», «Media», «Baja» | Por dónde empezar a revisar |
+| «Sin alerta» | No se activó ninguna de las reglas que se pudieron evaluar. No quiere decir que esté bien |
+| «Solo en cifras» | Es con una persona, un consorcio o un proveedor sin clasificar. No dice si tiene alertas: solo cuenta en el indicador I12 de su entidad ([ADR-007](../docs/decisiones/ADR-007-que-alertas-se-publican.md)) |
+| «Sin firma» | Todavía no se ha firmado, y no se evalúa |
+
+Una tarjeta con los contratos en Alta cuenta solo los que se listan. Para una entidad y un año, el porcentaje con todos sus proveedores es I12.
+
+### La lista de revisión
+
+Es una tabla con los contratos en prioridad Alta, Media y Baja: entidad, proveedor, valor, puntaje, por qué salió y `url_proceso`, para abrir el expediente. Va ordenada así:
+
+1. **Primero, los que siguen en plazo:** ahí una revisión todavía puede servir a tiempo.
+2. Después, por puntaje.
+3. Después, por valor.
+
+Power BI ordena por varias columnas con Mayús + clic en cada encabezado. Para saber cuáles siguen en plazo se agrega una columna calculada, y para ver por qué salió cada uno, una medida:
+
+```dax
+Sigue en plazo =
+IF ( fct_contratos[fecha_fin] >= fct_contratos[fecha_extraccion], "Sí", "No" )
+```
+
+```dax
+Por qué =
+CONCATENATEX ( fct_alertas, fct_alertas[explicacion], UNICHAR ( 10 ), fct_alertas[regla_key] )
+```
+
+El estado del contrato no sirve para eso: «Modificado» incluye contratos que ya terminaron.
+
+**La página lleva el aviso completo** ([diseño técnico, §11](../docs/diseno_tecnico.md#11-privacidad-y-lenguaje)), y ninguna lista ordena entidades ni proveedores por cuántas alertas tienen.
+
+### Comprobar que quedó bien
+
+Con la foto del 22 de diciembre de 2026, `COUNTROWS(fct_alertas)` da 7.476. En `fct_contratos` hay 1.009 contratos en prioridad Alta, 1.948 en Media y 2.782 en Baja, y 34 de los que están en Alta siguen en plazo. Con la medida `pct_competitivos_alta` y el ámbito «Todos», `Indicador en conjunto` da 11,4 %.
+
+## 8. La calidad de los datos
+
+> **Sin probar todavía en Power BI.** Se comprueba en la F9, con las secciones 5 a 7.
+
+Desde la v0.6.0, cada release de datos trae también `dq_resultados`: una fila por revisión, con cuántos registros tienen ese problema, de cuántos, y qué se hizo con ellos. Solo trae conteos, y las revisiones están explicadas en [`docs/calidad_datos.md`](../docs/calidad_datos.md).
+
+No se relaciona con ninguna otra tabla, así que los filtros del tablero no la cambian: siempre habla de todos los datos. `registros`, `total`, `porcentaje` y `tope_porcentaje` van en **No resumir**, porque un contrato puede tener varios problemas. `porcentaje` ya viene de 0 a 100.
+
+## 9. Las medidas del tablero
+
+El tablero está en `powerbi/Radar.pbip`, como proyecto PBIP: son archivos de texto, y Git ve cada cambio. El modelo ya trae las tablas, las relaciones y los formatos de las secciones 5 a 8.
+
+Las medidas están en la tabla `Medidas`, en carpetas. Cada una dice qué cuenta: se lee al dejar el cursor encima del nombre.
+
+| Carpeta | Qué tiene |
+|---|---|
+| Base | Los contratos firmados, su valor y la fecha de los datos |
+| Por periodo | Las de los gráficos por mes y por año. Usan la tabla `Periodo`: si usaran `dim_fecha`, al escoger un año solo quedaría ese |
+| Modalidad, Competencia, Cambios y Alertas | Las de las páginas 2 a 5 |
+| Fichas | Una entidad frente a sus pares, y de quién depende un proveedor |
+| Frases | La frase con la que responde cada página, y los textos chicos |
+| Para aprender | Las diez del [diseño técnico, §13](../docs/diseno_tecnico.md#medidas-dax-que-vas-a-dominar), tal como están allá. Ninguna página las usa |
+| De apoyo | Las que usan las demás. Están ocultas |
+
+**En qué se distinguen de las de aprender**
+
+- **Solo cuentan los contratos firmados,** y siguen el filtro de prestación de servicios.
+- **`Valor` va en pesos de diciembre de 2025 y no suma los valores extremos.** Unos pocos son tan grandes que serían la mayor parte del total. Cuántos quedan por fuera se dice al lado.
+- **Un porcentaje de menos de 30 contratos o procesos queda vacío,** y la frase dice cuántos son. La única excepción es `% del valor del proveedor`, que reparte el total de uno solo.
+- **Los números dentro de un texto usan `[Cultura]`,** la de quien mira: así la frase y la tarjeta los escriben igual.
+
+### Comprobar que dan lo mismo por otro camino
+
+`radar.tablero` calcula cada cifra y cada frase aparte, en SQL y Python (`make cifras-tablero`). La consulta `cifras` le pide las mismas a Power BI: está en la **Vista de consultas DAX**, y se corre con F5.
+
+En las ramas de la F9, GitHub lo hace solo: abre el tablero con los datos inventados, corre esa consulta y compara los dos resultados ([`power_bi.yml`](../.github/workflows/power_bi.yml)). Si no dan lo mismo, dice qué medida y en cuántas filas. El 2-ene-2027 coincidieron las 15.900 cifras y frases.

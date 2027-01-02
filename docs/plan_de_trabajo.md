@@ -121,7 +121,7 @@ git switch main && git pull
 | F5 | Modelo en estrella | `feat/f5-modelo-en-estrella` | v0.3.0 | 5 |
 | F6 | Actualización semanal automática | `ci/f6-actualizacion-semanal` | v0.4.0 | 5–6 |
 | F7 | Indicadores | `feat/f7-indicadores` | — | 6 |
-| F8 | Reglas, puntaje y validación de alertas | `feat/f8-reglas` · `docs/f8-validacion` | v0.5.0 | 7 |
+| F8 | Reglas, puntaje y validación de alertas | `feat/f8-reglas` | v0.5.0 | 7 |
 | F9 | Tablero Power BI | `feat/f9-modelo-semantico` · `feat/f9-paginas` | v0.6.0 | 8–9 |
 | F10 | Caribe completo y publicación | `feat/f10-caribe` · `docs/f10-publicacion` | v1.0.0 | 10 |
 
@@ -280,7 +280,7 @@ Dos decisiones de orden que vale la pena entender:
 **Objetivo:** el catálogo I01–I12 calculado, probado y documentado.
 
 - [ ] `ind_entidad_anual` (una fila por medida, también la concentración) e `ind_proceso` (oferentes y ventana de ofertas). `ind_concentracion` ya no hace falta ([plan de la F7](planes/2026-12-23-f7-indicadores.md), decisión 1).
-- [ ] I11 no se publica, y la ficha dice por qué. I12 llega con las alertas, en la F8.
+- [ ] I11 no se publica, y la ficha dice por qué. I12 llegó con las alertas, en la F8.
 - [ ] Valores en pesos constantes con el IPC.
 - [ ] Mínimo de 30 contratos para mostrar un indicador (nada de conclusiones con n pequeño).
 - [ ] Pruebas: HHI entre 0 y 10.000; porcentajes entre 0 y 1; las participaciones suman 1.
@@ -298,23 +298,24 @@ Dos decisiones de orden que vale la pena entender:
 **Objetivo:** alertas explicables, calibradas y validadas.
 
 - [ ] Seed `reglas_alerta.csv` con R01–R10, versión 1.
-- [ ] Un modelo por regla (`alerta_r01_adicion_valor.sql`, …) que produce contrato, regla, valor observado, umbral y explicación en texto.
-- [ ] `fct_alertas` (la unión de todas) y puntaje y prioridad en `fct_contratos`.
+- [ ] Un modelo por regla (`alerta_r01_adicion_valor.sql`, …) que produce contrato, regla, valor observado, umbral, si se activa (vacío, si no se puede evaluar) y una explicación en texto.
+- [ ] `fct_alertas` y `dim_regla`, puntaje y prioridad en `fct_contratos`, e I12 en `ind_entidad_anual`. Se listan solo las alertas de los contratos con empresas ([ADR-007](decisiones/ADR-007-que-alertas-se-publican.md)).
+- [ ] Una ficha por regla en `docs/alertas.md`, con su norma, sus explicaciones legítimas y una consulta para repetirla desde el crudo.
 - [ ] Calibración: distribución del puntaje y corte de prioridad Alta según capacidad de revisión.
-- [ ] Validación manual: 40 alertas Altas y 40 contratos sin alerta revisados en SECOP II → `docs/validacion_alertas.md`.
+- [ ] Validación manual, a ciegas y en cuatro rondas (`make validacion`): 40 contratos en prioridad Alta y 40 sin alerta, comparados con SECOP II → `docs/validacion_alertas.md`. Nada se publica antes.
 - [ ] Revisión de lenguaje: el glosario aplicado en todos los textos.
 
 **Terminado cuando:** cada alerta se explica sola en una frase y la validación está documentada.
-**Debes poder explicar:** regla frente a modelo estadístico; falsos positivos y falsos negativos; por qué umbrales por percentil; el z robusto con mediana y MAD; cómo pondera el puntaje; qué harías con ML en una v2.
+**Debes poder explicar:** regla frente a modelo estadístico; falsos positivos y falsos negativos; cuándo sirve un umbral por percentil y cuándo es mejor el de la norma; el z robusto con mediana y MAD; cómo pondera el puntaje; qué harías con ML en una v2.
 **Pregunta de entrevista:** *¿Encontraste corrupción?* (respuesta modelo en la [propuesta de valor](propuesta_de_valor.md#mensajes-listos))
 
 ---
 
 ### F9 · Tablero Power BI (semanas 8–9) → v0.6.0
 
-**Objetivo:** un tablero que responde P1–P6 en menos de dos minutos de lectura.
+**Objetivo:** un tablero que responde P1–P6 en menos de dos minutos de lectura. El paso a paso está en el [plan de la F9](planes/2027-01-02-f9-tablero.md).
 
-- [ ] Boceto de las 8 páginas (papel o Figma) antes de construir.
+- [x] Boceto de las 8 páginas antes de construir: [`tablero.md`](tablero.md).
 - [ ] Power Query: parámetro de origen (local o release) e importación de los Parquet. Que todas las consultas lean el mismo release, aunque salga otro en la mitad.
 - [ ] Modelo semántico: relaciones uno a muchos en una dirección, `dim_fecha` marcada, relaciones inactivas para inicio y fin, claves ocultas, tabla de medidas.
 - [ ] Medidas DAX del [diseño técnico §13](diseno_tecnico.md#13-tablero-power-bi).

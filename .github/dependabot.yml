@@ -1,4 +1,5 @@
-# Dependabot mantiene al día los SHA fijados en los flujos de GitHub Actions.
+# Dependabot mantiene al día los SHA fijados en los flujos de GitHub Actions y los lectores de
+# Microsoft que revisan el tablero.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -7,6 +8,15 @@ updates:
       interval: "monthly"
     groups:
       acciones:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+  - package-ecosystem: "npm"
+    directory: "/powerbi/herramientas"
+    schedule:
+      interval: "monthly"
+    groups:
+      tablero:
         patterns: ["*"]
     commit-message:
       prefix: "ci"

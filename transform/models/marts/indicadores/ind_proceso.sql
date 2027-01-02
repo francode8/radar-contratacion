@@ -7,7 +7,7 @@ with procesos_con_contrato as (
         cruces.id_del_proceso,
         arg_min(hechos.entidad_key, hechos.id_contrato) as entidad_key,
         arg_min(hechos.n_oferentes, hechos.id_contrato) as n_oferentes
-    from {{ ref('fct_contratos') }} as hechos
+    from {{ ref('int_contratos__hechos') }} as hechos
     inner join {{ ref('int_contratos__proceso') }} as cruces
         on hechos.id_contrato = cruces.id_contrato
     where cruces.id_del_proceso is not null

@@ -45,8 +45,10 @@
     - en procesos, `fecha_de_publicacion_del`, `fecha_de_ultima_publicaci`, `fecha_de_recepcion_de`, `fecha_de_apertura_de_respuesta`, `fecha_de_apertura_efectiva` y `fecha_adjudicacion`.
 
     Casi nunca caen entre las 0 y las 5 h: a lo sumo el 3 %. Además, el inicio, el fin y `ultima_actualizacion` cuadran con las fechas de modificaciones menos 5 h.
-  - **UTC:** `adiciones.fecharegistro` y, en modificaciones, `fecha_de_aprobacion`, `fecha_creacion`, `fecha_inicio_contrato`, `fecha_fin_contrato` y `fecha_version`. Menos 5 h, cuadran con el contrato: el inicio coincide en 14.309 de 14.309 contratos.
-  - **Sin verificar:** `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion`. No se convierten hasta verificarlas.
+  - **UTC:**
+    - `adiciones.fecharegistro` y, en modificaciones, `fecha_de_aprobacion`, `fecha_creacion`, `fecha_inicio_contrato`, `fecha_fin_contrato` y `fecha_version`. Menos 5 h, cuadran con el contrato: el inicio coincide en 14.309 de 14.309 contratos;
+    - `proveedores.fecha_creacion`. No hay con qué cuadrarla, pero la hora lo dice. Como viene, solo el 43 % de los registros cae entre las 7 a. m. y las 7 p. m., y el 17 %, entre la medianoche y las 5 a. m. Menos 5 h son el 82 % y el 1 %, como en un día de oficina (F8, foto del 22 de diciembre de 2026).
+  - **Sin verificar:** `modificaciones.fecha_de_carga`. No se convierte hasta verificarla.
 
 ## contratos · jbjy-vk9h · SECOP II - Contratos Electrónicos
 
@@ -172,7 +174,7 @@ Cada fila es un proveedor registrado y la clave es `codigo`. Se baja por el cód
 | Columna | Definición | Tipo (fuente → radar) | % nulos | Dato personal | Ejemplo | Problemas |
 |---|---|---|---|---|---|---|
 | `codigo` | Código del proveedor en SECOP II. Es la clave de la tabla. | text → VARCHAR | 0 | sí | — | N03: hay 20.206 filas y 20.205 códigos. Uno se repite, así que se deduplica antes de unir. Cruza con 31.037 contratos (97,6 %); los otros 756 no encuentran su proveedor (N02). |
-| `fecha_creacion` | Fecha del primer registro del proveedor en la plataforma. | calendar_date → TIMESTAMP | 0 | no | 2019-12-21 16:02:34 | La usa R07 (proveedor recién registrado). La zona horaria no se verificó: el 17 % cae entre las 0 y las 5 h, lo que sugiere UTC. Para R07, que cuenta días, eso pesa poco. No se convierte hasta verificarla. |
+| `fecha_creacion` | Fecha del primer registro del proveedor en la plataforma. | calendar_date → TIMESTAMP | 0 | no | 2019-12-21 16:02:34 | La usa R07 (proveedor recién registrado). Viene en UTC (ver «Horas»): sin las 5 h de diferencia, un registro de la noche quedaría en el día siguiente. |
 | `departamento` | Departamento de la sede principal, si el proveedor es colombiano. | text → VARCHAR | 0 | no | Atlántico | Tiene 35 valores, y 20,89 % viene como «No Provisto», que es el relleno de esta columna. |
 | `tipo_empresa` | Tipo de persona o de empresa que declaró el proveedor al registrarse. | text → VARCHAR | 0 | no | Persona Natural colombiana | Tiene 29 valores; 2.755 proveedores vienen como «Otro». R07 lo usa para quedarse con las personas jurídicas. Es una de las condiciones para mostrar un nombre ([ADR-005](decisiones/ADR-005-seudonimos-para-las-personas.md)). 24 contratos con NIT tienen aquí «Persona Natural colombiana». |
 | `espyme` | Si el proveedor se registró como pyme. | text → BOOLEAN | 0 | no | NO | Viene como SI/NO, en mayúsculas, a diferencia de `contratos.es_pyme` (Si/No). |

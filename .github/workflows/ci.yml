@@ -49,3 +49,31 @@ jobs:
       # inventada, con un caso por cada problema de calidad (tests/muestra_sintetica.py).
       - name: dbt build con datos sintéticos
         run: make build-sintetico
+
+  # Aparte, y no es obligatorio para fusionar: uno de los lectores de Microsoft es una versión
+  # preliminar. Usa el Node y el .NET que ya trae la máquina.
+  tablero:
+    name: Tablero
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: true
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      # Con estos mismos datos se ve el tablero: si falta un caso, una página quedaría sin probar.
+      - name: Datos inventados para el tablero
+        run: make datos-tablero
+
+      - name: Lectores de Microsoft
+        run: make tablero

@@ -49,7 +49,8 @@ models:
   - name: dq_resultados
     description: >-
       Grano: una fila por regla de calidad, con los registros que toca en la foto más reciente. Son
-      conteos, sin ningún dato de un contrato. Todavía no se publica: `make calidad` la imprime.
+      conteos, sin ningún dato de un contrato. `make calidad` la imprime, y se publica para el
+      tablero.
     columns:
       - name: regla
         description: Código de la regla (seed reglas_calidad).

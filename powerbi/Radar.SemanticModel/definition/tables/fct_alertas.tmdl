@@ -1,0 +1,38 @@
+/// Las alertas para revisión. Grano: una fila por regla que suma puntaje y está activa en un contrato con una empresa. Las de los proveedores protegidos (ADR-005) no se listan: cuentan en las cifras de su entidad.
+table fct_alertas
+
+	/// El contrato, en fct_contratos.
+	column id_contrato
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: id_contrato
+
+	/// La regla y su versión, en dim_regla.
+	column regla_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: regla_key
+
+	/// Lo que midió la regla, en la unidad que dice dim_regla.
+	column valor_observado
+		dataType: double
+		summarizeBy: none
+		sourceColumn: valor_observado
+
+	/// Desde qué valor se activa en ese contrato. En R04 es el mínimo de días, que cambia con la modalidad y con la fecha, y la alerta se activa por debajo.
+	column umbral
+		dataType: double
+		summarizeBy: none
+		sourceColumn: umbral
+
+	/// La alerta en una frase, con sus números. Nunca lleva el nombre ni el documento de nadie.
+	column explicacion
+		dataType: string
+		summarizeBy: none
+		sourceColumn: explicacion
+
+	partition fct_alertas = m
+		mode: import
+		source = LeerTabla("fct_alertas")

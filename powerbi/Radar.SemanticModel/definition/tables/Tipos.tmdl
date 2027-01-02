@@ -1,0 +1,33 @@
+/// Los tipos de contrato del gráfico «En qué se gasta», y uno más para juntar los que no caben.
+table Tipos
+
+	/// Como está en fct_contratos. En la fila que junta a los demás no corresponde a ningún contrato.
+	column tipo_de_contrato
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [tipo_de_contrato]
+
+	/// El nombre que se muestra.
+	column tipo
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [tipo]
+
+	partition Tipos = calculated
+		mode: import
+		source =
+				UNION (
+				    SELECTCOLUMNS (
+				        DISTINCT ( fct_contratos[tipo_de_contrato] ),
+				        "tipo_de_contrato", fct_contratos[tipo_de_contrato],
+				        "tipo",
+				            SWITCH (
+				                fct_contratos[tipo_de_contrato],
+				                "Decreto 092 de 2017", "Sin ánimo de lucro (Decreto 092)",
+				                "Otro", "Otro tipo",
+				                BLANK (), "Sin tipo",
+				                fct_contratos[tipo_de_contrato]
+				            )
+				    ),
+				    ROW ( "tipo_de_contrato", "Los demás tipos", "tipo", "Los demás tipos" )
+				)

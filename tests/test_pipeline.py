@@ -333,6 +333,31 @@ def test_no_se_publica_sin_el_ultimo_build_aprobado(
 
 
 @necesita_make
+def test_la_hoja_de_validacion_sale_de_un_build_aprobado(tmp_path, con_uv_de_mentira):
+    """Llenarla toma horas: no puede salir de una base que las pruebas rechazaron. Ya escrita, solo
+    se lee, y contar no necesita la base.
+    """
+    correr, llamadas = con_uv_de_mentira
+    resultado = correr("validacion")
+    assert resultado.returncode != 0
+    assert "el último make build no terminó bien" in resultado.stderr
+    assert llamadas.read_bytes() == b""
+
+    assert correr("build").returncode == 0
+    escrita = correr("validacion")
+    assert (escrita.returncode, escrita.stdout) == (0, "")
+    carpetas = "|".join(_carpetas("data").values())
+    esperada = f"{carpetas}|run --locked python -m radar.validacion --carpeta data/validacion"
+    assert llamadas.read_text(encoding="utf-8").splitlines()[-1] == esperada
+
+    (tmp_path / "data" / "validacion").mkdir(parents=True)
+    (tmp_path / "data" / "validacion" / "hoja.csv").touch()
+    assert correr("build", codigo=1).returncode != 0
+    assert correr("validacion").returncode == 0
+    assert llamadas.read_text(encoding="utf-8").splitlines()[-1] == esperada
+
+
+@necesita_make
 def test_con_un_anio_no_mira_la_frescura():
     """Los contratos firmados en 2024 son viejos a propósito: avisaría siempre."""
     comandos = _comandos(_plan_de_make("pipeline", "ANIO=2024"))

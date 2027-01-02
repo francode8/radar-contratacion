@@ -1,0 +1,62 @@
+/// Los meses de los gráficos con años, de la primera firma a la última. Va suelta para que el filtro de año no los deje con una sola columna.
+table Periodo
+
+	/// Año.
+	column anio
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: [anio]
+
+	/// Mes, de 1 a 12. Ordena a nombre_mes.
+	column mes
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: [mes]
+
+	/// Las tres primeras letras del mes.
+	column nombre_mes
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [nombre_mes]
+		sortByColumn: mes
+
+	/// El primer día del mes.
+	column primer_dia
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: [primer_dia]
+
+	/// Verdadero si la Ley de Garantías restringe la contratación directa más de la mitad de los días del mes.
+	column restringido
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: [restringido]
+
+	/// Verdadero hasta el último año completo. Los demás todavía reciben firmas y no se comparan.
+	column completo
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: [completo]
+
+	partition Periodo = calculated
+		mode: import
+		source =
+				VAR Desde = EOMONTH ( MIN ( fct_contratos[fecha_firma] ), -1 ) + 1
+				VAR Hasta = EOMONTH ( MAX ( fct_contratos[fecha_firma] ), 0 )
+				VAR Dias = FILTER ( dim_fecha, dim_fecha[fecha] >= Desde && dim_fecha[fecha] <= Hasta )
+				VAR Ultimo = CALCULATE ( MAX ( ind_entidad_anual[anio] ), ind_entidad_anual[anio_completo] = TRUE () )
+				RETURN
+				    SELECTCOLUMNS (
+				        SUMMARIZE ( Dias, dim_fecha[anio], dim_fecha[mes], dim_fecha[nombre_mes] ),
+				        "anio", dim_fecha[anio],
+				        "mes", dim_fecha[mes],
+				        "nombre_mes", LEFT ( dim_fecha[nombre_mes], 3 ),
+				        "primer_dia", DATE ( dim_fecha[anio], dim_fecha[mes], 1 ),
+				        "restringido",
+				            CALCULATE ( COUNTROWS ( dim_fecha ), dim_fecha[ley_garantias_directa] = TRUE () )
+				                > CALCULATE ( COUNTROWS ( dim_fecha ), dim_fecha[ley_garantias_directa] = FALSE () ),
+				        "completo", dim_fecha[anio] <= Ultimo
+				    )

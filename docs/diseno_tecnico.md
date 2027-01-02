@@ -73,7 +73,7 @@ Cada subpregunta tiene indicadores propios y una página en el tablero.
 | Competencia | `p6dx-8zbt` (procesos) trae `respuestas_al_procedimiento`. En el Atlántico, 3.086 de 9.358 procesos competitivos adjudicados (33%) tuvieron una sola respuesta | Sostiene la regla de oferente único. La F1 confirmó, con un caso, que cuenta las ofertas ([perfilamiento](perfilamiento.md) §5). Un proveedor puede hacer más de una: cuántos se presentaron lo dice `proveedores_unicos_con` (§7) |
 | Enlace contrato ↔ proceso | `proceso_de_compra` (contratos) = `id_del_portafolio` (procesos). Un portafolio puede tener varios procesos, por ejemplo uno cancelado y otro seleccionado. En la F1 cruzan los 31.793 contratos de 2025; por el `id_contrato` de procesos, solo 1.595. Escoger el adjudicado deja 24 contratos ambiguos; el aviso (`noticeUID` de `urlproceso`) no deja ninguno | El cruce se hace por portafolio y, dentro de él, por aviso. Si no hay aviso y el portafolio tiene un solo proceso, se usa ese. Lo que quede ambiguo no se une y se reporta ([perfilamiento](perfilamiento.md) §4) |
 | Valores (F1) | `valor_del_contrato` ya incluye las adiciones. `valor_modificacion` es el valor total del contrato en cada versión, no lo que se agrega: el de la última modificación publicada coincide con el valor del contrato en 13.819 de 14.309 contratos. En SECOP II, la página del proceso trae el valor inicial, menor que el de los datos | El valor adicionado no sale de sumar modificaciones ([perfilamiento](perfilamiento.md) §5) |
-| Zona horaria (F1) | Se decide por columna. Contratos y procesos vienen en hora de Colombia. Adiciones y modificaciones vienen en UTC: el inicio de la modificación, menos 5 h, coincide con el del contrato en 14.309 de 14.309. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se verificaron. Las páginas de SECOP II, en UTC−5, lo confirman para procesos, para el inicio, el fin y la liquidación de los contratos, y para el inicio y el fin en modificaciones; no muestran la firma ni la aprobación | El staging les resta 5 horas solo a las columnas en UTC de la lista del [diccionario](diccionario_datos.md) («Horas»). Las que no se verificaron no se convierten |
+| Zona horaria (F1) | Se decide por columna. Contratos y procesos vienen en hora de Colombia. Adiciones y modificaciones vienen en UTC: el inicio de la modificación, menos 5 h, coincide con el del contrato en 14.309 de 14.309. El registro de los proveedores también viene en UTC, según la hora en que se registran (F8). `modificaciones.fecha_de_carga` no se verificó. Las páginas de SECOP II, en UTC−5, lo confirman para procesos, para el inicio, el fin y la liquidación de los contratos, y para el inicio y el fin en modificaciones; no muestran la firma ni la aprobación | El staging les resta 5 horas solo a las columnas en UTC de la lista del [diccionario](diccionario_datos.md) («Horas»). La que no se verificó no se convierte |
 | Frescura (F1) | Contratos y procesos se recrean cada día: todas sus filas tienen el mismo `:created_at` y `:updated_at`. Modificaciones llega con más de un mes de retraso: el 93,5% de las adiciones de noviembre de 2026 todavía no tiene detalle | Foto completa semanal ([ADR-003](decisiones/ADR-003-foto-completa-y-modificaciones.md)) |
 | API | SODA 2.1 sigue soportada. SODA3 exige token de aplicación | Usar siempre un token en el encabezado `X-App-Token` |
 | Licencia | CC BY-SA 4.0, atribución a Colombia Compra Eficiente | Los datos derivados que publiquemos llevan la misma licencia y la atribución |
@@ -168,7 +168,7 @@ flowchart LR
 radar-contratacion/
 ├── README.md
 ├── LICENSE                      # MIT para el código (los datos van con CC BY-SA 4.0)
-├── Makefile                     # setup · extract · build · export · novedades · pipeline · test · docs
+├── Makefile                     # setup · extract · build · export · novedades · pipeline · validacion · test · docs
 ├── pyproject.toml · uv.lock     # dependencias fijadas con uv
 ├── .env.example                 # SOCRATA_APP_TOKEN=  SAL_SEUDONIMOS=
 ├── .pre-commit-config.yaml      # ruff, sqlfluff, detector de secretos
@@ -176,9 +176,10 @@ radar-contratacion/
 │   └── alcance.yml              # departamentos, años, datasets, columnas permitidas
 ├── src/radar/
 │   ├── extract/                 # cliente Socrata, extracción por dataset, manifiesto
-│   ├── semillas/                # genera el seed de nombres UNSPSC
+│   ├── semillas/                # genera dos seeds: los nombres UNSPSC y los umbrales de R08
 │   ├── sal.py                   # la sal de los seudónimos, para dbt
 │   ├── calidad.py               # imprime dq_resultados
+│   ├── validacion.py            # la hoja para comprobar alertas a mano, y sus conteos
 │   ├── documentacion.py         # revisa la página de dbt antes de publicarla
 │   ├── export/                  # marts → Parquet
 │   ├── publicacion/             # compara con la semana anterior y publica el release
@@ -190,8 +191,8 @@ radar-contratacion/
 │   │   └── marts/
 │   │       ├── core/            # dim_*, fct_contratos, fct_modificaciones
 │   │       ├── indicadores/     # ind_entidad_anual, ind_proceso y sus dos pasos intermedios
-│   │       └── alertas/         # una regla por modelo, fct_alertas, dim_regla
-│   ├── seeds/                   # reglas, modalidades, SMMLV, IPC, festivos, Ley de Garantías, UNSPSC
+│   │       └── alertas/         # una regla por modelo, su puntaje, fct_alertas, dim_regla
+│   ├── seeds/                   # reglas, modalidades, causales, plazos, SMMLV, IPC, festivos, Ley de Garantías, UNSPSC
 │   ├── tests/                   # pruebas singulares: conciliaciones, rangos
 │   └── macros/
 ├── powerbi/                     # proyecto PBIP: modelo en TMDL + reporte
@@ -249,7 +250,7 @@ Valores exactos del campo `departamento` para el Caribe: `Atlántico`, `Bolívar
 | Capa | Prefijo | Qué hace | Se materializa como |
 |---|---|---|---|
 | staging | `stg_secop__*` | 1 a 1 con la fuente: tipos, nombres, relleno (`"No Definido"`, `"No Provisto"`, `"Sin Descripción"`) → NULL, espacios, NIT normalizado. Solo quita los proveedores repetidos, y los cuenta | vista |
-| intermediate | `int_*` | Resuelve una pregunta sobre cada contrato: de qué proceso salió, qué problemas de calidad trae, quién es su proveedor y si puede mostrar su nombre, qué modificaciones valen, y cuánto valía y duraba al firmarse. No se publica. Los dos de los indicadores están en `marts/indicadores/`, porque leen `fct_contratos` | tabla |
+| intermediate | `int_*` | Resuelve una pregunta sobre cada contrato: de qué proceso salió, qué problemas de calidad trae, quién es su proveedor y si puede mostrar su nombre, qué modificaciones valen, y cuánto valía y duraba al firmarse. No se publica. Los de los indicadores y los de las alertas están en `marts/`, junto a las tablas que arman, porque leen dimensiones o hechos | tabla |
 | marts | `dim_*`, `fct_*`, `ind_*`, `mart_*`, `dq_resultados` | Estrella, indicadores, alertas y conteos de calidad, listos para BI | tabla |
 
 Convenciones: nombres en `snake_case` y en español; claves `*_key`; fechas `fecha_*`; montos `valor_*` en pesos corrientes y `valor_*_constante` en pesos de diciembre de 2025, con el IPC del DANE.
@@ -267,10 +268,10 @@ Es la decisión más importante del modelo: dice qué representa una fila.
 | `dim_fecha` | un día del calendario, de 2015 a 2027 | `fecha_key` | 4.750 |
 | `dim_modalidad` | una modalidad tal como aparece en la fuente, con su grupo | `modalidad_key` | 14 |
 | `dim_categoria` | una clase UNSPSC, con su familia y su grupo | `categoria_key` | 1.092 |
-| `ind_entidad_anual` | una medida de una entidad, en un año y un ámbito | entidad + año + ámbito + medida | 41.861 |
+| `ind_entidad_anual` | una medida de una entidad, en un año y un ámbito | entidad + año + ámbito + medida | 42.985 |
 | `ind_proceso` | un proceso competitivo que terminó en contrato | `id_del_proceso` | 9.563 |
-| `fct_alertas` (F8) | una regla activada en un contrato | contrato + regla | |
-| `dim_regla` (F8) | una versión de una regla de alerta | regla + versión | |
+| `fct_alertas` | una regla activada en un contrato firmado con una empresa | `id_contrato` + `regla_key` | 7.476 |
+| `dim_regla` | una versión de una regla de alerta | `regla_key` | 10 |
 
 Son las filas de la foto del 22-dic-2026. Las de cada dimensión incluyen la de «Sin información», y las de `dim_fecha`, dos que no son un día.
 
@@ -290,8 +291,8 @@ erDiagram
     dim_entidad ||--o{ ind_proceso : "publica"
     dim_modalidad ||--o{ ind_proceso : "clasifica"
     dim_fecha ||--o{ ind_proceso : "publicación"
-    fct_contratos ||--o{ fct_alertas : "activa (F8)"
-    dim_regla ||--o{ fct_alertas : "define (F8)"
+    fct_contratos ||--o{ fct_alertas : "activa"
+    dim_regla ||--o{ fct_alertas : "define"
 
     fct_contratos {
         string id_contrato PK
@@ -318,6 +319,28 @@ erDiagram
         int dias_adicionados
         int n_modificaciones
         int n_oferentes
+        int puntaje_alerta
+        string prioridad
+        int reglas_aplicables
+        int reglas_evaluadas
+    }
+    fct_alertas {
+        string id_contrato FK
+        string regla_key FK
+        double valor_observado
+        double umbral
+        string explicacion
+    }
+    dim_regla {
+        string regla_key PK
+        string regla
+        int version
+        bool vigente
+        string nombre
+        string familia
+        int peso
+        double umbral
+        string fuente
     }
     fct_modificaciones {
         string identificador_modificacion PK
@@ -387,7 +410,7 @@ erDiagram
     }
 ```
 
-Los hechos también traen sus fechas como fecha, y no solo como clave. La lista completa de columnas, con su descripción, está en [`_core__models.yml`](../transform/models/marts/core/_core__models.yml), en [`_indicadores__models.yml`](../transform/models/marts/indicadores/_indicadores__models.yml) y en la página que arma `make docs`.
+Los hechos también traen sus fechas como fecha, y no solo como clave. La lista completa de columnas, con su descripción, está en [`_core__models.yml`](../transform/models/marts/core/_core__models.yml), en [`_indicadores__models.yml`](../transform/models/marts/indicadores/_indicadores__models.yml), en [`_alertas__models.yml`](../transform/models/marts/alertas/_alertas__models.yml) y en la página que arma `make docs`.
 
 ### Cómo rastrear un número hasta la fuente
 
@@ -411,10 +434,11 @@ El `_manifiesto.json` de esa misma carpeta dice de qué versión de la fuente sa
 
 No hace falta revisar uno por uno. En cada corrida, estas pruebas detienen el build si algo no vuelve a la fuente:
 
-- `fct_contratos_vuelve_a_la_fuente` y `fct_modificaciones_vuelve_a_la_fuente`: no falta, sobra ni se repite ninguna fila, y cada columna que viene de la fuente dice lo mismo que el staging. El proveedor, las estimaciones y el orden de las versiones los calcula un modelo intermedio, y se comparan con él: eso prueba que llegan bien, no que la estimación acierte.
+- `fct_contratos_vuelve_a_la_fuente` y `fct_modificaciones_vuelve_a_la_fuente`: no falta, sobra ni se repite ninguna fila, y cada columna que viene de la fuente dice lo mismo que el staging. El proveedor, las estimaciones, la prioridad y el orden de las versiones los calcula un modelo intermedio, y se comparan con él: eso prueba que llegan bien, no que la estimación acierte.
 - `dim_entidad_vuelve_a_la_fuente`: cada dato de una entidad lo trae alguno de sus contratos.
 - `mart_contratos_mensual_concilia_con_staging` y `mart_contratos_mensual_sale_de_la_estrella`: el mart mensual da lo mismo por los dos caminos, grupo por grupo.
 - `ind_entidad_anual_cuadra`: en cada entidad, año y ámbito, los indicadores suman los mismos contratos y el mismo valor que la estrella, y los mismos procesos y oferentes que `ind_proceso`. Ninguna medida falta.
+- `prioridad_sale_de_sus_alertas`: el puntaje y la prioridad de cada contrato firmado salen de las reglas que tiene activas, ni una más ni una menos.
 - `exclusiones_contadas`: el staging tiene las filas de la fuente, menos las que cuenta una regla.
 
 Un paso antes, `make extract` compara cada consulta con el conteo de la API.
@@ -445,7 +469,8 @@ Un paso antes, `make extract` compara cada consulta con el conteo de la API.
 - **Proceso del contrato.** Cada contrato se une al proceso de su portafolio que comparte su aviso (`noticeUID` de `urlproceso`). Si ninguno lo comparte y el portafolio tiene un solo proceso, se une a ese. Lo que quede ambiguo no se une y se cuenta en el reporte de calidad. En la foto completa de la F4, 41 de 193.681 contratos quedan sin proceso y ninguno queda ambiguo ([calidad](calidad_datos.md), N07).
 - **Pesos constantes.** `valor_contrato_constante` es el valor × el índice de diciembre de 2025 ÷ el del mes de la firma. El mes base es fijo: si se moviera solo, todas las cifras publicadas cambiarían cada semana. Un mes que todavía no tiene índice usa el último publicado, y el indicador lo dice («IPC provisional»).
 - **Valor extremo.** `valor_extremo` es la regla Q05 ([calidad](calidad_datos.md)). El contrato queda en el hecho, y los indicadores se calculan con y sin los extremos.
-- **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones y modificaciones que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` y `proveedores.fecha_creacion` no se convierten hasta verificar su zona horaria.
+- **Alertas.** Las reglas leen `int_contratos__hechos`, y `fct_contratos` les suma lo que dicen. En un contrato con un proveedor protegido, `prioridad` es «Solo en cifras» y las otras tres columnas van vacías, tenga alertas o no: con un vacío solo donde las hay, el vacío las señalaría ([ADR-007](decisiones/ADR-007-que-alertas-se-publican.md)).
+- **Zona horaria.** Se decide por columna. El staging pasa a hora de Colombia (UTC−5) las fechas de adiciones, modificaciones y proveedores que vienen en UTC, según la lista del [diccionario](diccionario_datos.md) («Horas»). Así se pueden comparar con las del contrato. `modificaciones.fecha_de_carga` no se convierte hasta verificar su zona horaria.
 
 ---
 
@@ -466,12 +491,12 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 | I09 | Ventana de ofertas | Días de calendario entre la publicación y el cierre de ofertas | proceso | Comparar solo dentro de la misma modalidad |
 | I10 | Estacionalidad | % de los contratos y del valor firmados en diciembre, y en los 30 días antes de que se restrinja la contratación directa | entidad × año | Contratar al cierre de la vigencia es frecuente por ejecución presupuestal |
 | I11 | Ejecución financiera | Valor pagado ÷ valor facturado | No se publica | El 23,4 % de los contratos no tiene nada facturado: por entidad diría quién registra sus pagos, no quién paga |
-| I12 (F8) | Exposición a alertas | % de contratos y de valor con prioridad alta | entidad × año | Es un indicador para priorizar revisión, no de desempeño |
+| I12 | Exposición a alertas | % de los contratos competitivos y, aparte, % de los directos en prioridad Alta | entidad × año | Dice por dónde empezar a revisar, no qué entidad contrata peor. La casilla que casi señala a una persona se tapa |
 
-**Cómo quedaron en la F7:**
+**Cómo quedaron:**
 
-- **Una tabla larga.** Cada medida ocupa una fila de `ind_entidad_anual`, con su numerador, su denominador, sobre cuántos contratos se calculó y una nota. En una tabla ancha, un vacío no dice si faltan contratos, si el año no ha terminado o si no hubo restricción. A cambio, la columna `valor` mezcla pesos y porcentajes, y nunca se suma. I12 entrará como filas nuevas.
-- **Cuatro ámbitos con la misma fórmula:** todos los contratos, sin prestación de servicios, sin extremos y sin los dos. I04 cuenta procesos y solo usa el primero.
+- **Una tabla larga.** Cada medida ocupa una fila de `ind_entidad_anual`, con su numerador, su denominador, sobre cuántos contratos se calculó y una nota. En una tabla ancha, un vacío no dice si faltan contratos, si el año no ha terminado o si no hubo restricción. A cambio, la columna `valor` mezcla pesos y porcentajes, y nunca se suma. En la F8, I12 entró como filas nuevas, sin cambiar las columnas.
+- **Cuatro ámbitos con la misma fórmula:** todos los contratos, sin prestación de servicios, sin extremos y sin los dos. I04, que cuenta procesos, e I12 solo usan el primero.
 - **Mínimo 30** contratos, o procesos, en la base de cada medida. Con menos, la fila sigue y la nota dice por qué no muestra el valor. En «Todos» quedan 303 de 562 casillas, con el 99 % de los contratos.
 - **Cero oferentes es un dato que falta:** si hubo contrato, alguien se presentó. Lo cuenta la regla N19.
 
@@ -479,28 +504,33 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 
 ## 9. Reglas de alerta
 
+La ficha de cada una, con su norma, sus explicaciones legítimas y la consulta para repetirla desde el crudo, está en [Las alertas](alertas.md).
+
 ### Principios
 
 1. Cada regla responde en una frase: *¿por qué este contrato merece una segunda mirada?*
-2. Umbral legal cuando existe; percentil estadístico cuando no.
-3. Las reglas viven en `seeds/reglas_alerta.csv` (id, nombre, descripción, familia, peso, umbral, versión, fuente). Cambiar un umbral es un PR, no una edición escondida.
-4. Cada activación guarda su evidencia: valor observado, umbral y texto explicativo.
-5. Hay dos familias. Las de **patrón contractual** suman al puntaje. Las de **calidad de datos** se reportan aparte y no suben el puntaje.
+2. El umbral sale de la norma, si la norma da uno. Si no, es un criterio del proyecto, y la ficha lo dice.
+3. Las reglas viven en el seed `reglas_alerta.csv` (nombre, familia, peso, umbral, versión y fuente). Los umbrales no se mueven solos: cambiar uno es un PR y otra versión de la regla (`R01-1` pasa a `R01-2`).
+4. Una regla está activa, inactiva, no es evaluable o no aplica. «No evaluable» nunca se cuenta como «sin alerta».
+5. Cada activación guarda su evidencia: el valor observado, el umbral y la frase que lo explica.
+6. Hay dos clases. Las de **patrón contractual** suman al puntaje. Las de **calidad de datos** se reportan aparte, y no lo suben.
 
-### Reglas de patrón contractual (v1)
+### Reglas de patrón contractual (versión 1)
 
-| ID | Regla | Lógica | Umbral inicial | Peso | Falsos positivos conocidos |
-|---|---|---|---|---|---|
-| R01 | Adición en valor cercana al tope | Aumento acumulado ÷ valor inicial, ambos en SMMLV. El aumento acumulado suma las subidas de `cambio_valor` en `fct_modificaciones`: una reducción posterior no lo borra (en la F1, 89 contratos tienen aumentos y reducciones). Si `valor_inicial_estimado` o algún `cambio_valor` es nulo (§7), el contrato queda «no evaluable»: una suma pasaría por alto ese cambio | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 3 | Régimen especial (no le aplica la Ley 80) y excepciones legales |
-| R02 | Plazo muy extendido | `dias_adicionados` ÷ `plazo_inicial_dias`, los dos de `fct_contratos` (§7). La duración declarada no sirve, porque no hay una regla única: en la F1, unas veces incluía las prórrogas y otras no. Si alguno de los dos es nulo, el contrato queda «no evaluable» | ≥ 50% | 2 | Obras con suspensiones justificadas |
-| R03 | Oferente único en proceso competitivo | Un solo oferente (`n_oferentes` de `fct_contratos`, que cuenta proveedores distintos: §7) en licitación, selección abreviada, concurso o mínima cuantía. Si es nulo, el contrato queda «no evaluable» | = 1 | 3 | Mercados pequeños o muy especializados |
-| R04 | Ventana de ofertas corta | Días entre publicación y cierre | < percentil 10 de su modalidad | 2 | Procesos reabiertos; fechas mal diligenciadas |
-| R05 | Contratación directa de alto valor | Valor de contratos directos que no son prestación de servicios | > percentil 95 del mismo tipo de contrato y año | 2 | Convenios interadministrativos y otras causales legales de contratación directa |
-| R06 | Contratos agrupados (posible fraccionamiento) | ≥ 3 contratos de la misma entidad con el mismo proveedor y la misma familia UNSPSC en 30 días, sin prestación de servicios | n ≥ 3 | 3 | Suministros recurrentes planificados |
-| R07 | Proveedor recién registrado con contrato grande | Días entre el registro en SECOP II y la firma. Solo personas jurídicas; excluye consorcios y uniones temporales (`es_grupo` del contrato) | < 30 días y valor > percentil 90 | 2 | Empresas nuevas legítimas |
-| R08 | Valor atípico para su categoría | z robusto (mediana y MAD) de log(valor) dentro de clase UNSPSC × tipo de contrato | > 3,5 | 2 | Errores de digitación (si también dispara Q05, se revisa primero como error) |
-| R09 | Pago anticipado alto | Anticipo ÷ valor del contrato | ≥ 40%. Referencia: tope de 50% (art. 40, Ley 80 de 1993) | 2 | Régimen especial |
-| R10 | Firma en día no hábil | Firma en sábado, domingo o festivo | — | 1 | La firma electrónica fuera de horario es común; por eso pesa poco. `fecha_de_firma` viene en hora de Colombia según el SQL de la F1 (SECOP II no mostró la hora real de firma), así que el día no se corre |
+| ID | Familia | Se activa si | A quién no le aplica | Peso | Explicaciones posibles |
+|---|---|---|---|---:|---|
+| R01 | Cambios | Sus aumentos de valor suman 40 % o más de lo que valía, en salarios mínimos. El tope es 50 % (art. 40, Ley 80 de 1993) | Régimen especial, interventoría | 3 | Cantidades de obra que solo se conocen al ejecutar; excepciones legales |
+| R02 | Cambios | Su plazo creció 50 % o más, y 30 días o más | | 2 | Suspensiones justificadas |
+| R03 | Competencia | Se presentó un solo oferente | Contratación directa y régimen especial | 2 | Mercados pequeños o muy especializados |
+| R04 | Competencia | Hubo menos días hábiles para ofertar que el mínimo general de su modalidad | Contratación directa y régimen especial | 3 | Compras en grandes almacenes; fechas mal escritas |
+| R05 | Competencia | Es directo y se firmó por más de 1.000 salarios mínimos | Causales en las que no hay con quién competir, como convenios y arriendos | 3 | Un servicio que solo ofrece un proveedor; urgencia manifiesta |
+| R06 | Competencia | La entidad firmó 3 procesos o más con el mismo proveedor y la misma familia de productos en 30 días | Régimen especial, servicios directos y las causales de R05 | 3 | Compras distintas de la misma familia; sedes que compran por su cuenta |
+| R07 | Proveedor | La empresa se registró menos de 30 días antes de firmar por más de 1.000 salarios mínimos | Proveedores protegidos | 2 | Una empresa con experiencia que entra a SECOP II |
+| R08 | Valor | Vale mucho más que los contratos parecidos: z robusto mayor que 3,5 | | 2 | Un contrato de varios años; un cero de más |
+| R09 | Pago | El pago adelantado es el 40 % del valor o más. El tope es 50 % (art. 40, Ley 80 de 1993) | Régimen especial | 2 | Equipos por encargo |
+| R10 | Calendario | Se firmó un sábado, un domingo o un festivo | | 0 | Firmar en línea un sábado es corriente. Se mide y no suma |
+
+La calibración cambió casi todas frente a la primera versión de este diseño. Qué cambió en cada una y por qué está en el [plan de la F8](planes/2026-12-23-f8-reglas.md#las-reglas-qué-cambia-frente-al-diseño).
 
 ### Reglas de calidad de datos
 
@@ -515,12 +545,13 @@ Se calculan en SQL al grano correcto (tablas `ind_*`). Power BI los muestra y ag
 
 ### Puntaje y prioridad
 
-- **Puntaje** = suma de los pesos de las reglas de patrón que se activan (de 0 a 22 en la v1).
-- **Prioridad inicial:** Alta ≥ 6 puntos (al menos dos señales fuertes) · Media 3–5 · Baja 1–2.
-- **Calibración:** los cortes se ajustan para que la prioridad Alta quepa en la capacidad de revisión (por ejemplo, 50 contratos al mes por analista), como en un muestreo de auditoría basado en riesgo.
-- **Validación:** se revisan a mano en SECOP II 40 contratos de prioridad Alta y 40 sin alerta. Se documenta en `docs/validacion_alertas.md` qué porcentaje confirma el patrón y qué porcentaje era error de datos. Confirmar el patrón no es confirmar una irregularidad.
+- **Puntaje:** de cada familia suma solo la regla que más pesa. Alargar un contrato y subirle el valor suele ser un mismo hecho, y no dos. Va de 0 a 12.
+- **Prioridad:** Alta, 4 puntos o más, que solo se alcanzan con señales de dos familias · Media, 3 · Baja, 1 o 2.
+- **Capacidad:** en 2025 quedaron en Alta 18 contratos al mes, y 38 en el mes más alto. Caben en los 50 que un analista alcanza a revisar.
+- **Qué se publica:** las alertas de los contratos con empresas, una por una. Las de personas, consorcios y proveedores sin clasificar solo cuentan en las cifras de cada entidad (I12). Es el [ADR-007](decisiones/ADR-007-que-alertas-se-publican.md).
+- **Validación:** 80 contratos a mano en SECOP II, 40 en prioridad Alta y 40 sin alerta, sin saber cuál es cuál. Cómo se hizo y qué dio está en la [validación de las alertas](validacion_alertas.md). Confirmar el patrón no es confirmar una irregularidad.
 
-Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Garantías) se verifican con un experto antes de publicar, incluidas sus excepciones.
+Las normas (Ley 80 de 1993, Ley 1150 de 2007, Ley 1474 de 2011, Decreto 1082 de 2015) se leyeron en su texto oficial, y cada ficha las enlaza. No las revisó un experto.
 
 ---
 
@@ -550,14 +581,19 @@ Las referencias normativas (Ley 80 de 1993, art. 40; Ley 996 de 2005, Ley de Gar
 | Indicadores | El seed `ipc` trae cada mes que el DANE ya debió publicar | Avisa | prueba singular `ipc_al_dia` |
 | Exportación | Cada Parquet trae solo sus columnas, con su tipo, y es idéntico a su tabla | Detiene: no se publica ninguno | Python (`make export`) |
 | Exportación | Ninguna celda de texto es el nombre o el documento de una persona protegida | Detiene: no se publica ninguno | Python (`make export`) |
+| Exportación | La explicación de una alerta es una de las frases fijas de las reglas, y solo cambian los números | Detiene: no se publica ninguno | Python (`make export`) |
 | Publicación | Los contratos que ya estaban conservan la clave de su proveedor, salvo un 1 % | Detiene: es otra sal | Python (`make novedades`) |
 | Publicación | No desaparece más del 1 % de los contratos ni de las modificaciones | Detiene: la fuente respondió a medias | Python (`make novedades`) |
 | Publicación | Todos los archivos son de la misma foto, más nueva que la publicada, y llegan iguales a GitHub (SHA-256) | Detiene: no se publica ninguno | Python (`radar.publicacion`) |
 | Documentación | La página no trae la sal ni rutas del equipo | Detiene | Python (`make docs`) |
-| Alertas | El número de alertas Altas no varía más de 30% semana a semana | Avisa | prueba singular |
+| Alertas | Cada alerta trae su valor, su umbral y su frase, y lleva a su contrato y a su regla | Detiene | prueba singular `alertas_se_explican` y dbt `relationships` |
+| Alertas | El puntaje y la prioridad salen de las reglas activas | Detiene | prueba singular `prioridad_sale_de_sus_alertas` |
+| Alertas | Ninguna es de un proveedor protegido, ni se deduce de las cifras de su entidad | Detiene | pruebas singulares `alertas_sin_protegidos` e `ind_entidad_anual_protege` |
+| Alertas | Los seeds `smmlv` y `umbrales_valor` están al día | Avisa | pruebas singulares `smmlv_al_dia` y `umbrales_valor_al_dia` |
+| Alertas | Los contratos en prioridad Alta no cambian más de 30 % de una semana a otra | Avisa | Python (`make novedades`) |
 | Frescura | La fecha más reciente de cada tabla tiene menos de 10 días | Avisa | dbt `source freshness` (`make frescura`) |
 
-Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla, y alimentan la página "Calidad y metodología" del tablero. Ningún registro se borra en silencio: se marca, se cuenta y se explica. Las reglas, sus cifras y sus topes están en [calidad de los datos](calidad_datos.md).
+Los resultados se guardan en una tabla `dq_resultados`, con una fila por regla. Se publica con las demás, porque solo trae conteos, y alimenta la página «Calidad» del tablero. Ningún registro se borra en silencio: se marca, se cuenta y se explica. Las reglas, sus cifras y sus topes están en [calidad de los datos](calidad_datos.md).
 
 ---
 
@@ -611,16 +647,20 @@ Por qué así: [ADR-006](decisiones/ADR-006-publicacion-semanal.md). Qué mirar 
 
 ### Páginas
 
+El boceto de cada una, con lo que responde, de dónde sale cada cifra y lo que no se puede concluir, está en [`tablero.md`](tablero.md).
+
 | # | Página | Responde | Contenido principal |
 |---|---|---|---|
-| 1 | Resumen | Todas | Tarjetas: contratos, valor constante, % directa con y sin prestación de servicios, % oferente único, contratos en prioridad Alta; tendencia mensual |
-| 2 | Cómo contratan | P1, P5 | Modalidad × año, tipos de contrato, mapa de calor mes × año, periodos de Ley de Garantías |
-| 3 | Competencia y concentración | P2, P3 | Oferentes por modalidad, % oferente único, Pareto de proveedores, HHI vs valor por entidad |
-| 4 | Cambios después de la firma | P4 | % con adición, distribución del % adicionado, días adicionados, entidades con más modificaciones |
-| 5 | Radar de alertas | P6 | Lista priorizada (contrato, entidad, proveedor, valor, puntaje, reglas, explicación, enlace a SECOP); matriz regla × entidad |
-| 6 | Ficha de entidad (drill-through) | P1–P6 | Todos los indicadores de una entidad frente a sus pares |
-| 7 | Ficha de proveedor (drill-through) | P3, P6 | Solo proveedores que muestran su nombre: entidades clientes, valor, alertas |
-| 8 | Calidad y metodología | — | Cobertura, % de registros con cada problema, fecha de actualización, reglas y versiones, aviso |
+| 1 | Resumen | Todas | Seis cifras: contratos y valor, % por contratación directa, % con un solo oferente, concentración, cambios y contratos en prioridad Alta; contratos firmados cada mes, con el mes más alto de cada año |
+| 2 | Cómo contratan | P1, P5 | Modalidad × año, con y sin prestación de servicios; tipos de contrato; mapa de calor mes × año; periodos de Ley de Garantías |
+| 3 | Competencia | P2, P3 | Oferentes por proceso, % con un solo oferente por modalidad, cuánto suman los mayores proveedores, HHI y valor por entidad |
+| 4 | Cambios | P4 | % que subió de valor y % que se alargó, tamaño de los aumentos, días agregados, tabla por entidad en orden de número de contratos |
+| 5 | Alertas | P6 | Contratos por prioridad y por regla; lista de los contratos con empresas (entidad, proveedor, valor, puntaje, por qué salió, enlace a SECOP); explicación del contrato escogido |
+| 6 | Ficha de entidad (drill-through) | P1–P6 | Los indicadores de una entidad frente a sus pares: las que firman la mitad o más por régimen especial, o las demás |
+| 7 | Ficha de proveedor (drill-through) | P3, P6 | Solo proveedores que muestran su nombre: entidades clientes, valor, contratos para revisar |
+| 8 | Calidad | — | Registros con cada problema, fecha de los datos, reglas y versiones, qué cubre el tablero |
+
+Cada página abre con su pregunta y la responde en una frase que se calcula con los filtros, y termina con el aviso completo. Ninguna lista ordena entidades ni proveedores por sus alertas. Por eso no hay una matriz de regla × entidad: con el filtro de entidad se llega a lo mismo, de una en una.
 
 ### Medidas DAX que vas a dominar
 
@@ -664,6 +704,10 @@ Ranking proveedor =
 RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contratos] )
 ```
 
+En el tablero están en la carpeta «Para aprender», tal como están aquí. Las páginas usan otras, que cuentan solo los contratos firmados, siguen el filtro de prestación de servicios y no dan un porcentaje de menos de 30: [`powerbi/README.md`](../powerbi/README.md), §9.
+
+`Contratos prioridad alta` cuenta solo los que se listan, los de empresas. Con los de todos los proveedores, por entidad y año, está I12 (§8).
+
 `HHI entidad` sirve para filtrar una entidad por año, modalidad o categoría. No sirve con un filtro de proveedor: el total seguiría siendo el de todos, y solo sumaría los escogidos. Tampoco exige un mínimo de contratos ni aparta los que no dicen su proveedor. Para una entidad y un año, el que se muestra es el de `ind_entidad_anual`. Cómo se lee esa tabla: [`powerbi/README.md`](../powerbi/README.md), §6.
 
 ### Buenas prácticas del modelo semántico
@@ -694,7 +738,7 @@ in
 ## 14. Lo que queda a criterio de quien construye
 
 - Nombres exactos de columnas y modelos intermedios, respetando las convenciones de §7.
-- Umbrales finales de las reglas tras la calibración. Los de §9 son iniciales.
+- Los umbrales y los pesos de las reglas. Cambiar uno es otra versión de la regla (§9).
 - Diseño visual del tablero dentro de las páginas de §13.
 - Herramienta de lint de SQL y versiones exactas de las dependencias.
 

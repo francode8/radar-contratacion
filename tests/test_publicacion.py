@@ -60,12 +60,13 @@ def cliente(github, esperas) -> ClienteGitHub:
 
 @pytest.fixture
 def foto_anterior(github, tmp_path) -> dict[str, bytes]:
-    """La v0.3.0, que es latest: diez contratos y cinco modificaciones."""
+    """La v0.3.0, que es latest: diez contratos y cinco modificaciones, sin alertas."""
     carpeta = escribir_foto(
         tmp_path / "anterior",
         ANTES,
         [contrato(n) for n in range(10)],
         [modificacion(n) for n in range(5)],
+        con_alertas=False,
     )
     github.agregar("v0.3.0", leer(carpeta), latest=True)
     github.pedidos.clear()
@@ -100,7 +101,7 @@ def test_publica_todos_y_quedan_como_latest(github, cliente, foto):
     release = github.releases[github.latest]
     assert {n: contenido for n, (_, contenido) in release["archivos"].items()} == leer(foto)
     assert sorted(release["archivos"]) == sorted(ARCHIVOS)
-    assert len(ARCHIVOS) == 10
+    assert len(ARCHIVOS) == 13
     assert release["target_commitish"] == COMMIT
 
 
@@ -128,28 +129,51 @@ def test_los_enlaces_de_las_notas_llevan_a_archivos_que_existen(github, cliente,
     assert [enlace for enlace in enlaces if not (RAIZ / enlace).is_file()] == []
 
 
-def _sin_indicadores(archivos: dict) -> dict:
-    """Los ocho archivos de un release de antes de la F7."""
-    de_antes = {nombre: a for nombre, a in archivos.items() if not nombre.startswith("ind_")}
-    assert len(de_antes) == 8
-    return de_antes
+def test_las_notas_traen_el_aviso_de_las_alertas(github, cliente, foto):
+    """El mismo de cada página del tablero (docs/diseno_tecnico.md, §11), y dónde se explican."""
+    publicar(cliente, foto, commit=COMMIT, borrador=False)
+    notas = github.releases[github.latest]["body"]
+    diseno = (RAIZ / "docs" / "diseno_tecnico.md").read_text(encoding="utf-8")
+    (aviso,) = re.findall(r"^> (Las alertas son señales .+)$", diseno, flags=re.M)
+    assert aviso in notas
+    assert f"/blob/{COMMIT}/docs/alertas.md)" in notas
 
 
-def test_despues_de_un_release_de_ocho_salen_los_diez(github, cliente, foto):
-    """El anterior no trae los indicadores. Para comparar bastan los dos que sí trae."""
+# Lo que agregó cada fase a la publicación.
+DE_LA_F7 = {"ind_proceso.parquet", "ind_entidad_anual.parquet"}
+DE_LA_F8 = {"dim_regla.parquet", "fct_alertas.parquet"}
+DE_LA_F9 = {"dq_resultados.parquet"}
+
+
+def _sin(tablas: set[str], archivos: dict) -> dict:
+    assert archivos.keys() > tablas
+    return {nombre: a for nombre, a in archivos.items() if nombre not in tablas}
+
+
+@pytest.mark.parametrize(
+    ("le_faltan", "traia"),
+    [(DE_LA_F7 | DE_LA_F8 | DE_LA_F9, 8), (DE_LA_F8 | DE_LA_F9, 10), (DE_LA_F9, 12)],
+    ids=["de antes de la F7", "de antes de la F8", "de antes de la F9"],
+)
+def test_despues_de_un_release_con_menos_archivos_salen_los_trece(
+    le_faltan, traia, github, cliente, foto
+):
+    """Para comparar bastan los contratos y las modificaciones, que están en todos."""
     anterior_ = github.releases[github.latest]
-    anterior_["archivos"] = _sin_indicadores(anterior_["archivos"])
+    anterior_["archivos"] = _sin(le_faltan, anterior_["archivos"])
+    assert len(anterior_["archivos"]) == traia
     publicar(cliente, foto, commit=COMMIT, borrador=False)
     assert github.etiqueta_latest == ETIQUETA
-    nuevos = set(github.releases[github.latest]["archivos"]) - set(anterior_["archivos"])
-    assert nuevos == {"ind_proceso.parquet", "ind_entidad_anual.parquet"}
+    publicado = github.releases[github.latest]
+    assert set(publicado["archivos"]) - set(anterior_["archivos"]) == le_faltan
+    assert "| Contratos en prioridad Alta | 0 | la foto anterior no la traía |" in publicado["body"]
 
 
 def test_el_respaldo_de_esa_semana_trae_las_tablas_nuevas(github, cliente, foto, tmp_path):
-    """Si la F7 entra a main entre la corrida del lunes y su respaldo del martes, al release de la
-    semana le faltan los indicadores: el respaldo corre y publica la foto del martes."""
+    """Si la F8 entra a main entre la corrida del lunes y su respaldo del martes, al release de la
+    semana le faltan las alertas: el respaldo corre y publica la foto del martes."""
     martes = date(2026, 12, 29)
-    github.agregar(ETIQUETA, _sin_indicadores(leer(foto)), latest=True)
+    github.agregar(ETIQUETA, _sin(DE_LA_F8, leer(foto)), latest=True)
     assert hace_falta(cliente, "schedule", martes)
     del_martes = escribir_foto(
         tmp_path / "martes",

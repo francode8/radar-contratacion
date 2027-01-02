@@ -1,0 +1,514 @@
+// Las cifras de las páginas, en los mismos cortes que calcula radar.tablero. Sirve para comparar los
+// dos caminos: si no dan lo mismo, uno está mal (powerbi/README.md, §9).
+//
+// Cada EVALUATE es un corte. La clave de una fila son las columnas que van antes de las medidas, en
+// orden; en «general», con todos los años, la primera parte es «Todos».
+DEFINE
+    // El año con el que abre el tablero: el último completo.
+    VAR Anio =
+        CALCULATE ( MAX ( ind_entidad_anual[anio] ), ind_entidad_anual[anio_completo] = TRUE () )
+
+    // Los proveedores con ficha, y uno de los protegidos: su página solo dice que no la tiene.
+    VAR Protegido =
+        CALCULATE (
+            MIN ( dim_proveedor[proveedor_key] ),
+            dim_proveedor[protegido] = TRUE (),
+            dim_proveedor[proveedor_key] <> "-1"
+        )
+    VAR ConFicha =
+        SELECTCOLUMNS (
+            FILTER ( dim_proveedor, NOT dim_proveedor[protegido] || dim_proveedor[proveedor_key] = Protegido ),
+            "proveedor_key", dim_proveedor[proveedor_key]
+        )
+
+    // Los que más valor reciben. Si dos empatan, va primero el de la clave menor.
+    VAR LosDiez =
+        CALCULATETABLE (
+            TOPN (
+                10,
+                VALUES ( dim_proveedor[proveedor_key] ),
+                [Valor], DESC,
+                dim_proveedor[proveedor_key], ASC
+            ),
+            dim_fecha[anio] = Anio
+        )
+    VAR LosDiezSinServicios =
+        CALCULATETABLE (
+            TOPN (
+                10,
+                VALUES ( dim_proveedor[proveedor_key] ),
+                [Valor], DESC,
+                dim_proveedor[proveedor_key], ASC
+            ),
+            dim_fecha[anio] = Anio,
+            Servicios[opcion] = "Sin ella"
+        )
+
+// El departamento, en el año escogido.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_fecha[anio],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Contratos firmados", [Contratos firmados],
+        "Entidades que firmaron", [Entidades que firmaron],
+        "Proveedores con contrato", [Proveedores con contrato],
+        "Valor", [Valor],
+        "Valor con extremos", [Valor con extremos],
+        "Extremos por fuera", [Extremos por fuera],
+        "% de contratos directos", [% de contratos directos],
+        "% directos sin servicios", [% directos sin servicios],
+        "Procesos competitivos", [Procesos competitivos],
+        "Con un solo oferente", [Con un solo oferente],
+        "% con un solo oferente", [% con un solo oferente],
+        "Oferentes por proceso", [Oferentes por proceso],
+        "Días para ofertar", [Días para ofertar],
+        "Días para ofertar en el Atlántico", [Días para ofertar en el Atlántico],
+        "Concentración (HHI)", [Concentración (HHI)],
+        "Mediana de la concentración", [Mediana de la concentración],
+        "Subieron de valor", [Subieron de valor],
+        "Se alargaron", [Se alargaron],
+        "% que subió de valor", [% que subió de valor],
+        "% que se alargó", [% que se alargó],
+        "Aumento total del valor", [Aumento total del valor],
+        "Aumento total del plazo", [Aumento total del plazo],
+        "Cedidos", [Cedidos],
+        "Suspendidos", [Suspendidos],
+        "Modificaciones", [Modificaciones],
+        "Para revisar", [Para revisar],
+        "En Alta", [En Alta],
+        "Siguen en plazo", [Siguen en plazo],
+        "% de competitivos en Alta", [% de competitivos en Alta],
+        "Grupo de pares", [Grupo de pares],
+        "Frase de Alertas", [Frase de Alertas],
+        "Frase de Resumen", [Frase de Resumen],
+        "Texto de un solo oferente", [Texto de un solo oferente],
+        "Texto de los que subieron", [Texto de los que subieron],
+        "Texto de los firmados cada mes", [Texto de los firmados cada mes],
+        "Texto del valor", [Texto del valor],
+        "Texto del valor sin extremos", [Texto del valor sin extremos],
+        "Texto de los directos", [Texto de los directos],
+        "Texto de los proveedores", [Texto de los proveedores],
+        "Texto de los que siguen en plazo", [Texto de los que siguen en plazo],
+        "Frase de Cómo contratan", [Frase de Cómo contratan],
+        "Texto de la Ley de Garantías", [Texto de la Ley de Garantías],
+        "Años sin porcentaje", [Años sin porcentaje],
+        "Años sin porcentaje de directos", [Años sin porcentaje de directos],
+        "Texto del valor por tipo", [Texto del valor por tipo],
+        "Frase de Competencia", [Frase de Competencia],
+        "Texto de los oferentes", [Texto de los oferentes],
+        "Texto de todas juntas", [Texto de todas juntas],
+        "Texto de cuántos proveedores", [Texto de cuántos proveedores],
+        "Texto de la mediana", [Texto de la mediana],
+        "Frase de Cambios", [Frase de Cambios],
+        "Años sin porcentaje de cambios", [Años sin porcentaje de cambios],
+        "Texto de los aumentos", [Texto de los aumentos],
+        "Texto de los días", [Texto de los días],
+        "Texto de cesiones y suspensiones", [Texto de cesiones y suspensiones],
+        "Texto de los días en el Atlántico", [Texto de los días en el Atlántico],
+        "Texto de la parte del valor", [Texto de la parte del valor],
+        "Frase de Ficha de entidad", [Frase de Ficha de entidad],
+        "Fecha de los datos", [Fecha de los datos],
+        "Frase de Calidad", [Frase de Calidad],
+        "Texto de qué cubre", [Texto de qué cubre],
+        "Texto de cada cuánto cambia", [Texto de cada cuánto cambia],
+        "Texto de la fecha", [Texto de la fecha],
+        "Texto de quién tiene ficha", [Texto de quién tiene ficha],
+        "Años sin terminar", [Años sin terminar]
+    ),
+    "consulta", "general"
+)
+
+// El departamento, con todos los años.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        Servicios[opcion],
+        "Contratos firmados", [Contratos firmados],
+        "Entidades que firmaron", [Entidades que firmaron],
+        "Proveedores con contrato", [Proveedores con contrato],
+        "Valor", [Valor],
+        "Valor con extremos", [Valor con extremos],
+        "Extremos por fuera", [Extremos por fuera],
+        "% de contratos directos", [% de contratos directos],
+        "% directos sin servicios", [% directos sin servicios],
+        "Procesos competitivos", [Procesos competitivos],
+        "Con un solo oferente", [Con un solo oferente],
+        "% con un solo oferente", [% con un solo oferente],
+        "Oferentes por proceso", [Oferentes por proceso],
+        "Días para ofertar", [Días para ofertar],
+        "Días para ofertar en el Atlántico", [Días para ofertar en el Atlántico],
+        "Concentración (HHI)", [Concentración (HHI)],
+        "Mediana de la concentración", [Mediana de la concentración],
+        "Subieron de valor", [Subieron de valor],
+        "Se alargaron", [Se alargaron],
+        "% que subió de valor", [% que subió de valor],
+        "% que se alargó", [% que se alargó],
+        "Aumento total del valor", [Aumento total del valor],
+        "Aumento total del plazo", [Aumento total del plazo],
+        "Cedidos", [Cedidos],
+        "Suspendidos", [Suspendidos],
+        "Modificaciones", [Modificaciones],
+        "Para revisar", [Para revisar],
+        "En Alta", [En Alta],
+        "Siguen en plazo", [Siguen en plazo],
+        "% de competitivos en Alta", [% de competitivos en Alta],
+        "Grupo de pares", [Grupo de pares],
+        "Frase de Alertas", [Frase de Alertas],
+        "Frase de Resumen", [Frase de Resumen],
+        "Texto de un solo oferente", [Texto de un solo oferente],
+        "Texto de los que subieron", [Texto de los que subieron],
+        "Texto de los firmados cada mes", [Texto de los firmados cada mes],
+        "Texto del valor", [Texto del valor],
+        "Texto del valor sin extremos", [Texto del valor sin extremos],
+        "Texto de los directos", [Texto de los directos],
+        "Texto de los proveedores", [Texto de los proveedores],
+        "Texto de los que siguen en plazo", [Texto de los que siguen en plazo],
+        "Frase de Cómo contratan", [Frase de Cómo contratan],
+        "Texto de la Ley de Garantías", [Texto de la Ley de Garantías],
+        "Años sin porcentaje", [Años sin porcentaje],
+        "Años sin porcentaje de directos", [Años sin porcentaje de directos],
+        "Texto del valor por tipo", [Texto del valor por tipo],
+        "Frase de Competencia", [Frase de Competencia],
+        "Texto de los oferentes", [Texto de los oferentes],
+        "Texto de todas juntas", [Texto de todas juntas],
+        "Texto de cuántos proveedores", [Texto de cuántos proveedores],
+        "Texto de la mediana", [Texto de la mediana],
+        "Frase de Cambios", [Frase de Cambios],
+        "Años sin porcentaje de cambios", [Años sin porcentaje de cambios],
+        "Texto de los aumentos", [Texto de los aumentos],
+        "Texto de los días", [Texto de los días],
+        "Texto de cesiones y suspensiones", [Texto de cesiones y suspensiones],
+        "Texto de los días en el Atlántico", [Texto de los días en el Atlántico],
+        "Texto de la parte del valor", [Texto de la parte del valor],
+        "Frase de Ficha de entidad", [Frase de Ficha de entidad],
+        "Fecha de los datos", [Fecha de los datos],
+        "Frase de Calidad", [Frase de Calidad],
+        "Texto de qué cubre", [Texto de qué cubre],
+        "Texto de cada cuánto cambia", [Texto de cada cuánto cambia],
+        "Texto de la fecha", [Texto de la fecha],
+        "Texto de quién tiene ficha", [Texto de quién tiene ficha],
+        "Años sin terminar", [Años sin terminar]
+    ),
+    "consulta", "general",
+    "clave", "Todos"
+)
+
+// Cada entidad.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_entidad[Entidad],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Contratos firmados", [Contratos firmados],
+        "Entidades que firmaron", [Entidades que firmaron],
+        "Proveedores con contrato", [Proveedores con contrato],
+        "Valor", [Valor],
+        "Valor con extremos", [Valor con extremos],
+        "Extremos por fuera", [Extremos por fuera],
+        "% de contratos directos", [% de contratos directos],
+        "% directos sin servicios", [% directos sin servicios],
+        "Procesos competitivos", [Procesos competitivos],
+        "Con un solo oferente", [Con un solo oferente],
+        "% con un solo oferente", [% con un solo oferente],
+        "Oferentes por proceso", [Oferentes por proceso],
+        "Días para ofertar", [Días para ofertar],
+        "Días para ofertar en el Atlántico", [Días para ofertar en el Atlántico],
+        "Concentración (HHI)", [Concentración (HHI)],
+        "Mediana de la concentración", [Mediana de la concentración],
+        "Subieron de valor", [Subieron de valor],
+        "Se alargaron", [Se alargaron],
+        "% que subió de valor", [% que subió de valor],
+        "% que se alargó", [% que se alargó],
+        "Aumento total del valor", [Aumento total del valor],
+        "Aumento total del plazo", [Aumento total del plazo],
+        "Cedidos", [Cedidos],
+        "Suspendidos", [Suspendidos],
+        "Modificaciones", [Modificaciones],
+        "Para revisar", [Para revisar],
+        "En Alta", [En Alta],
+        "Siguen en plazo", [Siguen en plazo],
+        "% de competitivos en Alta", [% de competitivos en Alta],
+        "Grupo de pares", [Grupo de pares],
+        "Frase de Alertas", [Frase de Alertas],
+        "Frase de Resumen", [Frase de Resumen],
+        "Texto de un solo oferente", [Texto de un solo oferente],
+        "Texto de los que subieron", [Texto de los que subieron],
+        "Texto de los firmados cada mes", [Texto de los firmados cada mes],
+        "Texto del valor", [Texto del valor],
+        "Texto del valor sin extremos", [Texto del valor sin extremos],
+        "Texto de los directos", [Texto de los directos],
+        "Texto de los proveedores", [Texto de los proveedores],
+        "Texto de los que siguen en plazo", [Texto de los que siguen en plazo],
+        "Frase de Cómo contratan", [Frase de Cómo contratan],
+        "Texto de la Ley de Garantías", [Texto de la Ley de Garantías],
+        "Años sin porcentaje", [Años sin porcentaje],
+        "Años sin porcentaje de directos", [Años sin porcentaje de directos],
+        "Texto del valor por tipo", [Texto del valor por tipo],
+        "Frase de Competencia", [Frase de Competencia],
+        "Texto de los oferentes", [Texto de los oferentes],
+        "Texto de todas juntas", [Texto de todas juntas],
+        "Texto de cuántos proveedores", [Texto de cuántos proveedores],
+        "Texto de la mediana", [Texto de la mediana],
+        "Frase de Cambios", [Frase de Cambios],
+        "Años sin porcentaje de cambios", [Años sin porcentaje de cambios],
+        "Texto de los aumentos", [Texto de los aumentos],
+        "Texto de los días", [Texto de los días],
+        "Texto de cesiones y suspensiones", [Texto de cesiones y suspensiones],
+        "Texto de los días en el Atlántico", [Texto de los días en el Atlántico],
+        "Texto de la parte del valor", [Texto de la parte del valor],
+        "Frase de Ficha de entidad", [Frase de Ficha de entidad],
+        "Texto de los pares", [Texto de los pares],
+        "Texto de los competitivos en Alta", [Texto de los competitivos en Alta]
+    ),
+    "consulta", "entidad"
+)
+
+// Los proveedores de cada entidad.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_entidad[Entidad],
+        dim_proveedor[Proveedor],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "% del valor de la entidad", [% del valor de la entidad]
+    ),
+    "consulta", "entidad"
+)
+
+// Cada proveedor con ficha, y uno protegido, con todos los años.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_proveedor[Proveedor],
+        ConFicha,
+        "Contratos firmados", [Contratos firmados],
+        "Valor", [Valor],
+        "Para revisar", [Para revisar],
+        "Frase de Ficha de proveedor", [Frase de Ficha de proveedor],
+        "Texto de cada entidad", [Texto de cada entidad],
+        "Texto de cuántos revisar", [Texto de cuántos revisar]
+    ),
+    "consulta", "proveedor"
+)
+
+// Las entidades de cada uno.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_proveedor[Proveedor],
+        dim_entidad[Entidad],
+        ConFicha,
+        "% del valor del proveedor", [% del valor del proveedor]
+    ),
+    "consulta", "proveedor"
+)
+
+// Los gráficos por año. El año escogido está puesto, y no los tiene que mover.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        Periodo[anio],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Firmados en el periodo", [Firmados en el periodo],
+        "Valor en el periodo", [Valor en el periodo],
+        "Texto de cuántos contratos", [Texto de cuántos contratos],
+        "% que subió en el periodo", [% que subió en el periodo],
+        "% que se alargó en el periodo", [% que se alargó en el periodo]
+    ),
+    "consulta", "periodo"
+)
+
+// Los gráficos por mes.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        Periodo[anio],
+        Periodo[mes],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Firmados en el periodo", [Firmados en el periodo],
+        "Mes más alto del año", [Mes más alto del año],
+        "Mes con restricción", [Mes con restricción],
+        "% de los directos del año", [% de los directos del año],
+        "Celda del mapa", [Celda del mapa]
+    ),
+    "consulta", "periodo"
+)
+
+// Los grupos de modalidades, por año.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        Periodo[anio],
+        dim_modalidad[Grupo],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "% de cada modalidad", [% de cada modalidad]
+    ),
+    "consulta", "modalidad"
+)
+
+// Un solo oferente, en cada modalidad.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_modalidad[Nombre corto],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Procesos competitivos", [Procesos competitivos],
+        "Con un solo oferente", [Con un solo oferente],
+        "% con un solo oferente", [% con un solo oferente],
+        "Texto de cuántos procesos", [Texto de cuántos procesos]
+    ),
+    "consulta", "modalidad"
+)
+
+// En qué se gasta.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        Tipos[tipo],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Valor del tipo", [Valor del tipo]
+    ),
+    "consulta", "tipo"
+)
+
+// Cuánto subieron.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        fct_contratos[Tamaño del aumento],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Subieron de valor", [Subieron de valor]
+    ),
+    "consulta", "aumento"
+)
+
+// Cuánto se alargaron.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        fct_contratos[Días que se alargó],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Se alargaron", [Se alargaron]
+    ),
+    "consulta", "días"
+)
+
+// Cuántos se presentaron. Los procesos que no lo dicen no tienen barra.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        ind_proceso[Oferentes],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        FILTER ( VALUES ( ind_proceso[Oferentes] ), NOT ISBLANK ( ind_proceso[Oferentes] ) ),
+        "Procesos competitivos", [Procesos competitivos]
+    ),
+    "consulta", "oferentes"
+)
+
+// Cuánto suman los mayores.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        Mayores[etiqueta],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "% de los mayores", [% de los mayores]
+    ),
+    "consulta", "mayores"
+)
+
+// Los diez primeros, con cada opción.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_proveedor[Proveedor],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        TREATAS ( { "Incluida" }, Servicios[opcion] ),
+        LosDiez,
+        "% del valor total", [% del valor total],
+        "% acumulado", [% acumulado]
+    ),
+    "consulta", "mayores"
+)
+
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_proveedor[Proveedor],
+        Servicios[opcion],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        TREATAS ( { "Sin ella" }, Servicios[opcion] ),
+        LosDiezSinServicios,
+        "% del valor total", [% del valor total],
+        "% acumulado", [% acumulado]
+    ),
+    "consulta", "mayores"
+)
+
+// Las alertas, con todos los años.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        fct_contratos[prioridad],
+        TREATAS ( { "Alta", "Media", "Baja" }, fct_contratos[prioridad] ),
+        "Para revisar", [Para revisar],
+        "Siguen en plazo", [Siguen en plazo],
+        "Texto de la prioridad", [Texto de la prioridad]
+    ),
+    "consulta", "prioridad"
+)
+
+// Las reglas de cada prioridad.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_regla[nombre],
+        fct_contratos[prioridad],
+        "Contratos con la regla", [Contratos con la regla]
+    ),
+    "consulta", "regla"
+)
+
+// Por qué salió cada contrato con alertas.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        fct_contratos[id_contrato],
+        TREATAS ( VALUES ( fct_alertas[id_contrato] ), fct_contratos[id_contrato] ),
+        "Por qué salió", [Por qué salió],
+        "Explicación", [Explicación],
+        "Título de por qué salió", [Título de por qué salió],
+        "Texto de las reglas evaluadas", [Texto de las reglas evaluadas]
+    ),
+    "consulta", "contrato"
+)
+
+// Cada entidad frente a sus pares.
+EVALUATE
+ADDCOLUMNS (
+    SUMMARIZECOLUMNS (
+        dim_entidad[Entidad],
+        Servicios[opcion],
+        'Comparación'[fila],
+        TREATAS ( { Anio }, dim_fecha[anio] ),
+        "Cifra de la entidad", [Cifra de la entidad],
+        "Base de la cifra", [Base de la cifra],
+        "Pares con el dato", [Pares con el dato],
+        "Cuartil de abajo", [Cuartil de abajo],
+        "Mediana de los pares", [Mediana de los pares],
+        "Cuartil de arriba", [Cuartil de arriba],
+        "Texto de la mediana de los pares", [Texto de la mediana de los pares],
+        "Nota de la cifra", [Nota de la cifra]
+    ),
+    "consulta", "comparación"
+)

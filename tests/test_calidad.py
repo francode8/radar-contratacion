@@ -50,6 +50,9 @@ CONTEOS_DE_LA_MUESTRA = {
     "N18": (1, 23),
     "N19": (1, 2),
     "N20": (1, 2),
+    "N21": (1, 21),
+    "N22": (1, 21),
+    "N23": (1, 23),
 }
 
 
@@ -186,6 +189,29 @@ def test_q01_y_q05_en_su_limite(correr_dbt, tmp_path):
     assert resultado.success, _estados(resultado)
     assert _marcados(warehouse, "q01") == set()
     assert _marcados(warehouse, "q05") == {"1000003", "1000004"}
+
+
+def test_n21_y_n22_en_su_limite(build_sintetico, correr_dbt, tmp_path):
+    """Registrarse el mismo día de la firma no es un problema, ni valer justo el umbral de R08."""
+    warehouse = tmp_path / build_sintetico.warehouse.name
+    shutil.copy2(build_sintetico.warehouse, warehouse)
+    uno, otro = "id_contrato WHEN 'CO1.PCCNTR.1000001' THEN", "WHEN 'CO1.PCCNTR.1000002' THEN"
+    with duckdb.connect(str(warehouse)) as con:
+        con.execute(
+            "UPDATE main.int_contratos__firmados "
+            f"SET dias_desde_registro = CASE {uno} 0 {otro} -1 END"
+        )
+        con.execute(
+            "UPDATE main.alerta_r08_valor_atipico "
+            f"SET valor_observado = CASE {uno} -umbral {otro} -umbral - 0.0001 END"
+        )
+    resultado = correr_dbt(build_sintetico.raw, warehouse, "run", "--select", "dq_resultados")
+    assert resultado.success, _estados(resultado)
+    conteos = _consultar(
+        warehouse,
+        "SELECT regla, registros FROM main.dq_resultados WHERE regla IN ('N21', 'N22')",
+    )
+    assert dict(conteos) == {"N21": 1, "N22": 1}
 
 
 def test_una_regla_sobre_su_tope_detiene_el_build(build_sintetico, mil_contratos):
@@ -330,12 +356,13 @@ def test_el_documento_dice_que_prueba_avisa_y_cual_detiene(build_sintetico):
     def nombradas(columna: str) -> set[str]:
         return {n for fila in _tabla(documento, columna) for n in re.findall(r"`(\w+)`", fila[1])}
 
-    # La muestra trae un caso de cada aviso (test_lo_que_avisa_no_detiene), menos el del IPC, que
-    # depende de la fecha y se prueba en test_indicadores.
+    # La muestra trae un caso de cada aviso (test_lo_que_avisa_no_detiene), menos los que dependen
+    # de la fecha: el del IPC se prueba en test_indicadores y el del salario mínimo, en
+    # test_alertas.
     estados = build_sintetico.estados
     avisan = nombradas("Avisa")
     en_la_muestra = {prueba for prueba, estado in estados.items() if estado == "warn"}
-    assert avisan == en_la_muestra | {"ipc_al_dia"}
+    assert avisan == en_la_muestra | {"ipc_al_dia", "smmlv_al_dia", "umbrales_valor_al_dia"}
     for nombre in nombradas("Detiene"):
         # `unique`, `convierte` y las otras genéricas llevan la tabla y la columna en su nombre.
         pruebas = {p for p in estados if re.match(rf"(source_)?{nombre}(_|$)", p)}

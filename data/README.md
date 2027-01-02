@@ -6,10 +6,12 @@ En `data/` solo se versiona este README. El hook `sin-archivos-de-datos` bloquea
 |---|---|---|
 | `raw/` | La foto de las cinco fuentes, en Parquet de solo texto: una carpeta por tabla y fecha de extracción (`raw/contratos/fecha_extraccion=AAAA-MM-DD/`), con `<tabla>.parquet` y su `_manifiesto.json` | `make extract` |
 | `warehouse/` | Base analítica `radar.duckdb`: tablas limpias, estrella, marts y `dq_resultados`. Trae nombres y documentos | dbt (`make build`) |
-| `export/` | Los Parquet que se publican para Power BI: el mart mensual, las tablas de la estrella y las de indicadores. Los resultados de calidad se ven en cada corrida, y se publicarán cuando los use el tablero (F9) | `make export` |
+| `export/` | Los Parquet que se publican para Power BI: el mart mensual, las tablas de la estrella, las de indicadores, las de alertas y la de calidad, que solo trae conteos | `make export` |
+| `validacion/` | La hoja para comprobar alertas a mano en SECOP II, y su clave. Trae contratos de personas, así que tampoco se publica: de ahí solo salen conteos | `make validacion` |
+| `tablero/` | Lo que el tablero tiene que mostrar, calculado aparte para compararlo con Power BI. Nombra entidades y empresas, así que no se publica | `make cifras-tablero` |
 | `docs/` | La documentación de dbt en una sola página: qué trae cada modelo, su SQL y de dónde sale. No trae datos | `make docs` |
 | `prueba/` | Lo mismo que `raw/`, `warehouse/` y `export/`, para las corridas de un solo año | `make pipeline ANIO=2025` |
-| `ci/` | Una muestra inventada, su base y la página de dbt que sale de ella: es la que se publica en GitHub Pages | `make build-sintetico` y `make docs-sintetico` |
+| `ci/` | Una muestra inventada, su base y la página de dbt que sale de ella: es la que se publica en GitHub Pages. En `ci/tablero/` está la del tablero, que es más grande | `make build-sintetico`, `make docs-sintetico` y `make datos-tablero` |
 | `exploracion/` | La muestra de la F1 (`muestra.duckdb`) y los resultados del perfilamiento | `make muestra` y `make perfil` |
 
 ## La foto y su manifiesto

@@ -10,6 +10,7 @@ Un ADR (*Architecture Decision Record*) deja por escrito una decisión de peso: 
 | [004](ADR-004-parquet-en-releases-para-power-bi.md) | Parquet en GitHub Releases como fuente de Power BI | F2 | Aceptada |
 | [005](ADR-005-seudonimos-para-las-personas.md) | Seudónimos para las personas, y el nombre solo de empresas sin ninguna duda | F5 | Aceptada |
 | [006](ADR-006-publicacion-semanal.md) | La actualización semanal corre en GitHub Actions y publica todo o nada | F6 | Aceptada |
+| [007](ADR-007-que-alertas-se-publican.md) | Las alertas se listan solo si el contrato es con una empresa, y solo después de comprobar una muestra | F8 | Aceptada |
 
 Estados posibles: *Propuesta*, *Aceptada*, *Reemplazada por ADR-NNN*, *Descartada*.
 

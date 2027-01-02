@@ -1,5 +1,6 @@
 """Pruebas del exportador de marts a Parquet, con bases DuckDB armadas en ``tmp_path``."""
 
+import re
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -37,8 +38,10 @@ EJEMPLO = {
     "VARCHAR": "Sin información",
     "DATE": DIA,
     "INTEGER": 1,
+    "BIGINT": 1,
     "BOOLEAN": False,
     "DECIMAL(18,2)": Decimal("1.00"),
+    "DECIMAL(5,2)": Decimal("0.50"),
     "DOUBLE": 0.5,
 }
 # Nombre, documento y si está protegido, como en int_contratos__proveedor.
@@ -63,6 +66,11 @@ def entorno(monkeypatch, tmp_path):
         monkeypatch.delenv(variable, raising=False)
 
 
+def _ejemplo(tabla: str, columna: str, tipo: str):
+    con_forma = {columna, f"{tabla}.{columna}"} & parquet.FORMAS.keys()
+    return None if con_forma else EJEMPLO[tipo]
+
+
 def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") -> Path:
     """Una base como la de dbt. ``filas`` y ``columnas`` son las de main.mart_contratos_mensual."""
     base = carpeta / nombre
@@ -70,7 +78,7 @@ def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") 
     tablas = {
         exportable.tabla: (
             dict(exportable.columnas),
-            [[None if c in parquet.FORMAS else EJEMPLO[t] for c, t in exportable.columnas]],
+            [[_ejemplo(exportable.tabla, c, t) for c, t in exportable.columnas]],
         )
         for exportable in EXPORTABLES
         if exportable.tabla != "mart_contratos_mensual"
@@ -87,7 +95,15 @@ def _base(carpeta: Path, filas=FILAS, columnas=COLUMNAS, nombre="radar.duckdb") 
             if contenido:
                 marcas = ", ".join("?" for _ in tipos)
                 con.executemany(f"INSERT INTO main.{tabla} VALUES ({marcas})", contenido)
-        for seed in ("mapa_tipos_empresa", "mapa_modalidades", "unspsc", "festivos"):
+        seeds = (
+            "mapa_tipos_empresa",
+            "mapa_modalidades",
+            "unspsc",
+            "festivos",
+            "reglas_alerta",
+            "reglas_calidad",
+        )
+        for seed in seeds:
             con.read_csv(str(SEEDS / f"{seed}.csv"), all_varchar=True).create(f"main.{seed}")
     return base
 
@@ -135,7 +151,23 @@ def test_exporta_el_mart_con_sus_columnas_y_tipos(tmp_path):
     assert sorted(ruta.name for ruta in salida.iterdir()) == ARCHIVOS
 
 
-def test_salen_el_mensual_la_estrella_y_los_indicadores(build_sintetico, tmp_path):
+def test_no_se_publica_sin_validar():
+    """Las alertas no salen hasta comparar con SECOP II, a mano, al menos una ronda de contratos, y
+    solo si coinciden 9 de cada 10 Altas. El documento trae lo que dice ``make validacion``."""
+    documento = SEEDS.parents[1] / "docs" / "validacion_alertas.md"
+    assert documento.is_file(), "falta validar las alertas"
+    texto = documento.read_text(encoding="utf-8")
+    ((revisados, rondas),) = re.findall(
+        r"Revisados: (\d+) de \d+ contratos\. Rondas completas: (\d+) de \d+\.", texto
+    )
+    assert int(rondas) >= 1 and int(revisados) >= 20
+    ((coinciden, altas),) = re.findall(r"Van (\d+) de (\d+): se cumple\.", texto)
+    assert int(altas) > 0 and int(coinciden) * 10 >= int(altas) * 9
+
+
+def test_salen_el_mensual_la_estrella_los_indicadores_las_alertas_y_la_calidad(
+    build_sintetico, tmp_path
+):
     """Con lo que deja dbt. El mensual conserva lo que Power BI lee desde la v0.1.0."""
     resumen = exportar(build_sintetico.warehouse, tmp_path / "export")
     assert [tabla.tabla for tabla in resumen] == [
@@ -145,10 +177,13 @@ def test_salen_el_mensual_la_estrella_y_los_indicadores(build_sintetico, tmp_pat
         "dim_modalidad",
         "dim_categoria",
         "dim_fecha",
+        "dim_regla",
         "fct_contratos",
         "fct_modificaciones",
+        "fct_alertas",
         "ind_proceso",
         "ind_entidad_anual",
+        "dq_resultados",
     ]
     assert all(tabla.filas > 0 for tabla in resumen)
     tipos, _ = _leer(resumen[0].archivo)
@@ -188,6 +223,11 @@ def test_cada_dimension_dice_de_que_foto_y_de_que_fuentes_sale(tmp_path):
     # Los pesos constantes salen del índice de precios.
     for con_precios in ("fct_contratos.parquet", "ind_entidad_anual.parquet"):
         assert "DANE" in todos[con_precios]["fuente"]
+    # Una alerta puede salir de cualquiera de los cinco conjuntos de SECOP II.
+    conjuntos = ("jbjy-vk9h", "p6dx-8zbt", "cb9c-h8sn", "u8cx-r425", "qmzu-gj57")
+    for con_alertas in ("fct_alertas", "fct_contratos", "ind_entidad_anual"):
+        fuente = todos[f"{con_alertas}.parquet"]["fuente"]
+        assert [conjunto for conjunto in conjuntos if conjunto not in fuente] == []
     # El calendario es propio: no se le atribuye a nadie más.
     assert "Colombia Compra Eficiente" not in todos["dim_fecha.parquet"]["atribucion"]
 
@@ -291,6 +331,11 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         ("fct_contratos", "tipo_de_contrato", "Obra de nadie@ficticia.example"),
         ("fct_modificaciones", "tipo", "Cesión a 20.000.002"),
         ("fct_modificaciones", "tipo", "Cesión a AB12345"),
+        # El texto de una regla sale de su seed: uno que no esté ahí se mira como cualquiera.
+        ("dim_regla", "nombre", "Persona Ficticia Uno"),
+        ("dim_regla", "descripcion", "Lo que firmó Persona Ficticia Uno"),
+        ("dim_regla", "fuente", "Persona Ficticia Uno"),
+        ("dim_regla", "fuente_url", "https://ficticia.example/?i=1000000001"),
         # Pegado a un identificador o a un enlace.
         ("fct_contratos", "id_contrato", "CO1.PCCNTR.1 Una Persona"),
         (
@@ -320,6 +365,10 @@ def test_si_no_se_puede_reemplazar_un_archivo_no_queda_una_mezcla(tmp_path, monk
         "un correo",
         "un número largo",
         "un pasaporte",
+        "nombre de una regla",
+        "descripción de una regla",
+        "fuente de una regla",
+        "enlace de una regla",
         "identificador",
         "enlace",
     ],
@@ -370,6 +419,14 @@ def test_una_fuga_detiene_la_exportacion(tmp_path, tabla, columna, dato):
         ("ind_entidad_anual", "medida"),
         ("ind_entidad_anual", "unidad"),
         ("ind_entidad_anual", "nota"),
+        ("dim_regla", "regla_key"),
+        ("dim_regla", "regla"),
+        ("dim_regla", "familia"),
+        ("dim_regla", "unidad"),
+        ("fct_contratos", "prioridad"),
+        ("fct_alertas", "id_contrato"),
+        ("fct_alertas", "regla_key"),
+        ("fct_alertas", "explicacion"),
     ],
 )
 def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
@@ -380,6 +437,97 @@ def test_donde_cabe_un_codigo_no_sale_otro_texto(tmp_path, tabla, columna):
         exportar(base, carpeta / "export")
     # No es una fuga: la fuente cambió cómo escribe sus códigos. El mensaje dice dónde se ajusta.
     assert "SECOP II" in str(error.value) and "FORMAS" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("columna", "problema"),
+    [
+        ("regla", "no tiene la forma"),
+        ("tabla", "no tiene la forma"),
+        ("tratamiento", "no tiene la forma"),
+        # Lo que dice una revisión sale del seed, palabra por palabra.
+        ("problema", "no está en su seed"),
+    ],
+)
+def test_la_tabla_de_calidad_solo_trae_conteos(tmp_path, columna, problema):
+    """Sus textos son de una lista cerrada: aunque no sea de nadie que se conozca, otro no sale."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), f"UPDATE main.dq_resultados SET {columna} = 'Una Persona'")
+    with pytest.raises(
+        ErrorDeExportacion, match=rf"dq_resultados\.{columna} .*{problema}"
+    ) as error:
+        exportar(base, carpeta / "export")
+    assert "Una Persona" not in str(error.value)
+
+
+def test_la_tabla_de_calidad_sale_con_los_textos_de_su_seed(tmp_path):
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(
+        _base(carpeta),
+        """
+        DELETE FROM main.dq_resultados;
+        INSERT INTO main.dq_resultados
+        SELECT regla, tabla, problema, tratamiento, 1, 200, 0.50, tope_porcentaje, DATE '2026-12-21'
+        FROM main.reglas_calidad;
+        """,
+    )
+    *_, calidad = exportar(base, carpeta / "export")
+    _, filas = _leer(calidad.archivo)
+    assert len(filas) == 30
+    assert filas == sorted(filas)
+    assert filas[1][:6] == ("E02", "modificaciones", "Sin publicar", "Se excluye", 1, 200)
+
+
+def test_una_regla_con_un_documento_no_sale(tmp_path):
+    """Su código lleva dos cifras: ahí tampoco cabe una cédula."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), "UPDATE main.fct_alertas SET regla_key = 'R1000000001-1'")
+    with pytest.raises(ErrorDeExportacion, match=r"fct_alertas\.regla_key no tiene la forma"):
+        exportar(base, carpeta / "export")
+
+
+@pytest.mark.parametrize(
+    "explicacion",
+    [
+        "Solo se presentó un proveedor, Persona Ficticia Uno, en un proceso abierto a competencia.",
+        "Solo se presentó un proveedor, en un proceso abierto a competencia. Una Persona",
+        # Un documento en lugar de un número de días, con puntos y sin ellos.
+        "El proveedor se registró en SECOP II 1.000.000.001 días antes de firmar por $2.000 "
+        "millones; se revisa con menos de 30 días y más de 1.000 salarios mínimos.",
+        "El proveedor se registró en SECOP II 20000002 días antes de firmar por $2.000 "
+        "millones; se revisa con menos de 30 días y más de 1.000 salarios mínimos.",
+        # Firmar un sábado no es una alerta.
+        "Se firmó un sábado, que no es día hábil.",
+    ],
+    ids=["un nombre", "un nombre al final", "un documento", "un número largo", "R10"],
+)
+def test_una_explicacion_con_un_nombre_no_sale(tmp_path, explicacion):
+    """Cada alerta dice una de nueve frases, con sus números, y nada más."""
+    carpeta = _carpeta(tmp_path)
+    base = _cambiar(_base(carpeta), f"UPDATE main.fct_alertas SET explicacion = '{explicacion}'")
+    with pytest.raises(ErrorDeExportacion, match=r"fct_alertas\.explicacion no tiene la forma"):
+        exportar(base, carpeta / "export")
+
+
+@pytest.mark.parametrize(
+    ("numero", "sale"),
+    [
+        ("7", True),
+        ("999,9", True),
+        ("1.000", True),
+        ("999.999.999,9", True),
+        ("1.000.000.000", False),
+        ("1000", False),
+        ("1,1000000001", False),
+    ],
+)
+def test_que_numeros_lleva_una_explicacion(numero, sale):
+    """Hasta nueve cifras, con sus puntos, y un decimal. Un documento va sin puntos."""
+    frase = (
+        f"Vale {numero} veces la mediana de los contratos parecidos: la misma clase, el mismo tipo "
+        "de contrato y el mismo tipo de proveedor."
+    )
+    assert bool(re.fullmatch(parquet.FORMAS["explicacion"], frase)) is sale
 
 
 @pytest.mark.parametrize(
@@ -464,7 +612,8 @@ def test_un_texto_publico_solo_lo_es_en_su_columna(tmp_path, texto):
 
 
 def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
-    """Las formas que trae la fuente: los dos enlaces de SECOP II y la etiqueta de un protegido."""
+    """Las formas que trae la fuente, como los dos enlaces de SECOP II y la etiqueta de un
+    protegido, y las reglas de verdad: sus enlaces traen números de seis cifras."""
     carpeta = _carpeta(tmp_path)
     clave = "0123456789abcdef" * 2
     aviso = "noticeUID=CO1.NTC.1&isFromPublicArea=True&isModal=true&asPopupView=true"
@@ -491,6 +640,12 @@ def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
             proveedor_key = '{clave}',
             proveedor_nombre_publico = 'Persona natural · 0123456789',
             tipo_proveedor = 'Persona natural';
+        DELETE FROM main.dim_regla;
+        INSERT INTO main.dim_regla SELECT regla || '-' || version, * FROM main.reglas_alerta;
+        UPDATE main.fct_alertas SET
+            id_contrato = 'CO1.PCCNTR.1',
+            regla_key = 'R03-1',
+            explicacion = 'Solo se presentó un proveedor, en un proceso abierto a competencia.';
         """,
     )
     assert len(exportar(base, carpeta / "export")) == len(EXPORTABLES)
@@ -498,7 +653,8 @@ def test_lo_que_se_publica_hoy_pasa_la_guarda(tmp_path):
 
 def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
     """Hay entidades que también son proveedoras, y en la fuente hay 52 personas con el nombre
-    «Persona natural». Un documento de seis dígitos puede ser igual al código de una clase."""
+    «Persona natural». Un documento de seis dígitos puede ser igual al código de una clase, y un
+    nombre, a lo que dice una regla."""
     carpeta = _carpeta(tmp_path)
     base = _cambiar(
         _base(carpeta),
@@ -508,7 +664,11 @@ def test_un_dato_que_tambien_es_publico_no_es_una_fuga(tmp_path):
             ('PERSONA NATURAL', '1000000002', true),
             ('Sin Información', '1000000003', true),
             ('Animales de granja', '101015', true),
-            ('De la', '1000000004', true);
+            ('De la', '1000000004', true),
+            ('Un Solo Oferente', '1000000005', true),
+            ('Contrato de Alto Valor', '1000000006', true);
+        DELETE FROM main.dim_regla;
+        INSERT INTO main.dim_regla SELECT regla || '-' || version, * FROM main.reglas_alerta;
         UPDATE main.dim_categoria SET clase = '101015', nombre_clase = 'Animales de granja';
         UPDATE main.dim_entidad
         SET nombre_entidad = 'ALCALDIA FICTICIA', nit_entidad = '890000001';
@@ -615,9 +775,10 @@ def test_mart_vacio_no_se_exporta(tmp_path):
     assert not (carpeta / "export").exists()
 
 
-@pytest.mark.parametrize("tabla", ["fct_modificaciones", "ind_proceso"])
-def test_una_foto_sin_modificaciones_o_sin_procesos_si_se_exporta(tabla, tmp_path):
-    """Pasa con ANIO=2016: su único contrato no ha cambiado ni salió de un proceso competitivo."""
+@pytest.mark.parametrize("tabla", ["fct_modificaciones", "fct_alertas", "ind_proceso"])
+def test_una_foto_a_la_que_le_falta_eso_si_se_exporta(tabla, tmp_path):
+    """Pasa con ANIO=2016: su único contrato no ha cambiado, no tiene alertas ni salió de un proceso
+    competitivo."""
     carpeta = _carpeta(tmp_path)
     base = _cambiar(_base(carpeta), f"DELETE FROM main.{tabla}")
     filas = {resumen.tabla: resumen.filas for resumen in exportar(base, carpeta / "export")}

@@ -16,9 +16,13 @@ TABLAS = tuple(exportable.tabla for exportable in EXPORTABLES)
 
 
 def contrato(
-    numero: int, clave: str = "a", estado: str | None = "En ejecución", valor: str = "100"
+    numero: int,
+    clave: str = "a",
+    estado: str | None = "En ejecución",
+    valor: str = "100",
+    prioridad: str = "Sin alerta",
 ) -> tuple:
-    return (f"CO1.PCCNTR.{numero}", clave, estado, Decimal(valor))
+    return (f"CO1.PCCNTR.{numero}", clave, estado, Decimal(valor), prioridad)
 
 
 def modificacion(numero: int) -> tuple:
@@ -32,17 +36,22 @@ def escribir_foto(
     modificaciones: Iterable[tuple] = (),
     *,
     tablas: Iterable[str] = TABLAS,
+    con_alertas: bool = True,
 ) -> Path:
-    """Un Parquet por tabla. Los dos que se comparan traen filas, y los demás solo su fecha."""
+    """Un Parquet por tabla. Los dos que se comparan traen filas, y los demás solo su fecha. Sin
+    alertas, el de los contratos es como los de antes de la F8: no trae la prioridad."""
     carpeta.mkdir(parents=True, exist_ok=True)
     with duckdb.connect() as con:
         con.execute(
             "CREATE TABLE fct_contratos (id_contrato VARCHAR, proveedor_key VARCHAR,"
-            " estado_contrato VARCHAR, valor_contrato DECIMAL(18,2), fecha_extraccion DATE)"
+            " estado_contrato VARCHAR, valor_contrato DECIMAL(18,2), prioridad VARCHAR,"
+            " fecha_extraccion DATE)"
         )
         con.execute("CREATE TABLE fct_modificaciones (identificador_modificacion VARCHAR)")
         if filas := [(*fila, dia) for fila in contratos]:
-            con.executemany("INSERT INTO fct_contratos VALUES (?, ?, ?, ?, ?)", filas)
+            con.executemany("INSERT INTO fct_contratos VALUES (?, ?, ?, ?, ?, ?)", filas)
+        if not con_alertas:
+            con.execute("ALTER TABLE fct_contratos DROP COLUMN prioridad")
         if filas := list(modificaciones):
             con.executemany("INSERT INTO fct_modificaciones VALUES (?)", filas)
         for tabla in tablas:

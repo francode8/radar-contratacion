@@ -21,6 +21,7 @@ from fotos_inventadas import (
     exportar_tabla,
     modificacion,
 )
+from radar.extract.carga import miles
 from radar.publicacion import novedades as modulo
 from radar.publicacion.novedades import (
     ErrorDeNovedades,
@@ -48,10 +49,10 @@ def dos_fotos(tmp_path) -> tuple[Path, Path]:
         tmp_path / "anterior",
         ANTES,
         [
-            contrato(1),
+            contrato(1, prioridad="Alta"),
             contrato(2, "b", valor="200"),
-            contrato(3, "c", "Cerrado", "300"),
-            contrato(4, "d", "Aprobado", "400"),
+            contrato(3, "c", "Cerrado", "300", "Media"),
+            contrato(4, "d", "Aprobado", "400", "Alta"),
         ],
         [modificacion(1), modificacion(2), modificacion(3)],
     )
@@ -59,11 +60,11 @@ def dos_fotos(tmp_path) -> tuple[Path, Path]:
         tmp_path / "nueva",
         AHORA,
         [
-            contrato(1),
-            contrato(2, "b", "Terminado", "250"),  # otro estado, y vale 50 más
-            contrato(3, "z", "Cerrado", "300"),  # lo cedieron: otra clave
-            contrato(5, "e", "Aprobado", "50.60"),
-            contrato(6, "f", "Aprobado", "1000"),
+            contrato(1, prioridad="Alta"),
+            contrato(2, "b", "Terminado", "250", "Alta"),  # otro estado, y vale 50 más
+            contrato(3, "z", "Cerrado", "300", "Solo en cifras"),  # lo cedieron: otra clave
+            contrato(5, "e", "Aprobado", "50.60", "Baja"),
+            contrato(6, "f", "Aprobado", "1000", "Alta"),
         ],
         [modificacion(2), modificacion(3), modificacion(4), modificacion(5)],
     )
@@ -86,6 +87,8 @@ def test_cuenta_lo_nuevo_lo_que_cambio_y_lo_que_ya_no_esta(dos_fotos):
         modificaciones_antes=3,
         modificaciones_nuevas=2,
         modificaciones_desaparecidas=1,
+        altas_antes=2,
+        altas_ahora=3,
     )
 
 
@@ -214,6 +217,8 @@ SIN_CAMBIOS = Novedades(
     modificaciones_antes=10_000,
     modificaciones_nuevas=0,
     modificaciones_desaparecidas=0,
+    altas_antes=1_000,
+    altas_ahora=1_000,
 )
 
 
@@ -315,6 +320,62 @@ def test_el_texto_dice_que_es_una_novedad_y_que_no():
     texto = en_markdown(SIN_CAMBIOS)
     assert "no estaba en la foto anterior" in texto
     assert "no es una alerta" in texto
+
+
+# --- Las alertas -------------------------------------------------------------------------------
+
+CAMBIARON_MUCHO = "más del 30 %"
+
+
+def test_la_primera_semana_con_alertas_se_compara_con_una_sin_ellas(tmp_path):
+    """La foto anterior es de antes de la F8. No hay con qué comparar, y no es que hubiera cero."""
+    anterior = escribir_foto(tmp_path / "anterior", ANTES, [contrato(1)], con_alertas=False)
+    nueva = escribir_foto(
+        tmp_path / "nueva", AHORA, [contrato(1, prioridad="Alta"), contrato(2, prioridad="Alta")]
+    )
+    novedades = comparar(anterior, nueva)
+    assert (novedades.altas_antes, novedades.altas_ahora) == (None, 2)
+    assert impedimentos(novedades) == []
+    texto = en_markdown(novedades)
+    assert "| Contratos en prioridad Alta | 2 | la foto anterior no la traía |" in texto
+    assert CAMBIARON_MUCHO not in texto
+
+
+def test_si_ninguna_foto_trae_alertas_no_se_habla_de_ellas(tmp_path):
+    foto = escribir_foto(tmp_path / "foto", ANTES, [contrato(1)], con_alertas=False)
+    novedades = comparar(foto, foto)
+    assert (novedades.altas_antes, novedades.altas_ahora) == (None, None)
+    assert "prioridad Alta" not in en_markdown(novedades)
+
+
+def test_el_texto_dice_cuantas_altas_habia_y_cuantas_hay():
+    texto = en_markdown(replace(SIN_CAMBIOS, altas_ahora=1_020))
+    assert "| Contratos en prioridad Alta | 1.020 | eran 1.000 |" in texto
+    assert "no que haya algo mal" in texto
+
+
+@pytest.mark.parametrize(
+    ("antes", "ahora", "avisa"),
+    [
+        (1_000, 1_300, False),
+        (1_000, 1_301, True),
+        (1_000, 700, False),
+        (1_000, 699, True),
+        (1_000, 1_000, False),
+        (0, 1, True),
+        (0, 0, False),
+        (1, 0, True),
+    ],
+)
+def test_avisa_si_las_altas_cambian_mas_de_30(antes, ahora, avisa):
+    """El 30 % justo no. Es un aviso para quien revisa: nunca impide publicar."""
+    novedades = replace(SIN_CAMBIOS, altas_antes=antes, altas_ahora=ahora)
+    texto = en_markdown(novedades)
+    assert (CAMBIARON_MUCHO in texto) is avisa
+    if avisa:
+        assert f"de {miles(antes)} a {miles(ahora)}" in texto
+        assert "docs/operacion.md" in texto
+    assert impedimentos(novedades) == []
 
 
 def test_un_error_de_duckdb_no_muestra_los_datos(tmp_path):

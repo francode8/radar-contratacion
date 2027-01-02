@@ -1,0 +1,290 @@
+/// Grano: una fila por contrato de la foto más reciente, también los que no se han firmado. Con id_contrato o con el enlace, cualquiera puede abrir el contrato en SECOP II. La prioridad dice por dónde empezar a revisar, y no que haya algo mal; las alertas de las que sale están en fct_alertas.
+table fct_contratos
+
+	/// Contrato, en SECOP II.
+	column id_contrato
+		dataType: string
+		summarizeBy: none
+		sourceColumn: id_contrato
+
+	/// Enlace al proceso en SECOP II. Varios contratos pueden tener el mismo.
+	column url_proceso
+		dataType: string
+		dataCategory: WebUrl
+		summarizeBy: none
+		sourceColumn: url_proceso
+
+	/// Quién contrata, en dim_entidad.
+	column entidad_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: entidad_key
+
+	/// A quién se contrata, en dim_proveedor.
+	column proveedor_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: proveedor_key
+
+	/// Cómo se contrató, en dim_modalidad.
+	column modalidad_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: modalidad_key
+
+	/// Qué se contrata, en dim_categoria.
+	column categoria_key
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: categoria_key
+
+	/// Día de la firma, en dim_fecha. Vale -1 si no se ha firmado.
+	column fecha_firma_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: fecha_firma_key
+
+	/// Día en que empieza, en dim_fecha.
+	column fecha_inicio_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: fecha_inicio_key
+
+	/// Día en que termina, en dim_fecha. Vale -2 si es después del calendario.
+	column fecha_fin_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: fecha_fin_key
+
+	/// Día de la firma. Nulo si no se ha firmado.
+	column fecha_firma
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha_firma
+
+	/// Día en que empieza, aunque caiga fuera del calendario.
+	column fecha_inicio
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha_inicio
+
+	/// Día en que termina hoy, con sus prórrogas, aunque caiga fuera del calendario.
+	column fecha_fin
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha_fin
+
+	/// Estado del contrato en SECOP II.
+	column estado_contrato
+		dataType: string
+		summarizeBy: none
+		sourceColumn: estado_contrato
+
+	/// Obra, suministro, prestación de servicios… Nulo si la fuente no lo dice.
+	column tipo_de_contrato
+		dataType: string
+		summarizeBy: none
+		sourceColumn: tipo_de_contrato
+
+	/// Verdadero si es de prestación de servicios: casi nueve de cada diez contratos del Atlántico.
+	column es_prestacion_servicios
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: es_prestacion_servicios
+
+	/// Valor actual, con sus adiciones, en pesos corrientes.
+	column valor_contrato
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: valor_contrato
+
+	/// El mismo valor en pesos de diciembre de 2025, para comparar años. Usa el IPC del mes de la firma o, si todavía no ha salido, el último publicado. Nulo si no se ha firmado.
+	column valor_contrato_constante
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: valor_contrato_constante
+
+	/// Verdadero si vale $100 mil millones o más, o está entre el 0,1 % más alto (regla Q05). No quiere decir que esté mal: pesa tanto que conviene ver las cifras también sin él.
+	column valor_extremo
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: valor_extremo
+
+	/// Valor al firmarse, en pesos corrientes. Es una estimación; nulo si no se puede.
+	column valor_inicial_estimado
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: valor_inicial_estimado
+
+	/// Cómo se estimó: «sin cambios», «primera versión», «adjudicado» o «precio base» (int_contratos__inicial).
+	column metodo_valor_inicial
+		dataType: string
+		summarizeBy: none
+		sourceColumn: metodo_valor_inicial
+
+	/// valor_contrato menos valor_inicial_estimado. Negativo si bajó.
+	column valor_adicionado
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: valor_adicionado
+
+	/// Lo que la entidad reporta como pagado, en pesos corrientes.
+	column valor_pagado
+		dataType: double
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: valor_pagado
+
+	/// Días que duraba al firmarse. Es una estimación; nulo si no se puede.
+	column plazo_inicial_dias
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: plazo_inicial_dias
+
+	/// Cómo se estimó, «sin cambios» o «primera versión».
+	column metodo_plazo_inicial
+		dataType: string
+		summarizeBy: none
+		sourceColumn: metodo_plazo_inicial
+
+	/// Días entre el fin que tenía al firmarse y el actual. Suma todas las prórrogas; negativo si se acortó, y nulo si no se sabe cuándo terminaba.
+	column dias_adicionados
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: dias_adicionados
+
+	/// Modificaciones publicadas. Son sus filas en fct_modificaciones.
+	column n_modificaciones
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: n_modificaciones
+
+	/// Proveedores que respondieron a su proceso, o las respuestas si la fuente no dice de cuántos son. Nulo si no se conoce el proceso, o si dice cero en una modalidad sin competencia.
+	column n_oferentes
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: n_oferentes
+
+	/// La suma de los pesos de sus alertas, de 0 a 12. De cada familia de reglas cuenta solo la que más pesa. Nulo en los que dicen «Sin firma» o «Solo en cifras».
+	column puntaje_alerta
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: puntaje_alerta
+
+	/// Por dónde empezar a revisar: «Alta», desde 4 puntos; «Media», con 3; «Baja», con menos, o «Sin alerta», con cero, que no quiere decir que el contrato esté bien. «Sin firma» si no tiene una en el calendario: no se evalúa. «Solo en cifras» si su proveedor está protegido (ADR-005): tenga o no alertas, cuenta en las cifras de su entidad (I12) y no se señala.
+	column prioridad
+		dataType: string
+		summarizeBy: none
+		sourceColumn: prioridad
+		sortByColumn: orden_prioridad
+
+	/// Cuántas reglas con peso le aplican, según cómo se contrató y con quién. Nulo si no se dice su puntaje.
+	column reglas_aplicables
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: reglas_aplicables
+
+	/// De esas, cuántas se pudieron evaluar. A las demás les falta algún dato, y podrían ser otra alerta. Nulo si no se dice su puntaje.
+	column reglas_evaluadas
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: reglas_evaluadas
+
+	/// Fecha de la foto, la misma en todas las filas.
+	column fecha_extraccion
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: fecha_extraccion
+
+	column orden_prioridad
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: orden_prioridad
+
+	/// «Sí» si termina el día de la foto o después: ahí una revisión todavía puede servir a tiempo.
+	column 'Sigue en plazo' = IF ( fct_contratos[fecha_fin] >= fct_contratos[fecha_extraccion], "Sí", "No" )
+		dataType: string
+		summarizeBy: none
+
+	column orden_aumento =
+			// Del 1 al 11, de diez en diez puntos. Si al firmarse valía cero, subió más del 100 %.
+			VAR Aumento = DIVIDE ( fct_contratos[valor_adicionado], fct_contratos[valor_inicial_estimado], 2 )
+			RETURN
+			    IF ( fct_contratos[valor_adicionado] > 0, MIN ( 11, ROUNDUP ( Aumento * 10, 0 ) ) )
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+
+	/// Cuánto subió de valor, en porcentaje de lo que valía al firmarse. Cada grupo incluye su límite de arriba: un 50 % exacto va en «40 a 50». Vacío si no subió.
+	column 'Tamaño del aumento' =
+			SWITCH (
+			    fct_contratos[orden_aumento],
+			    BLANK (), BLANK (),
+			    11, "más de 100",
+			    ( fct_contratos[orden_aumento] - 1 ) * 10 & " a " & fct_contratos[orden_aumento] * 10
+			)
+		dataType: string
+		summarizeBy: none
+		sortByColumn: orden_aumento
+
+	column orden_dias =
+			SWITCH (
+			    TRUE (),
+			    fct_contratos[dias_adicionados] <= 0, BLANK (),
+			    fct_contratos[dias_adicionados] <= 30, 1,
+			    fct_contratos[dias_adicionados] <= 60, 2,
+			    fct_contratos[dias_adicionados] <= 90, 3,
+			    fct_contratos[dias_adicionados] <= 180, 4,
+			    5
+			)
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+
+	/// Cuántos días se alargó, en cinco grupos. Vacío si no se alargó.
+	column 'Días que se alargó' = SWITCH ( fct_contratos[orden_dias], 1, "1 a 30", 2, "31 a 60", 3, "61 a 90", 4, "91 a 180", 5, "Más de 180" )
+		dataType: string
+		summarizeBy: none
+		sortByColumn: orden_dias
+
+	partition fct_contratos = m
+		mode: import
+		source =
+				Table.AddColumn(
+				    LeerTabla("fct_contratos"),
+				    "orden_prioridad",
+				    each
+				        List.PositionOf(
+				            {"Alta", "Media", "Baja", "Sin alerta", "Solo en cifras", "Sin firma"}, [prioridad]
+				        ),
+				    Int64.Type
+				)

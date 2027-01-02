@@ -1,6 +1,6 @@
 # Atajos del proyecto. Ejecuta `make` (o `make help`) para ver la lista.
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build build-sintetico docs-sintetico calidad resumen export novedades docs pipeline clean
+.PHONY: help setup lint format test hooks check muestra perfil sal extract unspsc frescura build umbrales build-sintetico datos-tablero cifras-tablero tablero docs-sintetico calidad validacion resumen export novedades docs pipeline clean
 
 # Si existe .env, uv lo carga: ahí van SOCRATA_APP_TOKEN, que es opcional, y SAL_SEUDONIMOS, sin la
 # que dbt no construye nada.
@@ -78,6 +78,11 @@ build: ## Corre dbt (modelos y pruebas) y deja la base en data/warehouse/
 	$(CARPETAS) uv run --locked $(ENV_FILE) dbt build --project-dir transform --profiles-dir transform
 	@touch "$(APROBADO)"
 
+# No exige que el build haya terminado bien: si cambió la base del IPC, se detiene justo por estos
+# umbrales, y este es el arreglo.
+umbrales: ## Copia de la base al seed umbrales_valor con qué compara la regla R08 (después de build)
+	@$(CARPETAS) uv run --locked python -m radar.semillas.umbrales
+
 # No lee .env, y dbt tampoco debe hacerlo por su cuenta: la muestra es inventada, y su sal también
 # (es la de tests/muestra_sintetica.py).
 SAL_INVENTADA := sal inventada para las pruebas, nunca para los datos reales
@@ -87,12 +92,39 @@ build-sintetico: ## Corre dbt sobre la muestra inventada de las pruebas, como en
 	@mkdir -p data/ci/warehouse
 	$(SINTETICO) uv run --locked dbt build --project-dir transform --profiles-dir transform
 
+TABLERO := PYTHON_DOTENV_DISABLED=1 RADAR_RAW=data/ci/tablero/raw RADAR_WAREHOUSE=data/ci/tablero/warehouse/radar.duckdb SAL_SEUDONIMOS="$(SAL_INVENTADA)"
+datos-tablero: ## Arma los datos inventados para ver el tablero, y revisa que no falte ningún caso (en data/ci/tablero/export/)
+	uv run --locked python tests/muestra_tablero.py generar data/ci/tablero/raw
+	@mkdir -p data/ci/tablero/warehouse
+	$(TABLERO) uv run --locked dbt build --project-dir transform --profiles-dir transform
+	uv run --locked python -m radar.export.parquet --base data/ci/tablero/warehouse/radar.duckdb --salida data/ci/tablero/export
+	uv run --locked python tests/muestra_tablero.py revisar data/ci/tablero/export
+
+cifras-tablero: ## Calcula aparte las cifras del tablero; con LEIDAS=<archivo.csv>, las compara con las de Power BI
+	@$(CARPETAS) uv run --locked python -m radar.tablero $(if $(LEIDAS),--leidas "$(LEIDAS)")
+
+# Pide .NET 10 y Node, así que no va en `make check`. Lo que sí va ahí son las pruebas de
+# tests/test_tablero_*.py, que leen los mismos archivos.
+HERRAMIENTAS := powerbi/herramientas
+CONSULTAS := data/ci/tablero/consultas.json
+VALIDADOR := $(HERRAMIENTAS)/node_modules/@microsoft/powerbi-report-authoring-cli/dist/cli.js
+tablero: ## Revisa el proyecto de Power BI con los lectores de Microsoft (pide .NET 10 y Node)
+	npm ci --prefix $(HERRAMIENTAS) --ignore-scripts --no-audit --no-fund
+	DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet run $(HERRAMIENTAS)/modelo.cs -- powerbi/Radar.SemanticModel/definition $(CONSULTAS)
+	node $(HERRAMIENTAS)/consultas.cjs $(CONSULTAS)
+	node $(VALIDADOR) validate powerbi/Radar.Report --pretty
+
 docs-sintetico: build-sintetico ## Arma la página de dbt con la muestra inventada, como la publica GitHub (en data/ci/docs/)
 	$(SINTETICO) uv run --locked dbt docs generate --static --project-dir transform --profiles-dir transform
 	$(SINTETICO) uv run --locked python -m radar.documentacion --destino data/ci/docs/index.html
 
 calidad: ## Muestra cuántos registros toca cada regla de calidad (después de build)
 	@$(CARPETAS) uv run --locked python -m radar.calidad
+
+# Ya escrita, la hoja solo se lee: contar las respuestas no necesita la base.
+validacion: ## Escribe la hoja para comprobar alertas a mano y, ya empezada, dice cómo va (después de build)
+	$(if $(wildcard $(DATOS)/validacion/hoja.csv),,$(EXIGE_BUILD))
+	@$(CARPETAS) uv run --locked python -m radar.validacion --carpeta $(DATOS)/validacion
 
 resumen: ## Dice qué pruebas pasaron en el último build y qué hacer con la que lo detuvo
 	@$(CARPETAS) uv run --locked python -m radar.resumen

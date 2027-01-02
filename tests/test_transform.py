@@ -420,6 +420,7 @@ def test_lo_que_avisa_no_detiene(build_sintetico):
     avisos = {nodo for nodo, estado in build_sintetico.estados.items() if estado == "warn"}
     assert avisos == {
         "contratos_modalidad_conocida",
+        "contratos_causal_conocida",
         "contratos_estado_conocido",
         "contratos_tipo_de_documento_conocido",
         "contratos_clase_con_nombre",
@@ -469,6 +470,13 @@ def test_dos_procesos_con_el_mismo_aviso_quedan_ambiguos(correr_dbt, tmp_path):
             "SELECT id_del_proceso, cruce FROM main.int_contratos__proceso"
         ).fetchall()
     assert filas == [(None, "ambiguo")]
+
+
+def test_la_muestra_deja_una_alerta(build_sintetico):
+    """Sin ninguna, el CI probaría ``fct_alertas`` vacía, y todas sus pruebas pasarían."""
+    with duckdb.connect(str(build_sintetico.warehouse), read_only=True) as con:
+        alertas = con.execute("SELECT id_contrato, regla_key FROM main.fct_alertas").fetchall()
+    assert alertas == [("CO1.PCCNTR.1000002", "R03-1")]
 
 
 def test_el_mart_separa_modalidades_y_cuenta_valores_iguales(build_sintetico):

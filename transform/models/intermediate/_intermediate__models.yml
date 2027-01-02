@@ -145,6 +145,16 @@ models:
         description: Modificaciones publicadas.
         data_tests: [not_null]
 
+  - name: int_contratos__hechos
+    description: >-
+      Grano: una fila por contrato, también los que no se han firmado. Son las columnas de
+      fct_contratos, donde se explican, menos la prioridad. Las reglas de alerta leen de aquí: si
+      leyeran de fct_contratos, que trae lo que ellas dicen, sería un ciclo.
+    columns:
+      - name: id_contrato
+        description: Contrato.
+        data_tests: [unique, not_null]
+
   - name: int_contratos__calidad
     description: >-
       Grano: una fila por contrato, con las reglas Q01 a Q06. Verdadero quiere decir que el contrato
