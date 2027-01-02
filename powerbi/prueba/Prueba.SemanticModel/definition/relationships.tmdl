@@ -1,3 +1,0 @@
-relationship contratos_entidad
-	fromColumn: fct_contratos.entidad_key
-	toColumn: dim_entidad.entidad_key
