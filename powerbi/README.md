@@ -1,6 +1,6 @@
 # Power BI · leer los Parquet del proyecto
 
-Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, los Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas con el mart mensual ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La sección 5 explica cómo armar el modelo en estrella de la F5; la 6, cómo leer los indicadores de la F7, y la 7, cómo armar la lista de revisión con las alertas de la F8. El tablero completo, como proyecto PBIP, llega en la F9.
+Esta guía explica cómo leer en Power BI Desktop, en un PC con Windows, los Parquet que publica el proyecto: primero desde un archivo local y después desde la URL de un GitHub Release. La F2 probó las dos formas con el mart mensual ([ADR-004](../docs/decisiones/ADR-004-parquet-en-releases-para-power-bi.md)). La sección 5 explica cómo armar el modelo en estrella de la F5; la 6, cómo leer los indicadores de la F7, y la 7, cómo armar la lista de revisión con las alertas de la F8. La 9 explica las medidas del tablero, que trae todo eso ya hecho.
 
 El archivo es `mart_contratos_mensual.parquet`: contratos y valor por mes de firma, departamento y modalidad. El de la v0.1.0 trae los contratos del Atlántico firmados en 2025: 119 filas, sin datos personales. Desde la F3, `make pipeline` produce ese archivo con todos los años. Las cifras están sin depurar: pesos corrientes, con valores cero y extremos incluidos.
 
@@ -252,3 +252,30 @@ Con la foto del 22 de diciembre de 2026, `COUNTROWS(fct_alertas)` da 7.476. En `
 Desde la v0.6.0, cada release de datos trae también `dq_resultados`: una fila por revisión, con cuántos registros tienen ese problema, de cuántos, y qué se hizo con ellos. Solo trae conteos, y las revisiones están explicadas en [`docs/calidad_datos.md`](../docs/calidad_datos.md).
 
 No se relaciona con ninguna otra tabla, así que los filtros del tablero no la cambian: siempre habla de todos los datos. `registros`, `total`, `porcentaje` y `tope_porcentaje` van en **No resumir**, porque un contrato puede tener varios problemas. `porcentaje` ya viene de 0 a 100.
+
+## 9. Las medidas del tablero
+
+El tablero está en `powerbi/Radar.pbip`, como proyecto PBIP: son archivos de texto, y Git ve cada cambio. El modelo ya trae las tablas, las relaciones y los formatos de las secciones 5 a 8.
+
+Las medidas están en la tabla `Medidas`, en carpetas. Cada una dice qué cuenta: se lee al dejar el cursor encima del nombre.
+
+| Carpeta | Qué tiene |
+|---|---|
+| Base | Los contratos firmados, su valor y la fecha de los datos |
+| Por periodo | Las de los gráficos por mes y por año. Usan la tabla `Periodo`: si usaran `dim_fecha`, al escoger un año solo quedaría ese |
+| Modalidad, Competencia, Cambios y Alertas | Las de las páginas 2 a 5 |
+| Fichas | Una entidad frente a sus pares, y de quién depende un proveedor |
+| Frases | La frase con la que responde cada página, y los textos chicos |
+| Para aprender | Las diez del [diseño técnico, §13](../docs/diseno_tecnico.md#medidas-dax-que-vas-a-dominar), tal como están allá. Ninguna página las usa |
+| De apoyo | Las que usan las demás. Están ocultas |
+
+**En qué se distinguen de las de aprender**
+
+- **Solo cuentan los contratos firmados,** y siguen el filtro de prestación de servicios.
+- **`Valor` va en pesos de diciembre de 2025 y no suma los valores extremos.** Unos pocos son tan grandes que serían la mayor parte del total. Cuántos quedan por fuera se dice al lado.
+- **Un porcentaje de menos de 30 contratos o procesos queda vacío,** y la frase dice cuántos son. La única excepción es `% del valor del proveedor`, que reparte el total de uno solo.
+- **Los números dentro de un texto usan `[Cultura]`,** la de quien mira: así la frase y la tarjeta los escriben igual.
+
+### Comprobar que dan lo mismo por otro camino
+
+`radar.tablero` calcula cada cifra y cada frase aparte, en SQL y Python. La consulta `cifras` pide las mismas a Power BI: está en la **Vista de consultas DAX**, y se corre con F5.

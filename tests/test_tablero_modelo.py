@@ -15,7 +15,15 @@ import pytest
 import sidemantic_dax as dax
 import yaml
 
-from proyecto_pbip import Columna, Modelo, Tabla, filas_escritas, leer_modelo
+from proyecto_pbip import (
+    Columna,
+    Modelo,
+    Tabla,
+    filas_escritas,
+    formulas,
+    leer_modelo,
+    lo_que_hay,
+)
 from radar.export.parquet import EXPORTABLES, FORMAS
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -230,38 +238,29 @@ def test_las_prioridades_van_de_la_mas_alta_a_las_que_no_se_evaluan(modelo):
 # --- Las fórmulas ---
 
 
-def _formulas(modelo: Modelo) -> Iterator[tuple[str, str]]:
-    for tabla in modelo.tablas.values():
-        if tabla.calculada:
-            yield tabla.nombre, tabla.origen
-        for algo in (*tabla.columnas.values(), *tabla.medidas.values()):
-            if algo.expresion:
-                yield f"{tabla.nombre}[{algo.nombre}]", algo.expresion
-
-
-def test_las_formulas_se_leen_y_usan_lo_que_existe(modelo):
-    tablas = modelo.tablas.values()
-    conocido = dax.ModelMetadata(
-        [dax.ModelTable(t.nombre, list(t.columnas), list(t.medidas)) for t in tablas]
-    )
-    formulas = dict(_formulas(modelo))
-    assert {"Periodo", "dim_entidad[Entidad]", "fct_contratos[orden_dias]"} <= formulas.keys()
+def test_las_formulas_de_las_tablas_se_leen_y_usan_lo_que_existe(modelo):
+    """Las de las medidas se miran en test_tablero_medidas.py."""
+    conocido = lo_que_hay(modelo)
+    de_tablas = {n: f for n, f in formulas(modelo).items() if not n.startswith("Medidas[")}
+    assert {"Periodo", "dim_entidad[Entidad]", "fct_contratos[orden_dias]"} <= de_tablas.keys()
     problemas = {
         nombre: [
             *dax.validate_expression(formula, report_unrecognized_functions=True),
             *dax.validate_expression_against_model(formula, conocido),
         ]
-        for nombre, formula in formulas.items()
+        for nombre, formula in de_tablas.items()
     }
     assert {nombre: p for nombre, p in problemas.items() if p} == {}
 
 
 def test_las_formulas_siguen_las_reglas_de_nombres_de_power_bi(modelo):
-    """El lector no las conoce: una variable solo lleva letras sin tilde y números, y una tabla con
-    tilde va entre comillas."""
-    for nombre, formula in _formulas(modelo):
+    """El lector no las conoce: una variable solo lleva letras sin tilde y números, y no se llama
+    como una tabla. Una tabla con tilde va entre comillas."""
+    tablas = {nombre.casefold() for nombre in modelo.tablas}
+    for nombre, formula in formulas(modelo).items():
         variables = re.findall(r"\bVAR\s+(\S+)", formula)
         assert [v for v in variables if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", v)] == [], nombre
+        assert [v for v in variables if v.casefold() in tablas] == [], nombre
         sin_nombres = re.sub(r'//.*|"[^"]*"|\'[^\']*\'|\[[^\]]*\]', "", formula)
         assert sin_nombres.isascii(), nombre
 
@@ -298,6 +297,9 @@ table Ventas
 		formatString: #,0
 		displayFolder: Base
 
+		formatStringDefinition =
+				IF ( [Número de ventas] > 9, "#,0", "0.0" )
+
 	column dia
 		dataType: dateTime
 		isHidden
@@ -330,6 +332,7 @@ relationship una
     medida = ventas.medidas["Número de ventas"]
     assert medida.expresion == "VAR Todas = COUNTROWS ( Ventas )\n\nRETURN\n    Todas"
     assert (medida.formato, medida.carpeta, medida.descripcion) == ("#,0", "Base", "Cuántas son")
+    assert medida.formato_calculado == 'IF ( [Número de ventas] > 9, "#,0", "0.0" )'
     dia, orden = ventas.columnas.values()
     assert (dia.oculta, dia.unica, dia.origen, dia.ordenada_por) == (True, True, "dia", "El orden")
     assert (orden.expresion, orden.tipo) == ("YEAR ( [dia] ) * 2", "int64")

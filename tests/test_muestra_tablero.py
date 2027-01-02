@@ -12,9 +12,12 @@ import pytest
 
 from muestra_sintetica import escribir_raw
 from muestra_tablero import FOTO, generar, que_falta
+from proyecto_pbip import leer_cortes
 from radar.export.parquet import EXPORTABLES, exportar
 from radar.tablero import esperadas
 
+RAIZ = Path(__file__).resolve().parents[1]
+CIFRAS = RAIZ / "powerbi" / "Radar.SemanticModel" / "DAXQueries" / "cifras.dax"
 # El último año completo de la foto: con él abre el tablero.
 ANIO = 2026
 FIRMADOS = "SELECT id_contrato FROM fct_contratos WHERE fecha_firma_key > 0"
@@ -82,6 +85,16 @@ def test_ninguna_medida_del_tablero_sale_siempre_en_blanco(exportado):
     for cifra in esperadas(exportado, ANIO):
         con_valor[cifra.medida] = con_valor.get(cifra.medida, False) or cifra.valor is not None
     assert [medida for medida, tiene in con_valor.items() if not tiene] == []
+
+
+def test_la_consulta_pide_todo_lo_esperado(exportado):
+    """Una medida que Power BI no dé en alguno de los cortes quedaría sin comparar ahí."""
+    pide = {
+        (corte.nombre, medida)
+        for corte in leer_cortes(CIFRAS.read_text(encoding="utf-8"))
+        for medida in corte.medidas
+    }
+    assert pide == {(cifra.consulta, cifra.medida) for cifra in esperadas(exportado, ANIO)}
 
 
 # Cómo quitar cada caso de lo exportado, y qué se tiene que decir que falta.

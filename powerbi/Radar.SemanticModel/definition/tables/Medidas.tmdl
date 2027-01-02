@@ -1,6 +1,1751 @@
 /// Las medidas del tablero, en carpetas.
 table Medidas
 
+	/// Contratos con fecha de firma. Los que nadie ha firmado todavía no cuentan en ninguna página.
+	measure 'Contratos firmados' =
+			VAR Opciones =
+			    TREATAS ( VALUES ( Servicios[es_prestacion_servicios] ), fct_contratos[es_prestacion_servicios] )
+			RETURN
+			    CALCULATE ( COUNTROWS ( fct_contratos ), fct_contratos[fecha_firma_key] > 0, KEEPFILTERS ( Opciones ) )
+		formatString: #,0
+		displayFolder: Base
+
+	/// Entidades con algún contrato firmado.
+	measure 'Entidades que firmaron' =
+			VAR Opciones =
+			    TREATAS ( VALUES ( Servicios[es_prestacion_servicios] ), fct_contratos[es_prestacion_servicios] )
+			RETURN
+			    CALCULATE (
+			        DISTINCTCOUNT ( fct_contratos[entidad_key] ),
+			        fct_contratos[fecha_firma_key] > 0,
+			        KEEPFILTERS ( Opciones )
+			    )
+		formatString: #,0
+		displayFolder: Base
+
+	/// Proveedores con algún contrato firmado, sin contar los que solo tienen valores extremos: son los mismos entre los que se reparte el valor.
+	measure 'Proveedores con contrato' =
+			VAR Opciones =
+			    TREATAS ( VALUES ( Servicios[es_prestacion_servicios] ), fct_contratos[es_prestacion_servicios] )
+			RETURN
+			    CALCULATE (
+			        DISTINCTCOUNT ( fct_contratos[proveedor_key] ),
+			        fct_contratos[fecha_firma_key] > 0,
+			        KEEPFILTERS ( Opciones ),
+			        KEEPFILTERS ( fct_contratos[valor_extremo] = FALSE () )
+			    )
+		formatString: #,0
+		displayFolder: Base
+
+	/// Valor de los contratos firmados, en pesos de diciembre de 2025 y sin los valores extremos.
+	measure Valor = CALCULATE ( [Valor con extremos], KEEPFILTERS ( fct_contratos[valor_extremo] = FALSE () ) )
+		formatString: #,0
+		displayFolder: Base
+
+	/// Valor de todos los contratos firmados, en pesos de diciembre de 2025. Unos pocos valores enormes pueden ser la mayor parte.
+	measure 'Valor con extremos' =
+			VAR Opciones =
+			    TREATAS ( VALUES ( Servicios[es_prestacion_servicios] ), fct_contratos[es_prestacion_servicios] )
+			RETURN
+			    CALCULATE (
+			        SUM ( fct_contratos[valor_contrato_constante] ),
+			        fct_contratos[fecha_firma_key] > 0,
+			        KEEPFILTERS ( Opciones )
+			    )
+		formatString: #,0
+		displayFolder: Base
+
+	/// Contratos firmados con un valor extremo: los que «Valor» no suma.
+	measure 'Extremos por fuera' = CALCULATE ( [Contratos firmados], KEEPFILTERS ( fct_contratos[valor_extremo] = TRUE () ) )
+		formatString: #,0
+		displayFolder: Base
+
+	/// El día en que se bajaron de SECOP II. Ningún filtro la cambia.
+	measure 'Fecha de los datos' = CALCULATE ( MAX ( fct_contratos[fecha_extraccion] ), REMOVEFILTERS () )
+		formatString: Short Date
+		displayFolder: Base
+
+	/// El idioma y el país de quien mira, como «es-CO». Con ella, un número dentro de una frase se escribe igual que en una tarjeta.
+	measure Cultura = USERCULTURE ()
+		displayFolder: Base
+
+	/// Contratos firmados en el año o el mes del eje, que sale de «Periodo». El filtro de año no lo mueve.
+	measure 'Firmados en el periodo' =
+			CALCULATE (
+			    [Contratos firmados],
+			    REMOVEFILTERS ( dim_fecha ),
+			    TREATAS ( SUMMARIZE ( Periodo, Periodo[anio], Periodo[mes] ), dim_fecha[anio], dim_fecha[mes] )
+			)
+		formatString: #,0
+		displayFolder: Por periodo
+
+	/// Valor de los contratos firmados en el año o el mes del eje, sin los valores extremos.
+	measure 'Valor en el periodo' =
+			CALCULATE (
+			    [Valor],
+			    REMOVEFILTERS ( dim_fecha ),
+			    TREATAS ( SUMMARIZE ( Periodo, Periodo[anio], Periodo[mes] ), dim_fecha[anio], dim_fecha[mes] )
+			)
+		formatString: #,0
+		displayFolder: Por periodo
+
+	/// Contratos firmados en el mes que más tuvo de su año, y vacío en los demás: es la cifra que lleva el gráfico.
+	measure 'Mes más alto del año' =
+			VAR Meses =
+			    CALCULATETABLE (
+			        ADDCOLUMNS ( VALUES ( Periodo[mes] ), "@contratos", [Firmados en el periodo] ),
+			        REMOVEFILTERS ( Periodo ),
+			        VALUES ( Periodo[anio] )
+			    )
+			VAR MasAlto = MAXX ( TOPN ( 1, Meses, [@contratos], DESC, Periodo[mes], ASC ), Periodo[mes] )
+			RETURN
+			    IF (
+			        HASONEVALUE ( Periodo[anio] ) && SELECTEDVALUE ( Periodo[mes] ) = MasAlto,
+			        [Firmados en el periodo]
+			    )
+		formatString: #,0
+		displayFolder: Por periodo
+
+	/// La banda del gráfico de meses: tan alta como el mes que más tuvo, y solo en los que estuvo puesta la restricción de la Ley de Garantías.
+	measure 'Mes con restricción' =
+			IF (
+			    SELECTEDVALUE ( Periodo[restringido] ),
+			    CALCULATE (
+			        MAXX (
+			            FILTER ( SUMMARIZE ( Periodo, Periodo[anio], Periodo[mes] ), Periodo[anio] >= 2021 ),
+			            [Firmados en el periodo]
+			        ),
+			        REMOVEFILTERS ( Periodo )
+			    )
+			)
+		formatString: #,0
+		displayFolder: Por periodo
+
+	/// Parte de los contratos del año que se firmó por ese grupo de modalidades. Solo en años completos con 30 contratos o más.
+	measure '% de cada modalidad' =
+			VAR DelGrupo = CALCULATE ( [Firmados en el periodo], KEEPFILTERS ( Periodo[completo] = TRUE () ) )
+			VAR DelAnio =
+			    CALCULATE (
+			        [Firmados en el periodo],
+			        KEEPFILTERS ( Periodo[completo] = TRUE () ),
+			        REMOVEFILTERS ( dim_modalidad )
+			    )
+			RETURN
+			    IF ( DelAnio >= 30, DIVIDE ( DelGrupo, DelAnio ) )
+		formatString: 0 %
+		displayFolder: Por periodo
+
+	/// De los contratos directos de un año completo, qué parte se firmó en ese mes. Solo si el año tuvo 30 o más.
+	measure '% de los directos del año' =
+			VAR DelMes =
+			    CALCULATE (
+			        [Firmados en el periodo],
+			        KEEPFILTERS ( Periodo[completo] = TRUE () ),
+			        KEEPFILTERS ( dim_modalidad[Grupo] = "Directa" )
+			    )
+			VAR DelAnio =
+			    CALCULATE (
+			        [Firmados en el periodo],
+			        REMOVEFILTERS ( Periodo ),
+			        VALUES ( Periodo[anio] ),
+			        Periodo[completo] = TRUE (),
+			        KEEPFILTERS ( dim_modalidad[Grupo] = "Directa" )
+			    )
+			RETURN
+			    IF ( HASONEVALUE ( Periodo[anio] ) && DelAnio >= 30, DIVIDE ( DelMes + 0, DelAnio ) )
+		formatString: 0 %
+		displayFolder: Por periodo
+
+	/// Lo que se lee en cada mes del mapa de calor: el porcentaje y, si estuvo puesta la restricción, un «○».
+	measure 'Celda del mapa' =
+			VAR Parte = [% de los directos del año]
+			VAR Formato = IF ( Parte > 0 && Parte < 0.01, "0.0 %", "0 %" )
+			RETURN
+			    IF (
+			        NOT ISBLANK ( Parte ),
+			        SUBSTITUTE ( FORMAT ( Parte, Formato, [Cultura] ), " %", UNICHAR ( 160 ) & "%" )
+			            & IF ( SELECTEDVALUE ( Periodo[restringido] ), " ○" )
+			    )
+		displayFolder: Por periodo
+
+	/// Parte de los contratos del año que subió de valor. Solo en años completos.
+	measure '% que subió en el periodo' =
+			VAR Completos = CALCULATETABLE ( VALUES ( Periodo[anio] ), KEEPFILTERS ( Periodo[completo] = TRUE () ) )
+			RETURN
+			    CALCULATE ( [% que subió de valor], REMOVEFILTERS ( dim_fecha ), TREATAS ( Completos, dim_fecha[anio] ) )
+		formatString: 0 %
+		displayFolder: Por periodo
+
+	/// Parte de los contratos del año que se alargó. Solo en años completos.
+	measure '% que se alargó en el periodo' =
+			VAR Completos = CALCULATETABLE ( VALUES ( Periodo[anio] ), KEEPFILTERS ( Periodo[completo] = TRUE () ) )
+			RETURN
+			    CALCULATE ( [% que se alargó], REMOVEFILTERS ( dim_fecha ), TREATAS ( Completos, dim_fecha[anio] ) )
+		formatString: 0 %
+		displayFolder: Por periodo
+
+	/// Petróleo para el año escogido, y gris para los demás. Si no hay uno escogido, todos van en petróleo.
+	measure 'Color del periodo' =
+			IF (
+			    ISFILTERED ( dim_fecha[anio] ) && NOT SELECTEDVALUE ( Periodo[anio] ) IN VALUES ( dim_fecha[anio] ),
+			    "#84959e",
+			    "#0f4452"
+			)
+		displayFolder: Por periodo
+
+	/// Qué años faltan en un gráfico de porcentajes y por qué. Vacío si no falta ninguno.
+	measure 'Años sin porcentaje' =
+			VAR Pocos =
+			    CALCULATETABLE (
+			        FILTER ( VALUES ( Periodo[anio] ), [Firmados en el periodo] < 30 ),
+			        REMOVEFILTERS ( Periodo ),
+			        Periodo[completo] = TRUE (),
+			        Periodo[anio] >= 2021
+			    )
+			VAR Lista = CALCULATE ( [Lista de años], REMOVEFILTERS ( Periodo ), Pocos )
+			RETURN
+			    TRIM (
+			        IF ( NOT ISEMPTY ( Pocos ), "Sin " & Lista & ": firmó menos de 30 contratos. " )
+			            & [Años sin terminar]
+			    )
+		displayFolder: Por periodo
+
+	/// Qué años faltan en el mapa de calor y por qué. Vacío si no falta ninguno.
+	measure 'Años sin porcentaje de directos' =
+			VAR Pocos =
+			    CALCULATETABLE (
+			        FILTER ( VALUES ( Periodo[anio] ), [Firmados en el periodo] < 30 ),
+			        REMOVEFILTERS ( Periodo ),
+			        Periodo[completo] = TRUE (),
+			        Periodo[anio] >= 2021,
+			        KEEPFILTERS ( dim_modalidad[Grupo] = "Directa" )
+			    )
+			VAR Lista = CALCULATE ( [Lista de años], REMOVEFILTERS ( Periodo ), Pocos )
+			RETURN
+			    TRIM (
+			        IF ( NOT ISEMPTY ( Pocos ), "Sin " & Lista & ": firmó menos de 30 contratos directos. " )
+			            & [Años sin terminar]
+			    )
+		displayFolder: Por periodo
+
+	/// Qué años faltan en el gráfico de cambios y por qué. Vacío si no falta ninguno.
+	measure 'Años sin porcentaje de cambios' =
+			VAR Pocos =
+			    CALCULATETABLE (
+			        FILTER (
+			            VALUES ( Periodo[anio] ),
+			            ISBLANK ( [% que subió en el periodo] ) || ISBLANK ( [% que se alargó en el periodo] )
+			        ),
+			        REMOVEFILTERS ( Periodo ),
+			        Periodo[completo] = TRUE (),
+			        Periodo[anio] >= 2021
+			    )
+			VAR Lista = CALCULATE ( [Lista de años], REMOVEFILTERS ( Periodo ), Pocos )
+			RETURN
+			    TRIM (
+			        IF (
+			            NOT ISEMPTY ( Pocos ),
+			            "Sin " & Lista & ": de menos de 30 contratos se sabe cuánto cambiaron. "
+			        ) & [Años sin terminar]
+			    )
+		displayFolder: Por periodo
+
+	/// Los años que no se comparan con los demás porque todavía les llegan firmas. Del 1 al 10 de enero son dos.
+	measure 'Años sin terminar' =
+			VAR Van = CALCULATETABLE ( VALUES ( Periodo[anio] ), REMOVEFILTERS ( Periodo ), Periodo[completo] = FALSE () )
+			VAR Lista = CALCULATE ( [Lista de años], REMOVEFILTERS ( Periodo ), Van )
+			RETURN
+			    IF (
+			        NOT ISEMPTY ( Van ),
+			        Lista & IF ( COUNTROWS ( Van ) = 1, " todavía recibe firmas.", " todavía reciben firmas." )
+			    )
+		displayFolder: Por periodo
+
+	/// Parte de los contratos firmados por contratación directa. Vacío con menos de 30.
+	measure '% de contratos directos' =
+			VAR Firmados = [Contratos firmados]
+			VAR Directos = CALCULATE ( [Contratos firmados], KEEPFILTERS ( dim_modalidad[Grupo] = "Directa" ) )
+			RETURN
+			    IF ( Firmados >= 30, DIVIDE ( Directos + 0, Firmados ) )
+		formatString: 0 %
+		displayFolder: Modalidad
+
+	/// Lo mismo sin la prestación de servicios, que la ley deja contratar en forma directa.
+	measure '% directos sin servicios' = CALCULATE ( [% de contratos directos], KEEPFILTERS ( fct_contratos[es_prestacion_servicios] = FALSE () ) )
+		formatString: 0 %
+		displayFolder: Modalidad
+
+	/// Valor de los siete tipos de contrato con más valor y, en «Los demás tipos», la suma del resto. Va en millones, o en miles de millones si el total pasa de cien mil millones.
+	measure 'Valor del tipo' =
+			VAR Este = SELECTEDVALUE ( Tipos[tipo] )
+			VAR DeCadaTipo =
+			    CALCULATETABLE (
+			        FILTER (
+			            ADDCOLUMNS (
+			                Tipos,
+			                "@valor",
+			                    CALCULATE (
+			                        [Valor],
+			                        TREATAS ( { Tipos[tipo_de_contrato] }, fct_contratos[tipo_de_contrato] )
+			                    )
+			            ),
+			            NOT ISBLANK ( [@valor] )
+			        ),
+			        REMOVEFILTERS ( Tipos )
+			    )
+			VAR Caben = TOPN ( 7, DeCadaTipo, [@valor], DESC, Tipos[tipo], ASC )
+			RETURN
+			    IF (
+			        Este = "Los demás tipos",
+			        SUMX ( EXCEPT ( DeCadaTipo, Caben ), [@valor] ),
+			        SUMX ( FILTER ( Caben, Tipos[tipo] = Este ), [@valor] )
+			    )
+		displayFolder: Modalidad
+
+		formatStringDefinition = IF ( [Valor] >= 100000000000, "#,0,,,", "#,0,," )
+
+	/// Procesos competitivos que terminaron en contrato, por la fecha en que se publicaron.
+	measure 'Procesos competitivos' = COUNTROWS ( ind_proceso )
+		formatString: #,0
+		displayFolder: Competencia
+
+	/// Procesos competitivos a los que se presentó uno solo.
+	measure 'Con un solo oferente' = CALCULATE ( [Procesos competitivos], KEEPFILTERS ( ind_proceso[n_oferentes] = 1 ) )
+		formatString: #,0
+		displayFolder: Competencia
+
+	/// De los procesos que dicen cuántos oferentes tuvieron, a qué parte se presentó uno solo. Vacío con menos de 30.
+	measure '% con un solo oferente' =
+			VAR ConDato = [Procesos con el dato]
+			RETURN
+			    IF ( ConDato >= 30, DIVIDE ( [Con un solo oferente] + 0, ConDato ) )
+		formatString: 0 %
+		displayFolder: Competencia
+
+	/// Promedio de oferentes, en los procesos que lo dicen. Vacío con menos de 30.
+	measure 'Oferentes por proceso' = IF ( [Procesos con el dato] >= 30, AVERAGE ( ind_proceso[n_oferentes] ) )
+		formatString: 0.0
+		displayFolder: Competencia
+
+	/// Mediana de los días entre la publicación y el cierre, solo en mínima cuantía: cada modalidad tiene sus plazos. Vacío con menos de 30 procesos.
+	measure 'Días para ofertar' =
+			CALCULATE (
+			    IF ( COUNT ( ind_proceso[ventana_dias] ) >= 30, MEDIAN ( ind_proceso[ventana_dias] ) ),
+			    KEEPFILTERS ( dim_modalidad[modalidad] = "Mínima cuantía" )
+			)
+		formatString: #,0
+		displayFolder: Competencia
+
+	/// La misma mediana con los procesos de todas las entidades.
+	measure 'Días para ofertar en el Atlántico' = CALCULATE ( [Días para ofertar], REMOVEFILTERS ( dim_entidad ) )
+		formatString: #,0
+		displayFolder: Competencia
+
+	/// Qué parte del valor suman los 10, 50 o 100 proveedores que más reciben. Vacío con menos de 30 contratos.
+	measure '% de los mayores' =
+			VAR Todos = ADDCOLUMNS ( VALUES ( fct_contratos[proveedor_key] ), "@valor", [Valor] )
+			VAR Primeros =
+			    TOPN (
+			        SELECTEDVALUE ( Mayores[cuantos] ),
+			        Todos,
+			        [@valor], DESC,
+			        fct_contratos[proveedor_key], ASC
+			    )
+			RETURN
+			    IF (
+			        [Contratos firmados] >= 30,
+			        DIVIDE ( SUMX ( Primeros, [@valor] ), SUMX ( Todos, [@valor] ) )
+			    )
+		formatString: 0 %
+		displayFolder: Competencia
+
+	/// Qué parte del valor recibe cada proveedor. Vacío con menos de 30 contratos.
+	measure '% del valor total' =
+			VAR Base = CALCULATE ( [Contratos firmados], REMOVEFILTERS ( dim_proveedor ) )
+			VAR DeTodos = CALCULATE ( [Valor], REMOVEFILTERS ( dim_proveedor ) )
+			RETURN
+			    IF ( Base >= 30, DIVIDE ( [Valor], DeTodos ) )
+		formatString: 0.0 %
+		displayFolder: Competencia
+
+	/// Qué parte del valor suman este proveedor y los que reciben más que él. Si dos empatan, va primero el de la clave menor.
+	measure '% acumulado' =
+			VAR Este = SELECTEDVALUE ( dim_proveedor[proveedor_key] )
+			VAR Suyo = [Valor]
+			VAR Base = CALCULATE ( [Contratos firmados], REMOVEFILTERS ( dim_proveedor ) )
+			VAR Todos =
+			    CALCULATETABLE (
+			        ADDCOLUMNS ( VALUES ( dim_proveedor[proveedor_key] ), "@valor", [Valor] ),
+			        REMOVEFILTERS ( dim_proveedor )
+			    )
+			VAR AntesDeEl =
+			    FILTER (
+			        Todos,
+			        ( [@valor] > Suyo && dim_proveedor[proveedor_key] <> Este )
+			            || ( [@valor] = Suyo && dim_proveedor[proveedor_key] < Este )
+			    )
+			RETURN
+			    IF (
+			        NOT ISBLANK ( Suyo ) && Base >= 30,
+			        DIVIDE ( SUMX ( AntesDeEl, [@valor] ) + Suyo, SUMX ( Todos, [@valor] ) )
+			    )
+		formatString: 0.0 %
+		displayFolder: Competencia
+
+	/// Qué tan repartido está el valor de una entidad en un año, de 0 a 10.000. Con 10.000, todo va a un solo proveedor.
+	measure 'Concentración (HHI)' =
+			VAR Ambito = SELECTEDVALUE ( Servicios[ambito_sin_extremos], "Sin extremos" )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_entidad[entidad_key] ) && HASONEVALUE ( dim_fecha[anio] ),
+			        CALCULATE (
+			            [Valor del indicador],
+			            ind_entidad_anual[medida] = "hhi",
+			            ind_entidad_anual[ambito] = Ambito
+			        )
+			    )
+		formatString: #,0
+		displayFolder: Competencia
+
+	/// La de todas las entidades que tienen el dato en el año, aunque haya una escogida.
+	measure 'Mediana de la concentración' =
+			VAR Ambito = SELECTEDVALUE ( Servicios[ambito_sin_extremos], "Sin extremos" )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_fecha[anio] ),
+			        CALCULATE (
+			            MEDIAN ( ind_entidad_anual[valor] ),
+			            REMOVEFILTERS ( dim_entidad ),
+			            ind_entidad_anual[medida] = "hhi",
+			            ind_entidad_anual[ambito] = Ambito
+			        )
+			    )
+		formatString: #,0
+		displayFolder: Competencia
+
+	/// Contratos firmados a los que se les agregó valor después.
+	measure 'Subieron de valor' = CALCULATE ( [Contratos firmados], KEEPFILTERS ( fct_contratos[valor_adicionado] > 0 ) )
+		formatString: #,0
+		displayFolder: Cambios
+
+	/// Contratos firmados a los que se les agregaron días después.
+	measure 'Se alargaron' = CALCULATE ( [Contratos firmados], KEEPFILTERS ( fct_contratos[dias_adicionados] > 0 ) )
+		formatString: #,0
+		displayFolder: Cambios
+
+	/// De los contratos de los que se sabe, qué parte subió de valor. Vacío con menos de 30.
+	measure '% que subió de valor' =
+			VAR Ambito = SELECTEDVALUE ( Servicios[ambito], "Todos" )
+			RETURN
+			    CALCULATE (
+			        [Indicador en conjunto],
+			        ind_entidad_anual[medida] = "pct_contratos_con_adicion",
+			        ind_entidad_anual[ambito] = Ambito
+			    )
+		formatString: 0 %
+		displayFolder: Cambios
+
+	/// De los contratos de los que se sabe, qué parte se alargó. Vacío con menos de 30.
+	measure '% que se alargó' =
+			VAR Ambito = SELECTEDVALUE ( Servicios[ambito], "Todos" )
+			RETURN
+			    CALCULATE (
+			        [Indicador en conjunto],
+			        ind_entidad_anual[medida] = "pct_contratos_con_dias",
+			        ind_entidad_anual[ambito] = Ambito
+			    )
+		formatString: 0 %
+		displayFolder: Cambios
+
+	/// Cuánto valor se agregó, frente al que tenían los contratos al firmarse. Vacío con menos de 30.
+	measure 'Aumento total del valor' =
+			VAR Ambito = SELECTEDVALUE ( Servicios[ambito_sin_extremos], "Sin extremos" )
+			RETURN
+			    CALCULATE (
+			        [Indicador en conjunto],
+			        ind_entidad_anual[medida] = "razon_adiciones",
+			        ind_entidad_anual[ambito] = Ambito
+			    )
+		formatString: 0.0 %
+		displayFolder: Cambios
+
+	/// Cuántos días se agregaron, frente a los que tenían los contratos al firmarse. Vacío con menos de 30.
+	measure 'Aumento total del plazo' =
+			VAR Ambito = SELECTEDVALUE ( Servicios[ambito], "Todos" )
+			RETURN
+			    CALCULATE (
+			        [Indicador en conjunto],
+			        ind_entidad_anual[medida] = "razon_dias",
+			        ind_entidad_anual[ambito] = Ambito
+			    )
+		formatString: 0.0 %
+		displayFolder: Cambios
+
+	/// Contratos firmados que pasaron a otro proveedor.
+	measure Cedidos =
+			CALCULATE (
+			    [Contratos firmados],
+			    fct_modificaciones[tipo] = "Cesion",
+			    CROSSFILTER ( fct_modificaciones[id_contrato], fct_contratos[id_contrato], BOTH )
+			)
+		formatString: #,0
+		displayFolder: Cambios
+
+	/// Contratos firmados que se suspendieron alguna vez.
+	measure Suspendidos =
+			CALCULATE (
+			    [Contratos firmados],
+			    fct_modificaciones[tipo] = "Suspensión",
+			    CROSSFILTER ( fct_modificaciones[id_contrato], fct_contratos[id_contrato], BOTH )
+			)
+		formatString: #,0
+		displayFolder: Cambios
+
+	/// Cuántas modificaciones publicaron los contratos firmados, de cualquier tipo.
+	measure Modificaciones =
+			VAR Opciones =
+			    TREATAS ( VALUES ( Servicios[es_prestacion_servicios] ), fct_contratos[es_prestacion_servicios] )
+			RETURN
+			    CALCULATE (
+			        SUM ( fct_contratos[n_modificaciones] ),
+			        fct_contratos[fecha_firma_key] > 0,
+			        KEEPFILTERS ( Opciones )
+			    )
+		formatString: #,0
+		displayFolder: Cambios
+
+	/// Contratos en prioridad Alta, Media o Baja. Son los que se listan: solo los de empresas que muestran su nombre.
+	measure 'Para revisar' =
+			CALCULATE (
+			    [Contratos firmados],
+			    KEEPFILTERS ( fct_contratos[prioridad] IN { "Alta", "Media", "Baja" } )
+			) + 0
+		formatString: #,0
+		displayFolder: Alertas
+
+	/// Contratos en prioridad Alta. Cero no quiere decir que los demás estén bien.
+	measure 'En Alta' = CALCULATE ( [Para revisar], KEEPFILTERS ( fct_contratos[prioridad] = "Alta" ) )
+		formatString: #,0
+		displayFolder: Alertas
+
+	/// De los contratos para revisar, los que no habían terminado el día de la foto: ahí una revisión todavía puede servir a tiempo.
+	measure 'Siguen en plazo' = CALCULATE ( [Para revisar], KEEPFILTERS ( fct_contratos[Sigue en plazo] = "Sí" ) )
+		formatString: #,0
+		displayFolder: Alertas
+
+	/// Contratos en los que se activó cada regla. Uno puede tener varias, así que las filas no suman el total.
+	measure 'Contratos con la regla' = DISTINCTCOUNT ( fct_alertas[id_contrato] )
+		formatString: #,0
+		displayFolder: Alertas
+
+	/// Uno si el contrato tiene alguna de las reglas escogidas, y vacío si no. Filtra la lista, porque una regla no filtra a los contratos.
+	measure 'Tiene la regla elegida' = IF ( NOT ISEMPTY ( fct_alertas ), 1 )
+		formatString: 0
+		displayFolder: Alertas
+
+	/// Las reglas que se activaron en el contrato, en orden y separadas por «+», aunque solo se haya escogido una.
+	measure 'Por qué salió' =
+			IF (
+			    HASONEVALUE ( fct_contratos[id_contrato] ),
+			    CONCATENATEX (
+			        CALCULATETABLE ( fct_alertas, REMOVEFILTERS ( dim_regla ) ),
+			        RELATED ( dim_regla[nombre] ),
+			        " + ",
+			        fct_alertas[regla_key], ASC
+			    )
+			)
+		displayFolder: Alertas
+
+	/// Qué se midió en cada regla que se activó y desde cuánto se revisa. Solo con un contrato escogido.
+	measure Explicación =
+			IF (
+			    HASONEVALUE ( fct_contratos[id_contrato] ),
+			    CONCATENATEX (
+			        CALCULATETABLE ( fct_alertas, REMOVEFILTERS ( dim_regla ) ),
+			        fct_alertas[explicacion],
+			        UNICHAR ( 10 ) & UNICHAR ( 10 ),
+			        fct_alertas[regla_key], ASC
+			    )
+			)
+		displayFolder: Alertas
+
+	/// I12: qué parte de los contratos competitivos de una entidad está en prioridad Alta, contando a todos sus proveedores. Vacío con menos de 30, o si señalaría a una persona.
+	measure '% de competitivos en Alta' =
+			IF (
+			    HASONEVALUE ( dim_entidad[entidad_key] ) && HASONEVALUE ( dim_fecha[anio] ),
+			    CALCULATE (
+			        IF ( MAX ( ind_entidad_anual[n_base] ) >= 30, MAX ( ind_entidad_anual[valor] ) ),
+			        ind_entidad_anual[medida] = "pct_competitivos_alta",
+			        ind_entidad_anual[ambito] = "Todos"
+			    )
+			)
+		formatString: 0.0 %
+		displayFolder: Alertas
+
+	/// Lo que da la entidad en cada fila de «Comparación», en el año escogido.
+	measure 'Cifra de la entidad' =
+			VAR Medida = SELECTEDVALUE ( 'Comparación'[medida] )
+			VAR Ambito = [Ámbito de la fila]
+			RETURN
+			    CALCULATE (
+			        [Valor del indicador],
+			        ind_entidad_anual[medida] = Medida,
+			        ind_entidad_anual[ambito] = Ambito
+			    )
+		displayFolder: Fichas
+
+		formatStringDefinition = SWITCH ( SELECTEDVALUE ( 'Comparación'[medida] ), "hhi", "#,0", "oferentes_promedio", "0.0", "0 %" )
+
+	/// De cuántos contratos o procesos sale la cifra de la entidad.
+	measure 'Base de la cifra' =
+			VAR Medida = SELECTEDVALUE ( 'Comparación'[medida] )
+			VAR Ambito = [Ámbito de la fila]
+			RETURN
+			    CALCULATE (
+			        IF ( COUNTROWS ( ind_entidad_anual ) = 1, MAX ( ind_entidad_anual[n_base] ) ),
+			        ind_entidad_anual[medida] = Medida,
+			        ind_entidad_anual[ambito] = Ambito
+			    )
+		formatString: #,0
+		displayFolder: Fichas
+
+	/// Por qué una fila de la ficha no tiene cifra. Vacío si la tiene.
+	measure 'Nota de la cifra' =
+			VAR Medida = SELECTEDVALUE ( 'Comparación'[medida] )
+			VAR Ambito = [Ámbito de la fila]
+			VAR Nota =
+			    CALCULATE (
+			        SELECTEDVALUE ( ind_entidad_anual[nota] ),
+			        ind_entidad_anual[medida] = Medida,
+			        ind_entidad_anual[ambito] = Ambito
+			    )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_entidad[entidad_key] )
+			            && HASONEVALUE ( dim_fecha[anio] )
+			            && NOT ISBLANK ( Ambito )
+			            && ISBLANK ( [Cifra de la entidad] ),
+			        SWITCH (
+			            TRUE (),
+			            Nota = "Año incompleto", "Año incompleto: todavía llegan firmas",
+			            NOT ISBLANK ( Nota ), Nota,
+			            Medida IN { "pct_un_oferente", "oferentes_promedio" }, "Sin procesos competitivos",
+			            "Sin contratos que contar"
+			        )
+			    )
+		displayFolder: Fichas
+
+	/// Con quién se compara la entidad: «Régimen especial» si firma así la mitad o más de sus contratos del año, o «Los demás». Vacío con menos de 30.
+	measure 'Grupo de pares' =
+			VAR Especial =
+			    CALCULATE (
+			        [Valor del indicador],
+			        ind_entidad_anual[medida] = "pct_contratos_regimen_especial",
+			        ind_entidad_anual[ambito] = "Todos"
+			    )
+			RETURN
+			    IF ( NOT ISBLANK ( Especial ), IF ( Especial >= 0.5, "Régimen especial", "Los demás" ) )
+		displayFolder: Fichas
+
+	/// Cuántas de las otras entidades de su grupo tienen esa cifra en el año. Con menos de cinco no hay mediana.
+	measure 'Pares con el dato' =
+			VAR Esta = SELECTEDVALUE ( dim_entidad[entidad_key] )
+			VAR Grupo = [Grupo de pares]
+			VAR Pares =
+			    CALCULATETABLE (
+			        FILTER (
+			            ADDCOLUMNS ( VALUES ( dim_entidad[entidad_key] ), "@cifra", [Cifra de la entidad] ),
+			            dim_entidad[entidad_key] <> Esta
+			                && [Grupo de pares] == Grupo
+			                && NOT ISBLANK ( [@cifra] )
+			        ),
+			        REMOVEFILTERS ( dim_entidad )
+			    )
+			RETURN
+			    IF ( NOT ISBLANK ( Grupo ), COUNTROWS ( Pares ) )
+		formatString: #,0
+		displayFolder: Fichas
+
+	/// La cuarta parte de sus pares está en esta cifra o por debajo.
+	measure 'Cuartil de abajo' =
+			VAR Esta = SELECTEDVALUE ( dim_entidad[entidad_key] )
+			VAR Grupo = [Grupo de pares]
+			VAR Pares =
+			    CALCULATETABLE (
+			        FILTER (
+			            ADDCOLUMNS ( VALUES ( dim_entidad[entidad_key] ), "@cifra", [Cifra de la entidad] ),
+			            dim_entidad[entidad_key] <> Esta
+			                && [Grupo de pares] == Grupo
+			                && NOT ISBLANK ( [@cifra] )
+			        ),
+			        REMOVEFILTERS ( dim_entidad )
+			    )
+			RETURN
+			    IF ( NOT ISBLANK ( Grupo ) && COUNTROWS ( Pares ) >= 5, PERCENTILEX.INC ( Pares, [@cifra], 0.25 ) )
+		displayFolder: Fichas
+
+		formatStringDefinition = SWITCH ( SELECTEDVALUE ( 'Comparación'[medida] ), "hhi", "#,0", "oferentes_promedio", "0.0", "0 %" )
+
+	/// La mitad de sus pares está por encima y la otra mitad, por debajo. No cuenta a la entidad.
+	measure 'Mediana de los pares' =
+			VAR Esta = SELECTEDVALUE ( dim_entidad[entidad_key] )
+			VAR Grupo = [Grupo de pares]
+			VAR Pares =
+			    CALCULATETABLE (
+			        FILTER (
+			            ADDCOLUMNS ( VALUES ( dim_entidad[entidad_key] ), "@cifra", [Cifra de la entidad] ),
+			            dim_entidad[entidad_key] <> Esta
+			                && [Grupo de pares] == Grupo
+			                && NOT ISBLANK ( [@cifra] )
+			        ),
+			        REMOVEFILTERS ( dim_entidad )
+			    )
+			RETURN
+			    IF ( NOT ISBLANK ( Grupo ) && COUNTROWS ( Pares ) >= 5, MEDIANX ( Pares, [@cifra] ) )
+		displayFolder: Fichas
+
+		formatStringDefinition = SWITCH ( SELECTEDVALUE ( 'Comparación'[medida] ), "hhi", "#,0", "oferentes_promedio", "0.0", "0 %" )
+
+	/// La cuarta parte de sus pares está en esta cifra o por encima.
+	measure 'Cuartil de arriba' =
+			VAR Esta = SELECTEDVALUE ( dim_entidad[entidad_key] )
+			VAR Grupo = [Grupo de pares]
+			VAR Pares =
+			    CALCULATETABLE (
+			        FILTER (
+			            ADDCOLUMNS ( VALUES ( dim_entidad[entidad_key] ), "@cifra", [Cifra de la entidad] ),
+			            dim_entidad[entidad_key] <> Esta
+			                && [Grupo de pares] == Grupo
+			                && NOT ISBLANK ( [@cifra] )
+			        ),
+			        REMOVEFILTERS ( dim_entidad )
+			    )
+			RETURN
+			    IF ( NOT ISBLANK ( Grupo ) && COUNTROWS ( Pares ) >= 5, PERCENTILEX.INC ( Pares, [@cifra], 0.75 ) )
+		displayFolder: Fichas
+
+		formatStringDefinition = SWITCH ( SELECTEDVALUE ( 'Comparación'[medida] ), "hhi", "#,0", "oferentes_promedio", "0.0", "0 %" )
+
+	/// Qué parte del valor de la entidad escogida recibe cada proveedor. Vacío con menos de 30 contratos.
+	measure '% del valor de la entidad' = IF ( HASONEVALUE ( dim_entidad[entidad_key] ), [% del valor total] )
+		formatString: 0.0 %
+		displayFolder: Fichas
+
+	/// Qué parte del valor del proveedor escogido viene de cada entidad. No lleva el mínimo de 30, porque reparte un total.
+	measure '% del valor del proveedor' =
+			IF (
+			    HASONEVALUE ( dim_proveedor[proveedor_key] ),
+			    DIVIDE ( [Valor], CALCULATE ( [Valor], REMOVEFILTERS ( dim_entidad ) ) )
+			)
+		formatString: 0.0 %
+		displayFolder: Fichas
+
+	/// La respuesta de la página 1. El mes es el que tuvo más firmas.
+	measure 'Frase de Resumen' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR Firmados = [Contratos firmados]
+			VAR Entidades = [Entidades que firmaron]
+			VAR Quien =
+			    SWITCH (
+			        TRUE (),
+			        HASONEVALUE ( dim_entidad[entidad_key] ), "esta entidad firmó ",
+			        Entidades = 1, "1 entidad firmó ",
+			        FORMAT ( Entidades, "#,0", [Cultura] ) & " entidades firmaron "
+			    )
+			VAR Meses =
+			    ADDCOLUMNS (
+			        SUMMARIZE ( dim_fecha, dim_fecha[mes], dim_fecha[nombre_mes] ),
+			        "@contratos", [Contratos firmados]
+			    )
+			VAR ElMes = TOPN ( 1, Meses, [@contratos], DESC, dim_fecha[mes], ASC )
+			VAR DelMes = DIVIDE ( MAXX ( ElMes, [@contratos] ), Firmados )
+			VAR Texto =
+			    "En " & IF ( ISBLANK ( Anio ), "los años escogidos", Anio )
+			        & ", " & Quien & [Contratos en letras] & "."
+			        & IF (
+			            Firmados < 30,
+			            " Con menos de 30 no se sacan porcentajes.",
+			            " El " & FORMAT ( [% de contratos directos], "0 %", [Cultura] )
+			                & " fue por contratación directa, y el " & FORMAT ( DelMes, "0 %", [Cultura] )
+			                & " se firmó en " & MAXX ( ElMes, dim_fecha[nombre_mes] ) & "."
+			        )
+			RETURN
+			    IF (
+			        ISBLANK ( Firmados ),
+			        "No hay contratos firmados con estos filtros.",
+			        SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" )
+			    )
+		displayFolder: Frases
+
+	/// La respuesta de la página 2. Ya trae las dos cifras, con y sin prestación de servicios: por eso ese filtro no la cambia.
+	measure 'Frase de Cómo contratan' =
+			CALCULATE (
+			    VAR Firmados = [Contratos firmados]
+			    VAR SinServicios =
+			        CALCULATE ( [Contratos firmados], KEEPFILTERS ( fct_contratos[es_prestacion_servicios] = FALSE () ) )
+			    VAR Especiales =
+			        CALCULATE (
+			            [Contratos firmados],
+			            KEEPFILTERS ( fct_contratos[es_prestacion_servicios] = FALSE () ),
+			            KEEPFILTERS ( dim_modalidad[Grupo] = "Régimen especial" )
+			        )
+			    VAR Competitivos =
+			        CALCULATE (
+			            [Contratos firmados],
+			            KEEPFILTERS ( fct_contratos[es_prestacion_servicios] = FALSE () ),
+			            KEEPFILTERS ( dim_modalidad[Grupo] = "Competitiva" )
+			        )
+			    VAR Otros = MAX ( Especiales, Competitivos )
+			    VAR DeCadaCien = SUBSTITUTE ( FORMAT ( [% de contratos directos], "0 %", [Cultura] ), " %", "" )
+			    VAR DeCadaCienSin = SUBSTITUTE ( FORMAT ( [% directos sin servicios], "0 %", [Cultura] ), " %", "" )
+			    VAR DeCadaCienOtros =
+			        SUBSTITUTE ( FORMAT ( DIVIDE ( Otros, SinServicios ), "0 %", [Cultura] ), " %", "" )
+			    VAR Segunda =
+			        SWITCH (
+			            TRUE (),
+			            ISBLANK ( SinServicios ), "Todos son de prestación de servicios.",
+			            SinServicios < 30,
+			                "Sin contar la prestación de servicios "
+			                    & IF ( SinServicios = 1, "queda ", "quedan " ) & SinServicios
+			                    & ", y con menos de 30 no se sacan porcentajes.",
+			            "Sin contar la prestación de servicios, "
+			                & IF ( DeCadaCienSin = "1", "es ", "son " ) & DeCadaCienSin
+			                & IF (
+			                    Otros > 0,
+			                    ", y " & DeCadaCienOtros & IF ( DeCadaCienOtros = "1", " va por ", " van por " )
+			                        & IF ( Especiales >= Competitivos, "régimen especial", "un proceso competitivo" )
+			                )
+			                & "."
+			        )
+			    RETURN
+			        SWITCH (
+			            TRUE (),
+			            ISBLANK ( Firmados ), "No hay contratos firmados con estos filtros.",
+			            Firmados < 30,
+			                IF ( Firmados = 1, "Es ", "Son " ) & [Contratos en letras]
+			                    & ". Con menos de 30 no se sacan porcentajes.",
+			            "De cada 100 contratos, " & DeCadaCien
+			                & IF ( DeCadaCien = "1", " es directo. ", " son directos. " ) & Segunda
+			        ),
+			    REMOVEFILTERS ( Servicios )
+			)
+		displayFolder: Frases
+
+	/// La respuesta de la página 3. Con diez proveedores o menos no habla de «los 10 mayores»: serían todos.
+	measure 'Frase de Competencia' =
+			VAR Procesos = [Procesos competitivos]
+			VAR UnoSolo = [% con un solo oferente]
+			VAR Cuantos = IF ( [Valor] > 0, [Proveedores con contrato] )
+			VAR LosDiez = CALCULATE ( [% de los mayores], REMOVEFILTERS ( Mayores ), Mayores[cuantos] = 10 )
+			VAR Primera =
+			    SWITCH (
+			        TRUE (),
+			        NOT ISBLANK ( UnoSolo ),
+			            "En el " & FORMAT ( UnoSolo, "0 %", [Cultura] )
+			                & " de los procesos competitivos se presentó un solo oferente.",
+			        ISBLANK ( Procesos ), "No hubo procesos competitivos.",
+			        "Hubo " & FORMAT ( Procesos, "#,0", [Cultura] )
+			            & IF ( Procesos = 1, " proceso competitivo, y ", " procesos competitivos, y " )
+			            & IF (
+			                Procesos < 30,
+			                "con menos de 30 no se sacan porcentajes.",
+			                "menos de 30 dicen cuántos oferentes tuvieron."
+			            )
+			    )
+			VAR Segunda =
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Cuantos ), BLANK (),
+			        Cuantos = 1, " Todo el valor va a un solo proveedor.",
+			        Cuantos <= 10, " Todo el valor va a " & Cuantos & " proveedores.",
+			        NOT ISBLANK ( LosDiez ),
+			            " Los 10 mayores proveedores reciben el " & FORMAT ( LosDiez, "0 %", [Cultura] )
+			                & " del valor."
+			    )
+			RETURN
+			    IF (
+			        ISBLANK ( [Contratos firmados] ),
+			        "No hay contratos firmados con estos filtros.",
+			        SUBSTITUTE ( Primera & Segunda, " %", UNICHAR ( 160 ) & "%" )
+			    )
+		displayFolder: Frases
+
+	/// La respuesta de la página 4. Un aumento de más del 50 % no es ilegal por sí solo: la ley pone el tope en salarios mínimos.
+	measure 'Frase de Cambios' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR Firmados = [Contratos firmados]
+			VAR Subio = [% que subió de valor]
+			VAR Alargo = [% que se alargó]
+			VAR Aumentos = [Subieron de valor]
+			VAR EnElLimite =
+			    CALCULATE ( [Subieron de valor], KEEPFILTERS ( fct_contratos[Tamaño del aumento] = "40 a 50" ) )
+			VAR Cambiaron =
+			    IF ( NOT ISBLANK ( Subio ), "el " & FORMAT ( Subio, "0 %", [Cultura] ) & " subió de valor" )
+			        & IF ( NOT ISBLANK ( Subio ) && NOT ISBLANK ( Alargo ), " y " )
+			        & IF ( NOT ISBLANK ( Alargo ), "el " & FORMAT ( Alargo, "0 %", [Cultura] ) & " se alargó" )
+			VAR Texto =
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Firmados ), "No hay contratos firmados con estos filtros.",
+			        ISBLANK ( Subio ) && ISBLANK ( Alargo ),
+			            IF ( Firmados = 1, "Es ", "Son " ) & [Contratos en letras]
+			                & IF ( NOT ISBLANK ( Anio ), " de " & Anio )
+			                & IF (
+			                    Firmados < 30,
+			                    ". Con menos de 30 no se sacan porcentajes.",
+			                    ", y de menos de 30 se sabe cuánto cambiaron."
+			                ),
+			        "De los contratos " & IF ( ISBLANK ( Anio ), "escogidos", "de " & Anio )
+			            & ", " & Cambiaron & "."
+			            & IF (
+			                Aumentos >= 30,
+			                " El " & FORMAT ( DIVIDE ( EnElLimite + 0, Aumentos ), "0 %", [Cultura] )
+			                    & " de los aumentos quedó entre el 40 % y el 50 %."
+			            )
+			    )
+			RETURN
+			    SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" )
+		displayFolder: Frases
+
+	/// La respuesta de la página 5. Habla siempre de la prioridad Alta, aunque en el filtro se haya escogido otra.
+	measure 'Frase de Alertas' =
+			VAR Altas =
+			    CALCULATE ( [En Alta], REMOVEFILTERS ( fct_contratos[prioridad], fct_contratos[orden_prioridad] ) )
+			VAR EnPlazo =
+			    CALCULATE (
+			        [En Alta],
+			        REMOVEFILTERS ( fct_contratos[prioridad], fct_contratos[orden_prioridad] ),
+			        KEEPFILTERS ( fct_contratos[Sigue en plazo] = "Sí" )
+			    )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Altas = 0, "Ningún contrato está en prioridad Alta. Eso no quiere decir que estén bien.",
+			        Altas = 1,
+			            "1 contrato está en prioridad Alta, y "
+			                & IF ( EnPlazo = 1, "sigue en plazo: conviene empezar por ese.", "no sigue en plazo." ),
+			        FORMAT ( Altas, "#,0", [Cultura] ) & " contratos están en prioridad Alta, y "
+			            & SWITCH (
+			                EnPlazo,
+			                0, "ninguno sigue en plazo.",
+			                1, "1 sigue en plazo: conviene empezar por ese.",
+			                FORMAT ( EnPlazo, "#,0", [Cultura] ) & " siguen en plazo: conviene empezar por esos."
+			            )
+			    )
+		displayFolder: Frases
+
+	/// La respuesta de la página 6. Nombra el indicador que más se aparta de sus pares, y solo si queda a más de 1,5 anchos de la mitad central: es la regla de Tukey, la de los diagramas de caja.
+	measure 'Frase de Ficha de entidad' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR Firmados = [Contratos firmados]
+			VAR Extremos = [Extremos en letras]
+			VAR Filas =
+			    ADDCOLUMNS (
+			        FILTER ( ALL ( 'Comparación' ), NOT ISBLANK ( 'Comparación'[en_la_frase] ) ),
+			        "@cifra", [Cifra de la entidad],
+			        "@abajo", [Cuartil de abajo],
+			        "@mediana", [Mediana de los pares],
+			        "@arriba", [Cuartil de arriba]
+			    )
+			VAR ConAncho =
+			    FILTER ( Filas, NOT ISBLANK ( [@cifra] ) && ROUND ( [@arriba] - [@abajo], 9 ) > 0 )
+			VAR Distancias =
+			    ADDCOLUMNS (
+			        ConAncho,
+			        "@distancia",
+			            ROUND (
+			                DIVIDE (
+			                    MAX ( [@abajo] - [@cifra], [@cifra] - [@arriba] ),
+			                    ROUND ( [@arriba] - [@abajo], 9 )
+			                ),
+			                9
+			            )
+			    )
+			VAR Lejana =
+			    TOPN (
+			        1,
+			        FILTER ( Distancias, [@distancia] > 1.5 ),
+			        [@distancia], DESC,
+			        'Comparación'[orden], ASC
+			    )
+			VAR Cifra = MAXX ( Lejana, [@cifra] )
+			VAR Mediana = MAXX ( Lejana, [@mediana] )
+			VAR Formato =
+			    IF (
+			        FORMAT ( Cifra, "0 %", [Cultura] ) = FORMAT ( Mediana, "0 %", [Cultura] ),
+			        "0.0 %",
+			        "0 %"
+			    )
+			VAR Segunda =
+			    SWITCH (
+			        TRUE (),
+			        Firmados = 1, " Es muy poco para compararla.",
+			        Firmados < 30, " Son muy pocos para compararla.",
+			        [Entidades de su grupo] < 5, " No hay cinco entidades parecidas para compararla.",
+			        ISEMPTY ( Lejana ), " Está dentro de lo usual entre sus pares.",
+			        " Se aparta de sus pares en " & MAXX ( Lejana, 'Comparación'[en_la_frase] )
+			            & ": el " & FORMAT ( Cifra, Formato, [Cultura] )
+			            & ", frente al " & FORMAT ( Mediana, Formato, [Cultura] ) & "."
+			    )
+			VAR Texto =
+			    SWITCH (
+			        TRUE (),
+			        NOT HASONEVALUE ( dim_entidad[entidad_key] ), "Escoge una entidad para ver su ficha.",
+			        ISBLANK ( Anio ), "Escoge un solo año para ver la ficha.",
+			        ISBLANK ( Firmados ), "No firmó contratos en " & Anio & ".",
+			        "Firmó " & [Contratos en letras] & " en " & Anio
+			            & IF (
+			                [Valor] > 0,
+			                ", por "
+			                    & CALCULATE ( [Valor en letras], KEEPFILTERS ( fct_contratos[valor_extremo] = FALSE () ) )
+			            )
+			            & "." & Segunda
+			            & IF ( NOT ISBLANK ( Extremos ), " No suma " & Extremos & "." )
+			    )
+			RETURN
+			    SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" )
+		displayFolder: Frases
+
+	/// La respuesta de la página 7. De un proveedor protegido solo dice que no tiene ficha.
+	measure 'Frase de Ficha de proveedor' =
+			VAR Firmados = [Contratos firmados]
+			VAR Entidades = [Entidades que firmaron]
+			VAR Extremos = [Extremos en letras]
+			VAR Desde = YEAR ( MIN ( fct_contratos[fecha_firma] ) )
+			VAR Hasta = YEAR ( MAX ( fct_contratos[fecha_firma] ) )
+			VAR Mayor = DIVIDE ( MAXX ( VALUES ( fct_contratos[entidad_key] ), [Valor] ), [Valor] )
+			VAR Texto =
+			    SWITCH (
+			        TRUE (),
+			        NOT HASONEVALUE ( dim_proveedor[proveedor_key] ), "Escoge un proveedor para ver su ficha.",
+			        SELECTEDVALUE ( dim_proveedor[protegido] ),
+			            "No tiene ficha: es una persona, un consorcio o un caso con duda.",
+			        ISBLANK ( Firmados ), "No tiene contratos firmados con estos filtros.",
+			        "Tuvo " & [Contratos en letras] & " con "
+			            & IF (
+			                Entidades = 1,
+			                "una sola entidad",
+			                FORMAT ( Entidades, "#,0", [Cultura] ) & " entidades"
+			            )
+			            & IF ( Desde = Hasta, " en ", " entre " & Desde & " y " ) & Hasta
+			            & IF (
+			                [Valor] > 0,
+			                ", por "
+			                    & CALCULATE ( [Valor en letras], KEEPFILTERS ( fct_contratos[valor_extremo] = FALSE () ) )
+			            )
+			            & "."
+			            & IF (
+			                Entidades > 1 && NOT ISBLANK ( Mayor ),
+			                " El " & FORMAT ( Mayor, "0 %", [Cultura] ) & " de ese valor viene de una sola."
+			            )
+			            & IF ( NOT ISBLANK ( Extremos ), " No suma " & Extremos & "." )
+			    )
+			RETURN
+			    SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" )
+		displayFolder: Frases
+
+	/// La respuesta de la página 8. Cuenta todos los contratos, firmados o no, y ningún filtro la cambia.
+	measure 'Frase de Calidad' =
+			CALCULATE (
+			    VAR Pasan =
+			        COUNTROWS (
+			            FILTER (
+			                dq_resultados,
+			                NOT ISBLANK ( dq_resultados[tope_porcentaje] )
+			                    && dq_resultados[porcentaje] > dq_resultados[tope_porcentaje]
+			            )
+			        )
+			    RETURN
+			        "Salen de " & FORMAT ( COUNTROWS ( fct_contratos ), "#,0", [Cultura] )
+			            & " contratos de SECOP II, con corte al " & [Fecha en letras]
+			            & ". De " & COUNTROWS ( dq_resultados ) & " revisiones de calidad, "
+			            & SWITCH ( Pasan, BLANK (), "ninguna pasa", 1, "1 pasa", Pasan & " pasan" )
+			            & " su límite.",
+			    REMOVEFILTERS ()
+			)
+		displayFolder: Frases
+
+	/// Debajo de los contratos, en el Resumen. Es el total con los extremos.
+	measure 'Texto del valor' = IF ( NOT ISBLANK ( [Contratos firmados] ), "Por " & [Valor en letras] )
+		displayFolder: Frases
+
+	/// El segundo total del Resumen. Vacío si no hay valores extremos.
+	measure 'Texto del valor sin extremos' =
+			VAR Extremos = [Extremos en letras]
+			RETURN
+			    IF (
+			        NOT ISBLANK ( Extremos ),
+			        CALCULATE ( [Valor en letras], KEEPFILTERS ( fct_contratos[valor_extremo] = FALSE () ) )
+			            & " sin " & Extremos
+			    )
+		displayFolder: Frases
+
+	/// Debajo del porcentaje de contratación directa: el mismo, sin la prestación de servicios.
+	measure 'Texto de los directos' =
+			VAR SinServicios =
+			    CALCULATE ( [Contratos firmados], KEEPFILTERS ( fct_contratos[es_prestacion_servicios] = FALSE () ) )
+			VAR Texto =
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( SinServicios ), "Todos son de prestación de servicios",
+			        SinServicios < 30,
+			            "Sin la prestación de servicios " & IF ( SinServicios = 1, "queda ", "quedan " ) & SinServicios,
+			        "Sin la prestación de servicios, el " & FORMAT ( [% directos sin servicios], "0 %", [Cultura] )
+			    )
+			RETURN
+			    IF ( NOT ISBLANK ( [Contratos firmados] ), SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" ) )
+		displayFolder: Frases
+
+	/// Debajo del porcentaje con un solo oferente: cuántos son y de cuántos procesos.
+	measure 'Texto de un solo oferente' =
+			IF (
+			    [Procesos con el dato] >= 30,
+			    FORMAT ( [Con un solo oferente] + 0, "#,0", [Cultura] ) & " "
+			) & [Procesos en letras]
+		displayFolder: Frases
+
+	/// Debajo de la parte de los diez mayores: entre cuántos se reparte el valor.
+	measure 'Texto de los proveedores' =
+			VAR Cuantos = [Proveedores con contrato] + 0
+			RETURN
+			    IF (
+			        NOT ISBLANK ( [Contratos firmados] ),
+			        "de " & FORMAT ( Cuantos, "#,0", [Cultura] ) & IF ( Cuantos = 1, " proveedor", " proveedores" )
+			    )
+		displayFolder: Frases
+
+	/// Debajo del porcentaje que se alargó. Vacío con menos de 30 contratos.
+	measure 'Texto de los que subieron' =
+			VAR Subio = [% que subió de valor]
+			RETURN
+			    IF (
+			        NOT ISBLANK ( Subio ),
+			        SUBSTITUTE (
+			            "El " & FORMAT ( Subio, "0 %", [Cultura] ) & " subió de valor",
+			            " %", UNICHAR ( 160 ) & "%"
+			        )
+			    )
+		displayFolder: Frases
+
+	/// Debajo de los contratos en prioridad Alta. Vacío si no hay ninguno.
+	measure 'Texto de los que siguen en plazo' =
+			VAR EnPlazo = CALCULATE ( [En Alta], KEEPFILTERS ( fct_contratos[Sigue en plazo] = "Sí" ) )
+			RETURN
+			    IF (
+			        [En Alta] > 0,
+			        SWITCH (
+			            EnPlazo,
+			            0, "Ninguno sigue en plazo",
+			            1, "1 sigue en plazo",
+			            FORMAT ( EnPlazo, "#,0", [Cultura] ) & " siguen en plazo"
+			        )
+			    )
+		displayFolder: Frases
+
+	/// El subtítulo del gráfico de meses. Sin una entidad escogida, dice cuántas firmaban en 2021 y cuántas ahora.
+	measure 'Texto de los firmados cada mes' =
+			VAR Ultimo = CALCULATE ( MAX ( Periodo[anio] ), REMOVEFILTERS ( Periodo ), Periodo[completo] = TRUE () )
+			VAR AlPrincipio =
+			    CALCULATE ( [Entidades que firmaron], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = 2021 ) + 0
+			VAR AlFinal =
+			    CALCULATE ( [Entidades que firmaron], REMOVEFILTERS ( dim_fecha ), dim_fecha[anio] = Ultimo ) + 0
+			RETURN
+			    "Contratos firmados cada mes desde 2021, con la cifra del más alto de cada año."
+			        & IF (
+			            NOT HASONEVALUE ( dim_entidad[entidad_key] ) && NOT ISBLANK ( Ultimo ),
+			            " En 2021 firmaron " & FORMAT ( AlPrincipio, "#,0", [Cultura] )
+			                & IF ( AlPrincipio = 1, " entidad", " entidades" )
+			                & " y en " & Ultimo & ", " & FORMAT ( AlFinal, "#,0", [Cultura] )
+			                & ": entrar a SECOP II no es contratar más."
+			        )
+		displayFolder: Frases
+
+	/// El subtítulo de «En qué se gasta»: de cuándo es, en qué unidad va y cuántos valores extremos no suma.
+	measure 'Texto del valor por tipo' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR Extremos = [Extremos en letras]
+			RETURN
+			    IF (
+			        NOT ISBLANK ( [Contratos firmados] ),
+			        "Valor de " & IF ( ISBLANK ( Anio ), "los años escogidos", Anio )
+			            & ", en " & IF ( [Valor] >= 100000000000, "miles de millones", "millones" )
+			            & " de pesos de diciembre de 2025."
+			            & IF ( NOT ISBLANK ( Extremos ), " Sin " & Extremos & "." )
+			    )
+		displayFolder: Frases
+
+	/// Compara el mes que antecede a la restricción en el último año que la tuvo y en el último que no. Solo mira años completos.
+	measure 'Texto de la Ley de Garantías' =
+			VAR Completos =
+			    CALCULATETABLE ( VALUES ( Periodo[anio] ), REMOVEFILTERS ( Periodo ), Periodo[completo] = TRUE () )
+			VAR Restringidos =
+			    CALCULATETABLE (
+			        VALUES ( Periodo[anio] ),
+			        REMOVEFILTERS ( Periodo ),
+			        Periodo[completo] = TRUE (),
+			        Periodo[restringido] = TRUE ()
+			    )
+			VAR AnioCon = MAXX ( Restringidos, Periodo[anio] )
+			VAR AnioLibre = MAXX ( EXCEPT ( Completos, Restringidos ), Periodo[anio] )
+			VAR Previo =
+			    CALCULATE (
+			        MIN ( Periodo[mes] ),
+			        REMOVEFILTERS ( Periodo ),
+			        Periodo[anio] = AnioCon,
+			        Periodo[restringido] = TRUE ()
+			    ) - 1
+			VAR ParteCon =
+			    CALCULATE (
+			        [% de los directos del año],
+			        REMOVEFILTERS ( Periodo ),
+			        Periodo[anio] = AnioCon,
+			        Periodo[mes] = Previo
+			    )
+			VAR ParteLibre =
+			    CALCULATE (
+			        [% de los directos del año],
+			        REMOVEFILTERS ( Periodo ),
+			        Periodo[anio] = AnioLibre,
+			        Periodo[mes] = Previo
+			    )
+			VAR Texto =
+			    "En " & AnioCon & ", el " & FORMAT ( ParteCon, "0 %", [Cultura] )
+			        & " de los contratos directos del año se firmó en "
+			        & LOOKUPVALUE ( dim_fecha[nombre_mes], dim_fecha[mes], Previo )
+			        & ". En " & AnioLibre & ", sin restricción, fue el "
+			        & FORMAT ( ParteLibre, "0 %", [Cultura] ) & "."
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( AnioCon ) || ISBLANK ( AnioLibre ), BLANK (),
+			        ISBLANK ( ParteCon ) || ISBLANK ( ParteLibre ),
+			            "Son muy pocos contratos directos para comparar los dos años.",
+			        SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" )
+			    )
+		displayFolder: Frases
+
+	/// De cuántos contratos sale cada año de un gráfico. Vacío si no hubo.
+	measure 'Texto de cuántos contratos' =
+			VAR Cuantos = [Firmados en el periodo]
+			RETURN
+			    IF (
+			        Cuantos > 0,
+			        FORMAT ( Cuantos, "#,0", [Cultura] ) & IF ( Cuantos = 1, " contrato", " contratos" )
+			    )
+		displayFolder: Frases
+
+	/// El subtítulo del gráfico de oferentes: cuántos procesos son y cuántos no dicen el dato.
+	measure 'Texto de los oferentes' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR DeCuando = IF ( NOT ISBLANK ( Anio ), " de " & Anio )
+			VAR Procesos = [Procesos competitivos]
+			VAR SinDato = Procesos - [Procesos con el dato]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Procesos ), "Ningún proceso competitivo" & DeCuando & " terminó en contrato.",
+			        Procesos = 1,
+			            "El único proceso competitivo" & DeCuando & " que terminó en contrato, según sus oferentes.",
+			        "Los " & FORMAT ( Procesos, "#,0", [Cultura] ) & " procesos competitivos" & DeCuando
+			            & " que terminaron en contrato, según sus oferentes."
+			    )
+			        & SWITCH (
+			            TRUE (),
+			            SinDato = 1, " 1 no dice cuántos tuvo.",
+			            SinDato > 1, " " & FORMAT ( SinDato, "#,0", [Cultura] ) & " no dicen cuántos tuvieron."
+			        )
+		displayFolder: Frases
+
+	/// De cuántos procesos sale el porcentaje de cada modalidad. Vacío si no tuvo ninguno.
+	measure 'Texto de cuántos procesos' = IF ( NOT ISBLANK ( [Procesos competitivos] ), [Procesos en letras] )
+		displayFolder: Frases
+
+	/// El porcentaje con un solo oferente de todas las modalidades juntas, para comparar cada barra.
+	measure 'Texto de todas juntas' =
+			VAR UnoSolo = [% con un solo oferente]
+			RETURN
+			    IF (
+			        NOT ISBLANK ( UnoSolo ),
+			        SUBSTITUTE (
+			            "Todas juntas: " & FORMAT ( UnoSolo, "0 %", [Cultura] ),
+			            " %", UNICHAR ( 160 ) & "%"
+			        )
+			    )
+		displayFolder: Frases
+
+	/// El subtítulo de «Cuánto suman los mayores».
+	measure 'Texto de cuántos proveedores' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR Cuantos = [Proveedores con contrato]
+			RETURN
+			    IF (
+			        ISBLANK ( Cuantos ),
+			        "No hay contratos firmados con estos filtros.",
+			        IF ( Cuantos = 1, "Es 1 proveedor", "Son " & FORMAT ( Cuantos, "#,0", [Cultura] ) & " proveedores" )
+			            & ". Valor de " & IF ( ISBLANK ( Anio ), "los años escogidos", Anio ) & ", sin extremos."
+			    )
+		displayFolder: Frases
+
+	/// La línea de referencia del gráfico de concentración.
+	measure 'Texto de la mediana' =
+			VAR Mediana = [Mediana de la concentración]
+			RETURN
+			    IF ( NOT ISBLANK ( Mediana ), "Mediana: " & FORMAT ( Mediana, "#,0", [Cultura] ) )
+		displayFolder: Frases
+
+	/// El subtítulo del gráfico de aumentos.
+	measure 'Texto de los aumentos' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR DeCuando = IF ( NOT ISBLANK ( Anio ), " de " & Anio )
+			VAR Cuantos = [Subieron de valor]
+			VAR Texto =
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Cuantos ), "Ningún contrato" & DeCuando & " subió de valor.",
+			        Cuantos = 1,
+			            "El único contrato" & DeCuando & " que subió de valor, según cuánto subió"
+			                & " (en % de lo que valía al firmarse).",
+			        "Los " & FORMAT ( Cuantos, "#,0", [Cultura] ) & " contratos" & DeCuando
+			            & " que subieron de valor, según cuánto subieron (en % de lo que valían al firmarse)."
+			    )
+			RETURN
+			    SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" )
+		displayFolder: Frases
+
+	/// El subtítulo del gráfico de días agregados.
+	measure 'Texto de los días' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR DeCuando = IF ( NOT ISBLANK ( Anio ), " de " & Anio )
+			VAR Cuantos = [Se alargaron]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Cuantos ), "Ningún contrato" & DeCuando & " se alargó.",
+			        Cuantos = 1, "El único contrato" & DeCuando & " que se alargó, según los días agregados.",
+			        "Los " & FORMAT ( Cuantos, "#,0", [Cultura] ) & " contratos" & DeCuando
+			            & " que se alargaron, según los días agregados."
+			    )
+		displayFolder: Frases
+
+	/// Lo que también cambió en los contratos firmados, debajo de los gráficos.
+	measure 'Texto de cesiones y suspensiones' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR Cedio = [Cedidos]
+			VAR Suspendio = [Suspendidos]
+			RETURN
+			    IF (
+			        NOT ISBLANK ( [Contratos firmados] ),
+			        IF ( ISBLANK ( Anio ), "Además, ", "De los de " & Anio & ", además, " )
+			            & SWITCH (
+			                TRUE (),
+			                ISBLANK ( Cedio ), "ninguno se cedió",
+			                Cedio = 1, "1 se cedió",
+			                FORMAT ( Cedio, "#,0", [Cultura] ) & " se cedieron"
+			            )
+			            & " a otro proveedor y "
+			            & SWITCH (
+			                TRUE (),
+			                ISBLANK ( Suspendio ), "ninguno se suspendió",
+			                Suspendio = 1, "1 se suspendió",
+			                FORMAT ( Suspendio, "#,0", [Cultura] ) & " se suspendieron"
+			            )
+			            & "."
+			    )
+		displayFolder: Frases
+
+	/// Cuántos contratos de cada prioridad siguen en plazo.
+	measure 'Texto de la prioridad' = FORMAT ( [Siguen en plazo], "#,0", [Cultura] ) & " en plazo"
+		displayFolder: Frases
+
+	/// El título del recuadro que explica el contrato escogido.
+	measure 'Título de por qué salió' =
+			VAR Contrato = SELECTEDVALUE ( fct_contratos[id_contrato] )
+			RETURN
+			    IF (
+			        ISBLANK ( Contrato ),
+			        "Escoge un contrato de la lista para ver por qué salió",
+			        "Por qué salió el contrato " & Contrato
+			    )
+		displayFolder: Frases
+
+	/// De qué tipo es el contrato escogido y cuántas reglas se pudieron evaluar. A las demás les falta un dato, y podrían ser otra alerta.
+	measure 'Texto de las reglas evaluadas' =
+			VAR Tipo = SELECTEDVALUE ( fct_contratos[tipo_de_contrato] )
+			VAR Aplican = SELECTEDVALUE ( fct_contratos[reglas_aplicables] )
+			VAR Evaluadas = SELECTEDVALUE ( fct_contratos[reglas_evaluadas] )
+			VAR DeQueTipo =
+			    SWITCH (
+			        Tipo,
+			        BLANK (), "No dice de qué tipo es.",
+			        "Otro", "Es un contrato de otro tipo.",
+			        "Decreto 092 de 2017", "Es un contrato con una entidad sin ánimo de lucro (Decreto 092).",
+			        "Es un contrato de " & LOWER ( Tipo ) & "."
+			    )
+			RETURN
+			    IF (
+			        HASONEVALUE ( fct_contratos[id_contrato] ) && NOT ISBLANK ( Evaluadas ),
+			        DeQueTipo
+			            & IF (
+			                Evaluadas = Aplican,
+			                " Se pudieron evaluar las " & Aplican & " reglas que le aplican.",
+			                IF ( Evaluadas = 1, " Se pudo evaluar ", " Se pudieron evaluar " ) & Evaluadas
+			                    & " de las " & Aplican & " reglas que le aplican: para las demás falta un dato."
+			            )
+			    )
+		displayFolder: Frases
+
+	/// Con quién se compara la entidad. No mira el filtro de prestación de servicios: los pares se escogen con todos los contratos.
+	measure 'Texto de los pares' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			VAR Firmados = CALCULATE ( [Contratos firmados], REMOVEFILTERS ( Servicios ) )
+			VAR Otras = [Entidades de su grupo]
+			VAR ConTreinta = " con 30 contratos o más en " & Anio
+			VAR Como =
+			    IF ( [Grupo de pares] <> "Régimen especial", "no " )
+			        & IF ( Otras = 1, "contrata", "contratan" ) & " sobre todo por régimen especial"
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_entidad[entidad_key] ) && NOT ISBLANK ( Anio ),
+			        SWITCH (
+			            TRUE (),
+			            Firmados < 30, "Con menos de 30 contratos no se compara con otras.",
+			            ISBLANK ( Otras ), "Ninguna otra entidad" & ConTreinta & " se le parece.",
+			            Otras = 1,
+			                "Solo hay 1 entidad más" & ConTreinta & " que " & Como & ": es muy poco para comparar.",
+			            Otras < 5,
+			                "Solo hay " & Otras & " entidades más" & ConTreinta & " que " & Como
+			                    & ": son muy pocas para comparar.",
+			            "Las otras " & FORMAT ( Otras, "#,0", [Cultura] ) & " entidades" & ConTreinta
+			                & " que, como ella, " & Como & "."
+			        )
+			    )
+		displayFolder: Frases
+
+	/// Debajo de las dos cifras de la ficha que no son un porcentaje. Vacío en las demás filas.
+	measure 'Texto de la mediana de los pares' =
+			VAR Formato = SWITCH ( SELECTEDVALUE ( 'Comparación'[medida] ), "oferentes_promedio", "#,0.0", "hhi", "#,0" )
+			VAR Mediana = [Mediana de los pares]
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_entidad[entidad_key] ) && NOT ISBLANK ( Formato ),
+			        IF (
+			            ISBLANK ( Mediana ),
+			            "Sin pares para comparar",
+			            "Sus pares: " & FORMAT ( Mediana, Formato, [Cultura] )
+			        )
+			    )
+		displayFolder: Frases
+
+	/// Debajo de los días para ofertar de la entidad. Vacío con menos de 30 procesos.
+	measure 'Texto de los días en el Atlántico' =
+			VAR Dias = [Días para ofertar en el Atlántico]
+			RETURN
+			    IF ( NOT ISBLANK ( Dias ), "En el Atlántico: " & FORMAT ( Dias, "#,0", [Cultura] ) )
+		displayFolder: Frases
+
+	/// El subtítulo de los mayores proveedores de la entidad.
+	measure 'Texto de la parte del valor' =
+			VAR Anio = SELECTEDVALUE ( dim_fecha[anio] )
+			RETURN
+			    "Parte del valor de " & IF ( ISBLANK ( Anio ), "los años escogidos", Anio ) & "."
+		displayFolder: Frases
+
+	/// I12 en una frase, con la razón cuando no se puede decir.
+	measure 'Texto de los competitivos en Alta' =
+			VAR Parte = [% de competitivos en Alta]
+			VAR Nota =
+			    CALCULATE (
+			        SELECTEDVALUE ( ind_entidad_anual[nota] ),
+			        ind_entidad_anual[medida] = "pct_competitivos_alta",
+			        ind_entidad_anual[ambito] = "Todos"
+			    )
+			VAR Texto =
+			    SWITCH (
+			        TRUE (),
+			        NOT ISBLANK ( Parte ),
+			            IF (
+			                Parte > 0,
+			                "El " & FORMAT ( Parte, "0.0 %", [Cultura] ) & " de sus contratos competitivos está",
+			                "Ninguno de sus contratos competitivos está"
+			            ) & " en prioridad Alta, contando a todos sus proveedores.",
+			        Nota = "Por privacidad",
+			            "Qué parte de sus contratos competitivos está en prioridad Alta no se muestra, por privacidad.",
+			        NOT ISBLANK ( Nota ),
+			            "Tiene menos de 30 contratos competitivos: son muy pocos para decir qué parte está en "
+			                & "prioridad Alta.",
+			        "No tiene contratos competitivos con estos filtros."
+			    )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_entidad[entidad_key] ) && HASONEVALUE ( dim_fecha[anio] ),
+			        SUBSTITUTE ( Texto, " %", UNICHAR ( 160 ) & "%" )
+			    )
+		displayFolder: Frases
+
+	/// El subtítulo de las entidades que le contratan: de qué años es. Vacío si el proveedor está protegido.
+	measure 'Texto de cada entidad' =
+			VAR Desde = YEAR ( MIN ( fct_contratos[fecha_firma] ) )
+			VAR Hasta = YEAR ( MAX ( fct_contratos[fecha_firma] ) )
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_proveedor[proveedor_key] )
+			            && NOT SELECTEDVALUE ( dim_proveedor[protegido] )
+			            && NOT ISBLANK ( [Contratos firmados] ),
+			        "Parte del valor de sus contratos que viene de cada una, "
+			            & IF ( Desde = Hasta, "en ", "de " & Desde & " a " ) & Hasta & "."
+			    )
+		displayFolder: Frases
+
+	/// Cuántos de los contratos del proveedor son para revisar. Dice siempre que los demás no están comprobados. Vacío si el proveedor está protegido.
+	measure 'Texto de cuántos revisar' =
+			VAR Firmados = [Contratos firmados]
+			VAR Revisar = [Para revisar]
+			VAR Otros = Firmados - Revisar
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_proveedor[proveedor_key] )
+			            && NOT SELECTEDVALUE ( dim_proveedor[protegido] )
+			            && NOT ISBLANK ( Firmados ),
+			        SWITCH (
+			            TRUE (),
+			            Revisar = 0 && Firmados = 1,
+			                "Su único contrato no tiene alertas, y eso no quiere decir que esté bien.",
+			            Revisar = 0,
+			                "Ninguno de sus " & FORMAT ( Firmados, "#,0", [Cultura] )
+			                    & " contratos tiene alertas, y eso no quiere decir que estén bien.",
+			            Otros = 0 && Firmados = 1, "Es el único que tiene.",
+			            Otros = 0, "Son los " & Firmados & " que tiene.",
+			            IF ( Revisar = 1, "Es ", "Son " ) & FORMAT ( Revisar, "#,0", [Cultura] )
+			                & " de " & FORMAT ( Firmados, "#,0", [Cultura] ) & ". En "
+			                & IF ( Otros = 1, "el otro", "los otros " & FORMAT ( Otros, "#,0", [Cultura] ) )
+			                & " no hay alertas, y eso no quiere decir que "
+			                & IF ( Otros = 1, "esté", "estén" ) & " bien."
+			        )
+			    )
+		displayFolder: Frases
+
+	/// Por qué no todos los proveedores tienen ficha. Ningún filtro lo cambia.
+	measure 'Texto de quién tiene ficha' =
+			CALCULATE (
+			    VAR ConNombre = CALCULATE ( COUNTROWS ( dim_proveedor ), dim_proveedor[protegido] = FALSE () ) + 0
+			    RETURN
+			        "Solo de las empresas que muestran su nombre: " & FORMAT ( ConNombre, "#,0", [Cultura] )
+			            & " de " & FORMAT ( COUNTROWS ( dim_proveedor ), "#,0", [Cultura] )
+			            & " proveedores. Las personas, los consorcios y los casos con duda salen con un "
+			            & "seudónimo, no tienen ficha y solo cuentan en las cifras de cada entidad.",
+			    REMOVEFILTERS ()
+			)
+		displayFolder: Frases
+
+	/// Desde cuándo hay contratos firmados. Ningún filtro lo cambia.
+	measure 'Texto de qué cubre' =
+			VAR Primera = CALCULATE ( MIN ( fct_contratos[fecha_firma] ), REMOVEFILTERS () )
+			RETURN
+			    "Contratos de SECOP II de entidades del Atlántico, firmados desde "
+			        & LOOKUPVALUE ( dim_fecha[nombre_mes], dim_fecha[fecha], Primera )
+			        & " de " & YEAR ( Primera ) & "."
+		displayFolder: Frases
+
+	/// Cada cuánto salen datos nuevos y de cuándo son estos.
+	measure 'Texto de cada cuánto cambia' = "Cada lunes, con la foto de la semana. Esta es la del " & [Fecha en letras] & "."
+		displayFolder: Frases
+
+	/// El pie de todas las páginas.
+	measure 'Texto de la fecha' = "Datos al " & [Fecha en letras]
+		displayFolder: Frases
+
+	/// Procesos competitivos que dicen cuántos oferentes tuvieron.
+	measure 'Procesos con el dato' = COUNT ( ind_proceso[n_oferentes] )
+		formatString: #,0
+		isHidden
+		displayFolder: De apoyo
+
+	/// El de una sola casilla de ind_entidad_anual: una entidad, un año, una medida y un ámbito. Con más de una queda vacío, para no sumar lo que no se suma.
+	measure 'Valor del indicador' = IF ( COUNTROWS ( ind_entidad_anual ) = 1, MAX ( ind_entidad_anual[valor] ) )
+		formatString: 0.00
+		isHidden
+		displayFolder: De apoyo
+
+	/// El de varias entidades o años: suma los totales, después divide y vuelve a mirar el mínimo de 30.
+	measure 'Indicador en conjunto' =
+			VAR Base =
+			    CALCULATE (
+			        SUM ( ind_entidad_anual[n_base] ),
+			        NOT ISBLANK ( ind_entidad_anual[numerador] )
+			    )
+			RETURN
+			    IF (
+			        HASONEVALUE ( ind_entidad_anual[medida] )
+			            && HASONEVALUE ( ind_entidad_anual[ambito] )
+			            && Base >= 30,
+			        DIVIDE ( SUM ( ind_entidad_anual[numerador] ), SUM ( ind_entidad_anual[denominador] ) )
+			    )
+		formatString: 0 %
+		isHidden
+		displayFolder: De apoyo
+
+	/// Qué ámbito de ind_entidad_anual le toca a cada fila de «Comparación», según el filtro de prestación de servicios.
+	measure 'Ámbito de la fila' =
+			IF (
+			    SELECTEDVALUE ( Servicios[opcion], "Incluida" ) = "Sin ella",
+			    SELECTEDVALUE ( 'Comparación'[ambito_sin_ella] ),
+			    SELECTEDVALUE ( 'Comparación'[ambito_incluida] )
+			)
+		isHidden
+		displayFolder: De apoyo
+
+	/// Cuántas entidades más hay en su grupo de pares, tengan o no el dato de una fila.
+	measure 'Entidades de su grupo' =
+			VAR Esta = SELECTEDVALUE ( dim_entidad[entidad_key] )
+			VAR Grupo = [Grupo de pares]
+			RETURN
+			    IF (
+			        NOT ISBLANK ( Grupo ),
+			        CALCULATE (
+			            COUNTROWS (
+			                FILTER (
+			                    VALUES ( dim_entidad[entidad_key] ),
+			                    dim_entidad[entidad_key] <> Esta && [Grupo de pares] == Grupo
+			                )
+			            ),
+			            REMOVEFILTERS ( dim_entidad )
+			        )
+			    )
+		formatString: #,0
+		isHidden
+		displayFolder: De apoyo
+
+	/// Los años de «Periodo» que dejan los filtros, escritos como «2021, 2022 y 2023».
+	measure 'Lista de años' =
+			VAR Ultimo = MAX ( Periodo[anio] )
+			VAR Otros = FILTER ( VALUES ( Periodo[anio] ), Periodo[anio] < Ultimo )
+			RETURN
+			    IF (
+			        NOT ISEMPTY ( Otros ),
+			        CONCATENATEX ( Otros, Periodo[anio], ", ", Periodo[anio], ASC ) & " y "
+			    ) & Ultimo
+		isHidden
+		displayFolder: De apoyo
+
+	/// «1 contrato» o «40.038 contratos».
+	measure 'Contratos en letras' =
+			VAR Cuantos = [Contratos firmados] + 0
+			RETURN
+			    FORMAT ( Cuantos, "#,0", [Cultura] ) & IF ( Cuantos = 1, " contrato", " contratos" )
+		isHidden
+		displayFolder: De apoyo
+
+	/// «1 valor extremo» o «35 valores extremos». Vacío si no hay.
+	measure 'Extremos en letras' =
+			VAR Cuantos = [Extremos por fuera]
+			RETURN
+			    IF (
+			        Cuantos > 0,
+			        FORMAT ( Cuantos, "#,0", [Cultura] ) & IF ( Cuantos = 1, " valor extremo", " valores extremos" )
+			    )
+		isHidden
+		displayFolder: De apoyo
+
+	/// «de 1.262 procesos», contando solo los que dicen cuántos oferentes tuvieron. Con menos de 30 dice que son muy pocos.
+	measure 'Procesos en letras' =
+			VAR Cuantos = [Procesos con el dato] + 0
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Cuantos = 0, "No hay procesos con ese dato",
+			        Cuantos = 1, "Solo 1 proceso: es muy poco para calcularlo",
+			        Cuantos < 30, "Solo " & Cuantos & " procesos: son muy pocos para calcularlo",
+			        "de " & FORMAT ( Cuantos, "#,0", [Cultura] ) & " procesos"
+			    )
+		isHidden
+		displayFolder: De apoyo
+
+	/// El valor con los extremos, en pesos, en millones o en billones según el tamaño. Para decir el que no los lleva, se filtra antes.
+	measure 'Valor en letras' =
+			VAR Pesos = [Valor con extremos] + 0
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Pesos < 10000000, "$" & FORMAT ( Pesos, "#,0", [Cultura] ),
+			        Pesos < 1000000000000, "$" & FORMAT ( Pesos / 1000000, "#,0", [Cultura] ) & " millones",
+			        "$" & FORMAT ( Pesos / 1000000000000, "#,0.00", [Cultura] ) & " billones"
+			    )
+		isHidden
+		displayFolder: De apoyo
+
+	/// La fecha de los datos, escrita como «1 de enero de 2027».
+	measure 'Fecha en letras' =
+			VAR Corte = [Fecha de los datos]
+			RETURN
+			    DAY ( Corte ) & " de "
+			        & LOOKUPVALUE ( dim_fecha[nombre_mes], dim_fecha[fecha], Corte )
+			        & " de " & YEAR ( Corte )
+		isHidden
+		displayFolder: De apoyo
+
+	/// Una suma. Incluye los extremos y los que no se han firmado: por eso no es la de las páginas.
+	measure 'Valor Contratos' = SUM ( fct_contratos[valor_contrato] )
+		formatString: #,0
+		displayFolder: Para aprender
+
+	/// Un conteo de filas, firmados o no.
+	measure Contratos = COUNTROWS ( fct_contratos )
+		formatString: #,0
+		displayFolder: Para aprender
+
+	/// CALCULATE: la misma medida con un filtro más.
+	measure 'Valor Directa' = CALCULATE ( [Valor Contratos], dim_modalidad[grupo_modalidad] = "Directa" )
+		formatString: #,0
+		displayFolder: Para aprender
+
+	/// DIVIDE: una medida que usa otras dos, y no falla si el total es cero.
+	measure '% Directa (valor)' = DIVIDE ( [Valor Directa], [Valor Contratos] )
+		formatString: 0 %
+		displayFolder: Para aprender
+
+	/// El filtro de CALCULATE también sirve con un porcentaje.
+	measure '% Directa sin prestación de servicios' = CALCULATE ( [% Directa (valor)], fct_contratos[es_prestacion_servicios] = FALSE () )
+		formatString: 0 %
+		displayFolder: Para aprender
+
+	/// USERELATIONSHIP: usa la relación inactiva con la fecha de inicio, y no con la de firma.
+	measure 'Valor por fecha de inicio' =
+			CALCULATE (
+			    [Valor Contratos],
+			    USERELATIONSHIP ( fct_contratos[fecha_inicio_key], dim_fecha[fecha_key] )
+			)
+		formatString: #,0
+		displayFolder: Para aprender
+
+	/// Inteligencia de tiempo: los mismos días, un año antes. Pide una tabla de fechas completa.
+	measure 'Valor año anterior' = CALCULATE ( [Valor Contratos], SAMEPERIODLASTYEAR ( dim_fecha[fecha] ) )
+		formatString: #,0
+		displayFolder: Para aprender
+
+	/// Un iterador dentro de CALCULATE: suma los cuadrados de la parte de cada proveedor. Sin el mínimo de contratos.
+	measure 'HHI entidad' =
+			IF (
+			    HASONEVALUE ( dim_entidad[entidad_key] ),
+			    VAR TotalEntidad = CALCULATE ( [Valor Contratos], ALL ( dim_proveedor ) )
+			    RETURN
+			        SUMX (
+			            VALUES ( dim_proveedor[proveedor_key] ),
+			            ( DIVIDE ( [Valor Contratos], TotalEntidad ) * 100 ) ^ 2
+			        )
+			)
+		formatString: #,0
+		displayFolder: Para aprender
+
+	/// Un conteo con un filtro. Cuenta solo los que se listan.
+	measure 'Contratos prioridad alta' = CALCULATE ( [Contratos], fct_contratos[prioridad] = "Alta" )
+		formatString: #,0
+		displayFolder: Para aprender
+
+	/// RANKX con ALLSELECTED: el puesto entre los proveedores que dejan los filtros.
+	measure 'Ranking proveedor' = RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contratos] )
+		formatString: 0
+		displayFolder: Para aprender
+
 	column vacia
 		dataType: string
 		isHidden

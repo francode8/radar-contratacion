@@ -704,6 +704,8 @@ Ranking proveedor =
 RANKX ( ALLSELECTED ( dim_proveedor[proveedor_nombre_publico] ), [Valor Contratos] )
 ```
 
+En el tablero están en la carpeta «Para aprender», tal como están aquí. Las páginas usan otras, que cuentan solo los contratos firmados, siguen el filtro de prestación de servicios y no dan un porcentaje de menos de 30: [`powerbi/README.md`](../powerbi/README.md), §9.
+
 `Contratos prioridad alta` cuenta solo los que se listan, los de empresas. Con los de todos los proveedores, por entidad y año, está I12 (§8).
 
 `HHI entidad` sirve para filtrar una entidad por año, modalidad o categoría. No sirve con un filtro de proveedor: el total seguiría siendo el de todos, y solo sumaría los escogidos. Tampoco exige un mínimo de contratos ni aparta los que no dicen su proveedor. Para una entidad y un año, el que se muestra es el de `ind_entidad_anual`. Cómo se lee esa tabla: [`powerbi/README.md`](../powerbi/README.md), §6.

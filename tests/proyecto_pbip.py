@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
+
+import sidemantic_dax as dax
 
 _NOMBRE = r"'(?:[^']|'')+'|[^\s=.'\"]+"
 # «dataType: string», «isHidden», «column fecha», «measure 'Valor' = …» y «source =».
@@ -41,6 +43,7 @@ class Medida:
     nombre: str
     expresion: str
     formato: str
+    formato_calculado: str  # La fórmula que lo da, si cambia con los filtros.
     carpeta: str
     oculta: bool
     descripcion: str
@@ -74,6 +77,14 @@ class Modelo:
     expresiones: dict[str, str]
 
 
+@dataclass(frozen=True)
+class Corte:
+    """Un ``EVALUATE`` de ``cifras.dax``: cómo se llama y qué medidas pide."""
+
+    nombre: str
+    medidas: dict[str, object]  # Con qué nombre la pide, y la fórmula leída.
+
+
 @dataclass
 class _Objeto:
     """Una línea del archivo con lo que va dentro: un objeto o una de sus propiedades."""
@@ -104,6 +115,66 @@ def leer_modelo(carpeta: Path) -> Modelo:
         relaciones=[_relacion(objeto) for objeto in todo.los("relationship")],
         expresiones={objeto.nombre: objeto.valor for objeto in todo.los("expression")},
     )
+
+
+def formulas(modelo: Modelo) -> dict[str, str]:
+    """Todas las del modelo: las tablas y las columnas calculadas, las medidas y sus formatos."""
+    todas = {tabla.nombre: tabla.origen for tabla in modelo.tablas.values() if tabla.calculada}
+    for tabla in modelo.tablas.values():
+        for algo in (*tabla.columnas.values(), *tabla.medidas.values()):
+            if algo.expresion:
+                todas[f"{tabla.nombre}[{algo.nombre}]"] = algo.expresion
+        for medida in tabla.medidas.values():
+            if medida.formato_calculado:
+                todas[f"{tabla.nombre}[{medida.nombre}], su formato"] = medida.formato_calculado
+    return todas
+
+
+def lo_que_hay(modelo: Modelo) -> dax.ModelMetadata:
+    """Las tablas, las columnas y las medidas que una fórmula puede nombrar."""
+    return dax.ModelMetadata(
+        [
+            dax.ModelTable(tabla.nombre, list(tabla.columnas), list(tabla.medidas))
+            for tabla in modelo.tablas.values()
+        ]
+    )
+
+
+def nodos(formula: object) -> Iterator[object]:
+    """Cada pedazo de una fórmula ya leída, de afuera hacia adentro."""
+    if is_dataclass(formula):
+        yield formula
+        for campo in fields(formula):
+            yield from nodos(getattr(formula, campo.name))
+    elif isinstance(formula, list | tuple):
+        for pedazo in formula:
+            yield from nodos(pedazo)
+
+
+def llamadas(formula: object, funcion: str) -> list[dax.FunctionCall]:
+    return [
+        nodo
+        for nodo in nodos(formula)
+        if isinstance(nodo, dax.FunctionCall) and nodo.name.upper() == funcion
+    ]
+
+
+def leer_cortes(consulta: str) -> list[Corte]:
+    """Los de ``cifras.dax``. Cada uno es ``ADDCOLUMNS ( … SUMMARIZECOLUMNS ( … ) …, "consulta",
+    "<corte>" )``: los nombres van en texto, y al lado de cada uno, lo que trae."""
+    cortes = []
+    for evaluate in dax.parse_query(consulta).evaluates:
+        corte, medidas = (
+            {
+                nombre.value: valor
+                for nombre, valor in zip(llamada.args, llamada.args[1:], strict=False)
+                if isinstance(nombre, dax.String)
+            }
+            for funcion in ("ADDCOLUMNS", "SUMMARIZECOLUMNS")
+            for llamada in llamadas(evaluate, funcion)
+        )
+        cortes.append(Corte(corte["consulta"].value, medidas))
+    return cortes
 
 
 def filas_escritas(origen: str) -> list[list[str | int | bool | None]]:
@@ -184,6 +255,7 @@ def _medida(objeto: _Objeto) -> Medida:
         nombre=objeto.nombre,
         expresion=objeto.valor,
         formato=objeto.dato("formatString"),
+        formato_calculado=objeto.dato("formatStringDefinition"),
         carpeta=objeto.dato("displayFolder"),
         oculta=objeto.dice("isHidden"),
         descripcion=objeto.descripcion,
