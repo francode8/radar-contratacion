@@ -647,16 +647,20 @@ Por qué así: [ADR-006](decisiones/ADR-006-publicacion-semanal.md). Qué mirar 
 
 ### Páginas
 
+El boceto de cada una, con lo que responde, de dónde sale cada cifra y lo que no se puede concluir, está en [`tablero.md`](tablero.md).
+
 | # | Página | Responde | Contenido principal |
 |---|---|---|---|
-| 1 | Resumen | Todas | Tarjetas: contratos, valor constante, % directa con y sin prestación de servicios, % oferente único, contratos en prioridad Alta; tendencia mensual |
-| 2 | Cómo contratan | P1, P5 | Modalidad × año, tipos de contrato, mapa de calor mes × año, periodos de Ley de Garantías |
-| 3 | Competencia y concentración | P2, P3 | Oferentes por modalidad, % oferente único, Pareto de proveedores, HHI vs valor por entidad |
-| 4 | Cambios después de la firma | P4 | % con adición, distribución del % adicionado, días adicionados, entidades con más modificaciones |
-| 5 | Radar de alertas | P6 | Lista priorizada de los contratos con empresas (contrato, entidad, proveedor, valor, puntaje, reglas, explicación, enlace a SECOP); matriz regla × entidad |
-| 6 | Ficha de entidad (drill-through) | P1–P6 | Todos los indicadores de una entidad frente a sus pares |
-| 7 | Ficha de proveedor (drill-through) | P3, P6 | Solo proveedores que muestran su nombre: entidades clientes, valor, alertas |
-| 8 | Calidad y metodología | — | Cobertura, % de registros con cada problema, fecha de actualización, reglas y versiones, aviso |
+| 1 | Resumen | Todas | Una cifra por pregunta: % por contratación directa, % con un solo oferente, concentración, cambios, mes con más firmas y contratos en prioridad Alta; contratos firmados cada mes |
+| 2 | Cómo contratan | P1, P5 | Modalidad × año, con y sin prestación de servicios; tipos de contrato; mapa de calor mes × año; periodos de Ley de Garantías |
+| 3 | Competencia | P2, P3 | Oferentes por proceso, % con un solo oferente por modalidad, cuánto suman los mayores proveedores, HHI y valor por entidad |
+| 4 | Cambios | P4 | % que subió de valor y % que se alargó, tamaño de los aumentos, días agregados, tabla por entidad en orden de número de contratos |
+| 5 | Alertas | P6 | Contratos por prioridad y por regla; lista de los contratos con empresas (entidad, proveedor, valor, puntaje, por qué salió, enlace a SECOP); explicación del contrato escogido |
+| 6 | Ficha de entidad (drill-through) | P1–P6 | Los indicadores de una entidad frente a sus pares: las que firman la mitad o más por régimen especial, o las demás |
+| 7 | Ficha de proveedor (drill-through) | P3, P6 | Solo proveedores que muestran su nombre: entidades clientes, valor, contratos para revisar |
+| 8 | Calidad | — | Registros con cada problema, fecha de los datos, reglas y versiones, qué cubre el tablero |
+
+Cada página abre con su pregunta y la responde en una frase que se calcula con los filtros, y termina con el aviso completo. Ninguna lista ordena entidades ni proveedores por sus alertas. Por eso no hay una matriz de regla × entidad: con el filtro de entidad se llega a lo mismo, de una en una.
 
 ### Medidas DAX que vas a dominar
 

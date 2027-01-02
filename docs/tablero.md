@@ -1,6 +1,6 @@
 # El tablero
 
-> **Estado:** F9 · boceto del 2-ene-2027, por aprobar. Todavía no hay nada construido en Power BI.
+> **Estado:** F9 · boceto aprobado el 2-ene-2027. Todavía no hay nada construido en Power BI.
 > **Cifras:** la foto del 1-ene-2027, con los contratos firmados del Atlántico. Los demás documentos usan la del 22-dic-2026, y por eso algunas cambian. Las de las alertas pueden cambiar con la [validación](validacion_alertas.md), que está en curso. Donde dice «Datos inventados», las entidades, los proveedores y sus números son de ejemplo.
 > **Aviso:** Las alertas son señales calculadas con reglas sobre datos públicos de SECOP II. No constituyen prueba ni indicio de irregularidad: pueden tener causas legítimas o deberse a errores de captura en la fuente. Verifique siempre el expediente en SECOP II antes de sacar conclusiones. Fuente: Colombia Compra Eficiente, datos.gov.co (CC BY-SA 4.0).
 
@@ -229,7 +229,7 @@ CONCATENATEX (
 
 ## Qué cambia frente al diseño técnico
 
-Cuando se apruebe el boceto, estos cambios pasan al [§13](diseno_tecnico.md#13-tablero-power-bi).
+Estos cambios ya están en el [§13](diseno_tecnico.md#13-tablero-power-bi).
 
 | Página | Decía | Ahora | Por qué |
 |---|---|---|---|
@@ -243,14 +243,14 @@ Cuando se apruebe el boceto, estos cambios pasan al [§13](diseno_tecnico.md#13-
 
 | Enfoque | A favor | En contra |
 |---|---|---|
-| **A. Cada página abre con su pregunta y la responde en una frase (el del boceto)** | Se entiende sin saber leer gráficos, y en poco tiempo | La frase se calcula, y hay que probarla con cada filtro |
+| **A. Cada página abre con su pregunta y la responde en una frase (el elegido)** | Se entiende sin saber leer gráficos, y en poco tiempo | La frase se calcula, y hay que probarla con cada filtro |
 | B. Tarjetas arriba y filtros a la izquierda | Es lo que la gente está acostumbrada a ver | La respuesta la tiene que encontrar quien mira |
 | C. Una sola página larga | Se lee mejor en un celular | Se pierden las fichas, y el PDF no sale por páginas |
 
-## Falta decidir
+## Lo que se decidió con el boceto
 
-1. **¿Se quita la matriz de regla × entidad?** Se recomienda quitarla. Con el filtro de entidad se llega a lo mismo, de una en una.
-2. **¿Los pares son los dos grupos de la página 6?** Se recomienda que sí. Separados también por sector, 24 de las 48 entidades quedarían en grupos de menos de cinco. Por tamaño, en competencia quedarían grupos de cinco a siete. Con el Caribe habrá más entidades, y se puede volver a mirar.
+1. **No hay matriz de regla × entidad.** Con el filtro de entidad se llega a lo mismo, de una en una.
+2. **Los pares son los dos grupos de la página 6.** Separados también por sector, 24 de las 48 entidades quedarían en grupos de menos de cinco. Por tamaño, en competencia quedarían grupos de cinco a siete. Con el Caribe habrá más entidades, y se puede volver a mirar.
 
 ## Queda a criterio de quien construye
 
