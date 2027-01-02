@@ -53,20 +53,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # Los nombres exactos de dos opciones del formato, que desde donde se arma el tablero no se ven.
-  esquemas:
-    name: Esquemas del formato
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Descargar el código
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Bajar los esquemas de Microsoft
-        run: node powerbi/prueba/esquemas.mjs
-
   tablero:
     name: Power BI Desktop
     needs: datos
@@ -105,6 +91,9 @@ jobs:
         id: abrir
         run: ./powerbi/prueba/probar.ps1 -Paso abrir
 
+      - name: Cerrar los avisos de bienvenida
+        run: ./powerbi/prueba/probar.ps1 -Paso avisos
+
       - name: 2. ¿Carga los datos sin un clic?
         run: ./powerbi/prueba/probar.ps1 -Paso cargar
 
@@ -116,6 +105,14 @@ jobs:
       - name: Qué reescribe al guardar
         if: ${{ !cancelled() && steps.abrir.outcome == 'success' }}
         run: ./powerbi/prueba/probar.ps1 -Paso guardar
+
+      - name: Cómo se ve al abrirlo otra vez
+        if: ${{ !cancelled() && steps.abrir.outcome == 'success' }}
+        run: ./powerbi/prueba/probar.ps1 -Paso reabrir
+
+      - name: 4. ¿Se dejan probar los clics y el teclado?
+        if: ${{ !cancelled() && steps.abrir.outcome == 'success' }}
+        run: ./powerbi/prueba/probar.ps1 -Paso manejar
 
       - name: Qué quedó en pantalla
         if: ${{ !cancelled() }}
