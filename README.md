@@ -115,6 +115,7 @@ La estructura completa a la que se llega está en el [diseño técnico](docs/dis
 - [Los indicadores](docs/indicadores.md): qué mide cada uno, cómo se lee, qué límites tiene y un ejemplo comprobado desde el crudo.
 - [Las alertas para revisión](docs/alertas.md): cómo se calcula la prioridad y, de cada regla, qué mira, por qué, qué explicaciones legítimas tiene y cómo repetirla.
 - [Validación de las alertas](docs/validacion_alertas.md): cómo se compara una muestra con SECOP II, a mano, qué dio y qué no prueba.
+- [El tablero](docs/tablero.md): el boceto de las ocho páginas, qué responde cada una, de dónde salen sus cifras y cómo se construye.
 - [Tres hallazgos preliminares](docs/hallazgos_preliminares.md): qué se ve en el Atlántico, cómo se comprobó y qué no dice.
 - [Diccionario de datos](docs/diccionario_datos.md): qué significa cada columna que se descarga y qué problemas trae.
 - [Calidad de los datos](docs/calidad_datos.md): qué problemas trae la fuente, cuántos registros toca cada uno y qué se hace con ellos.
